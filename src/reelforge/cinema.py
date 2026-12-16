@@ -37,7 +37,16 @@ TEMPLATES = {
  "data-counters": ("Big numbers count up with bars, rings and sparklines in sync.", "ease-out-expo", "static", ["#0b1020","#ffd700","#7ee787"]),
  "split-compare": ("Before/after wipe with labels locked to the seam.", "ease-in-out-quart", "static", ["#101831","#ff6b6b","#7ee787"]),
  "logo-resolve": ("Mark draws itself, wordmark letters stagger in, tagline fades.", "back-out", "static", ["#f6f2ea","#111111","#ff7a3c"]),
+ "kinetic-manifesto": ("One word per beat over object hero shots; test-pattern glitch cut; final word lands huge.", "ease-out-expo", "push-in", ["#0a0a0a","#ffffff","#ffd700"]),
+ "chat-to-calendar": ("Chat bubbles type, answer, shrink into a calendar card; logo orb watches above a planet horizon.", "spring", "static", ["#3d00c9","#ffffff","#b388ff"]),
+ "glass-orb-logo": ("Glass orb with rotating mark drifts through starfield, guiding every scene change.", "ease-in-out-quart", "dolly", ["#3d00c9","#b388ff","#ffffff"]),
+ "cursor-click-cta": ("Cursor glides, clicks the pill CTA, button morphs into the typed URL.", "back-out", "static", ["#e9e2ff","#5b21e8","#ffffff"]),
+ "orbit-rings-growth": ("Concentric orbit rings with capsules; headline bar locks center.", "ease-in-out-quart", "orbit", ["#efeaff","#5b21e8","#ffffff"]),
+ "gallery-flythrough": ("Glass cards with photos fly past camera on both sides; orb leads the path.", "ease-in-out-quart", "dolly", ["#3d00c9","#8b5cf6","#ffffff"]),
+ "type-wall": ("Phrase tiles into a wall of type; key words ignite in color in reading order.", "ease-out-cubic", "push-in", ["#f4f4f4","#1f9d4d","#111111"]),
+ "playlist-phone": ("Playlist UI tilts in 3D, phone lock screen, sticker pop, clapper camera UI close.", "spring", "orbit", ["#0d1f1a","#37ff8b","#ffffff"]),
 }
+
 
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:
     names = templates or list(TEMPLATES)

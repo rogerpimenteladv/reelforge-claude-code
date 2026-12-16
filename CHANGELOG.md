@@ -1,3 +1,7 @@
+## 4.1.0
+- Cinema: 8 new templates from reference batch 2 (kinetic-manifesto, chat-to-calendar, glass-orb-logo, cursor-click-cta, orbit-rings-growth, gallery-flythrough, type-wall, playlist-phone) — 20 total.
+- Dashboard v10: 12 live cinema demos.
+
 ## 4.0.0
 - Cinema engine: 12 product-film scene templates with easing/camera/palette DSL, HTML player and FFmpeg render (`reelforge cinema`).
 - Dashboard v9: premium live cinema demos.
