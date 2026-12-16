@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Media never belongs in Git
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+input/*
+output/*
+work/*
+!*/.gitkeep
+
+# Local agent state
+.claude/settings.local.json
