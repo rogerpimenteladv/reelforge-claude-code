@@ -1,0 +1,148 @@
+"""Prompt bank: copy-paste editing briefs for Claude Code Desktop.
+
+Each prompt is written to be pasted into Claude Code Desktop with this
+repository open. They all assume the ReelForge guardrails in CLAUDE.md:
+show the plan before rendering, never cover the face, verify the output,
+never promise views.
+"""
+
+from __future__ import annotations
+
+PROMPTS: list[dict[str, str]] = [
+    # --- Começo rápido -------------------------------------------------
+    {"id": "primeira-edicao", "category": "Começo rápido", "title": "Primeira edição completa",
+     "goal": "Do vídeo bruto ao MP4 final em um pedido",
+     "prompt": "/edit-video reels — vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto."},
+    {"id": "doctor-windows", "category": "Começo rápido", "title": "Diagnóstico do Windows",
+     "goal": "Confirmar Python, FFmpeg e PATH",
+     "prompt": "/doctor — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o Claude Code Desktop depois."},
+    {"id": "exemplo-sem-camera", "category": "Começo rápido", "title": "Testar sem gravar nada",
+     "goal": "Rodar o exemplo sintético ponta a ponta",
+     "prompt": "Rode scripts\\windows\\Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work\\ e output\\."},
+    {"id": "analise-antes-corte", "category": "Começo rápido", "title": "Analisar antes de cortar",
+     "goal": "Velocidade de fala, pausas e muletas",
+     "prompt": "Transcreva input/source.mp4 com tempos por palavra e rode reelforge analyze no transcript. Me mostre palavras por minuto, maiores pausas, muletas verbais e as palavras dos 3 primeiros segundos antes de propor qualquer corte."},
+    # --- Cortes --------------------------------------------------------
+    {"id": "corte-apertado", "category": "Cortes", "title": "Corte apertado estilo Reels",
+     "goal": "Ritmo rápido sem cortar palavra",
+     "prompt": "Planeje os cortes com --max-gap 0.30 e --padding 0.05. Me mostre quantos segundos saem e onde ficam os 5 maiores cortes antes de renderizar."},
+    {"id": "corte-natural", "category": "Cortes", "title": "Corte natural e respirável",
+     "goal": "Preservar pausas dramáticas",
+     "prompt": "Planeje com --max-gap 0.70 e --padding 0.15 para manter respiro e pausas de ênfase. Marque no EDL quais pausas longas você manteve de propósito e por quê."},
+    {"id": "punch-in", "category": "Cortes", "title": "Punch-in a cada virada",
+     "goal": "Zoom alternado para retenção",
+     "prompt": "Gere o EDL com --punch-in para alternar zoom leve a cada segmento e renderize em reels. Extraia frames de preview e confirme que o zoom não corta minha cabeça nem o queixo."},
+    {"id": "remover-muletas", "category": "Cortes", "title": "Caçar muletas verbais",
+     "goal": "Listar 'né', 'tipo', 'ah' com timestamps",
+     "prompt": "Use reelforge analyze para listar muletas verbais com os tempos. Não corte automaticamente: me mostre a lista e pergunte quais remover, porque algumas fazem parte do meu jeito de falar."},
+    # --- Legendas ------------------------------------------------------
+    {"id": "legenda-dourada", "category": "Legendas", "title": "Legenda dourada cinematográfica",
+     "goal": "Estilo assinatura preto e dourado",
+     "prompt": "/captions cinematic-gold — legenda remapeada pelo EDL, palavra falada em dourado, acima da zona segura inferior. Me mostre os 3 primeiros cards antes do render."},
+    {"id": "legenda-neon", "category": "Legendas", "title": "Legenda neon para tech/IA",
+     "goal": "Visual futurista ciano",
+     "prompt": "Gere legendas no estilo neon-cyan, preset reels, e um preview de frame para eu aprovar o contraste sobre o meu fundo antes de renderizar."},
+    {"id": "legenda-minimal", "category": "Legendas", "title": "Legenda minimalista",
+     "goal": "Discrição para conteúdo sério",
+     "prompt": "Gere legendas minimal-mono sem destaque palavra a palavra (--no-highlight) e compare um frame com a cinematic-gold para eu escolher."},
+    {"id": "srt-youtube", "category": "Legendas", "title": "SRT para YouTube",
+     "goal": "Legenda enviável junto do vídeo",
+     "prompt": "Além do render youtube 16:9, gere work\\captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube."},
+    # --- Hook e retenção ----------------------------------------------
+    {"id": "hook-3-segundos", "category": "Hook e retenção", "title": "Auditoria dos 3 primeiros segundos",
+     "goal": "O hook segura o dedo?",
+     "prompt": "Leia as palavras dos 3 primeiros segundos no analyze. Se o hook for fraco, proponha começar o vídeo numa frase posterior mais forte, mostre o EDL alternativo e só renderize após meu ok."},
+    {"id": "titulo-impacto", "category": "Hook e retenção", "title": "Título de impacto no topo",
+     "goal": "Promessa visual sem cobrir o rosto",
+     "prompt": "Crie um título ASS com reelforge title: texto curto de impacto, subtítulo com a promessa, 3 segundos, fora da zona segura superior. Preview antes do render final."},
+    {"id": "barra-progresso", "category": "Hook e retenção", "title": "Barra de progresso dourada",
+     "goal": "Sinal visual de 'falta pouco'",
+     "prompt": "Renderize com --progress-bar e confirme no preview que a barra não briga com a legenda nem com a interface do Instagram."},
+    {"id": "loop-final", "category": "Hook e retenção", "title": "Final que emenda no começo",
+     "goal": "Loop para reassistir",
+     "prompt": "Analise a última frase e a primeira. Se der para emendar em loop sem cortar palavra, proponha o ajuste no EDL e me mostre a duração final."},
+    # --- Advogado e autoridade ----------------------------------------
+    {"id": "reel-juridico", "category": "Advogado e autoridade", "title": "Reel jurídico de autoridade",
+     "goal": "Lei como virada, nunca aula",
+     "prompt": "/edit-video reels — tema jurídico para empresários. Corte apertado, legenda dourada, título com o risco em dinheiro ou prazo, lower third com meu nome e área. Nada de texto sobre meu rosto."},
+    {"id": "alerta-golpe", "category": "Advogado e autoridade", "title": "Alerta de golpe urgente",
+     "goal": "Tensão sem sensacionalismo falso",
+     "prompt": "Edite como alerta: hook na primeira frase, punch-in nas viradas, legenda bold-yellow, título com o golpe em 4 palavras. Confira cada afirmação factual antes de renderizar e me mostre as fontes."},
+    {"id": "explicacao-simples", "category": "Advogado e autoridade", "title": "Explicação simples com metáfora",
+     "goal": "Jurídico que qualquer um entende",
+     "prompt": "Edite mantendo ritmo natural, legenda clean-white e título com a metáfora central. Se alguma frase tiver jargão sem explicação, aponte o timestamp para eu regravar."},
+    {"id": "depoimento-cliente", "category": "Advogado e autoridade", "title": "Depoimento com privacidade",
+     "goal": "Prova social sem expor dados",
+     "prompt": "Edite o depoimento cortando pausas e qualquer trecho com nome, documento ou dado sensível que eu marcar. Liste os trechos removidos por privacidade antes do render."},
+    # --- Vendas e negócios --------------------------------------------
+    {"id": "vsl-curta", "category": "Vendas e negócios", "title": "VSL curta vertical",
+     "goal": "Oferta em menos de 90 segundos",
+     "prompt": "Edite para até 90 segundos: corte apertado, legenda cinematic-gold, título com a oferta, barra de progresso. Me mostre onde cada bloco (dor, mecanismo, oferta, CTA) começa no EDL."},
+    {"id": "antes-depois", "category": "Vendas e negócios", "title": "Antes e depois com números",
+     "goal": "Contraste visual e numérico",
+     "prompt": "Monte o corte destacando os números falados nas legendas e no título. Preview dos frames dos números antes de renderizar."},
+    {"id": "faq-vendas", "category": "Vendas e negócios", "title": "FAQ que quebra objeção",
+     "goal": "Uma objeção por vídeo",
+     "prompt": "Edite a resposta à objeção mantendo a pergunta como título nos 3 primeiros segundos e legenda remapeada. Duração alvo: menos de 60 segundos."},
+    # --- Educação e podcast -------------------------------------------
+    {"id": "aula-curta", "category": "Educação e podcast", "title": "Aula curta 16:9",
+     "goal": "YouTube com capítulos",
+     "prompt": "Renderize preset youtube, fit contain, gere SRT e me entregue a lista de capítulos com timestamps a partir das pausas longas do transcript."},
+    {"id": "clipe-podcast", "category": "Educação e podcast", "title": "Clipe de podcast vertical",
+     "goal": "Trecho forte de conversa longa",
+     "prompt": "A partir do transcript do episódio, aponte os 5 trechos com maior densidade de frase citável, gere EDL e legenda de cada um em reels e me deixe escolher antes de renderizar todos."},
+    {"id": "batch-semana", "category": "Educação e podcast", "title": "Lote da semana",
+     "goal": "Vários vídeos, mesmo padrão",
+     "prompt": "Use reelforge batch na pasta input\\semana com preset reels e fit blur. Me entregue a tabela final com duração e tamanho de cada saída verificada por probe."},
+    # --- Revisão e QA --------------------------------------------------
+    {"id": "qa-final", "category": "Revisão e QA", "title": "QA antes de postar",
+     "goal": "Checklist técnico completo",
+     "prompt": "Faça o QA do output/final.mp4: probe, frames de preview com zonas seguras, legenda sincronizada no começo/meio/fim, loudness, rosto descoberto. Liste aprovado/reprovado item a item."},
+    {"id": "preview-zonas", "category": "Revisão e QA", "title": "Preview com zonas seguras",
+     "goal": "Ver onde a interface cobre",
+     "prompt": "Rode reelforge preview nos segundos 1, metade e penúltimo segundo, com overlay de zonas seguras, e me mostre os frames antes do render final."},
+    {"id": "dry-run", "category": "Revisão e QA", "title": "Mostrar o comando exato",
+     "goal": "Transparência total do render",
+     "prompt": "Mostre o comando FFmpeg exato com --dry-run e explique cada filtro em linguagem simples. Não renderize ainda."},
+    {"id": "comparar-versoes", "category": "Revisão e QA", "title": "Comparar duas versões",
+     "goal": "A/B de corte e legenda",
+     "prompt": "Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda), nomeie final-a.mp4 e final-b.mp4 e compare duração, tamanho e frames lado a lado."},
+    # --- Windows e Claude Desktop -------------------------------------
+    {"id": "instalar-windows", "category": "Windows e Claude Desktop", "title": "Instalar do zero no Windows",
+     "goal": "Setup guiado com winget",
+     "prompt": "Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o Claude Code Desktop."},
+    {"id": "pasta-com-espacos", "category": "Windows e Claude Desktop", "title": "Pasta com espaços e acentos",
+     "goal": "Caminhos reais do Windows",
+     "prompt": "Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos PowerShell com aspas corretas e confirme com probe antes de editar."},
+    {"id": "transcrever-local", "category": "Windows e Claude Desktop", "title": "Transcrição local privada",
+     "goal": "Whisper na própria máquina",
+     "prompt": "Transcreva localmente com reelforge transcribe --model small --language pt. Se o faster-whisper não estiver instalado, me mostre o comando pip exato e peça meu ok antes."},
+    {"id": "projeto-novo", "category": "Windows e Claude Desktop", "title": "Novo projeto organizado",
+     "goal": "Estrutura input/work/output",
+     "prompt": "Crie um projeto novo com reelforge init, explique onde coloco o vídeo, onde ficam transcript/EDL/legendas e onde sai o final."},
+]
+
+
+def list_prompts(category: str | None = None) -> list[dict[str, str]]:
+    if category is None:
+        return list(PROMPTS)
+    needle = category.lower()
+    return [p for p in PROMPTS if needle in p["category"].lower()]
+
+
+def get_prompt(prompt_id: str) -> dict[str, str]:
+    for prompt in PROMPTS:
+        if prompt["id"] == prompt_id:
+            return prompt
+    raise ValueError(
+        f"unknown prompt {prompt_id!r}; run `reelforge prompts list`"
+    )
+
+
+def search_prompts(term: str) -> list[dict[str, str]]:
+    needle = term.lower()
+    return [
+        p
+        for p in PROMPTS
+        if needle in (p["id"] + p["title"] + p["goal"] + p["prompt"]).lower()
+    ]
