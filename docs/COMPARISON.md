@@ -46,3 +46,16 @@ dependencies + fully local.**
 The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
 [BRAINSTORM.md](BRAINSTORM.md) exist to close these gaps in the open,
 one tested feature at a time.
+
+
+## v1.0 Studio update (2026-12-16)
+
+ReelForge now also ships a studio storyboard planner, kinetic
+typography, ASS motion graphics, a license-aware B-roll engine, a
+consent-first voice-clone workflow and Three.js/Blender 3D generators,
+with a 100-prompt bank. That closes the *feature checklist* gap for
+talking-head production in its niche. It does not erase the community,
+ecosystem and adoption gap versus the projects above, and this project
+still does not claim to have surpassed them overall or to be "the best
+in the world" — that is a claim only public benchmarks, users and time
+can earn. The claim remains the niche, now with a full studio stack.

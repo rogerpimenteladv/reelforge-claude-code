@@ -8,6 +8,8 @@ never promise views.
 
 from __future__ import annotations
 
+from .prompts_extra import EXTRA_PROMPTS
+
 PROMPTS: list[dict[str, str]] = [
     # --- Começo rápido -------------------------------------------------
     {"id": "primeira-edicao", "category": "Começo rápido", "title": "Primeira edição completa",
@@ -121,6 +123,8 @@ PROMPTS: list[dict[str, str]] = [
      "goal": "Estrutura input/work/output",
      "prompt": "Crie um projeto novo com reelforge init, explique onde coloco o vídeo, onde ficam transcript/EDL/legendas e onde sai o final."},
 ]
+
+PROMPTS.extend(EXTRA_PROMPTS)
 
 
 def list_prompts(category: str | None = None) -> list[dict[str, str]]:

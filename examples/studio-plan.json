@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "title": "Exemplo ReelForge Studio",
+  "preset": "reels",
+  "analysis": {
+    "words": 16,
+    "duration": 6.2,
+    "speaking_time": 4.2,
+    "words_per_minute": 154.8,
+    "hook_first_3s": "Você não precisa de um editor caro.",
+    "pauses_over_threshold": 1,
+    "longest_pauses": [
+      {
+        "after": "caro.",
+        "start": 2.4,
+        "end": 3.6,
+        "duration": 1.2
+      }
+    ],
+    "filler_words": {
+      "um": 2
+    },
+    "estimated_edited_duration": 5.14
+  },
+  "scenes": [
+    {
+      "index": 0,
+      "start": 0.1,
+      "end": 2.4,
+      "text": "Você não precisa de um editor caro.",
+      "job": "hook",
+      "visual": "kinetic-typography impact + punch-in",
+      "sfx": "whoosh + sub hit",
+      "music": "start on beat 1"
+    },
+    {
+      "index": 1,
+      "start": 3.6,
+      "end": 6.2,
+      "text": "Você precisa de código, legenda e um corte limpo.",
+      "job": "explain",
+      "visual": "captions + subtle punch-in",
+      "sfx": "none",
+      "music": "continue"
+    }
+  ],
+  "layers": {
+    "voice": "original or consented clone (reelforge voice)",
+    "captions": "word-highlighted ASS, remapped after cuts",
+    "kinetic": "impact words only — never every word at full size",
+    "motion": "lower-third, counter, chart, callout (reelforge motion)",
+    "broll": "license-manifested slots (reelforge broll)",
+    "three_d": "optional hero insert (reelforge 3d)",
+    "music_sfx": "duck under voice; SFX on job changes only"
+  },
+  "qa_checklist": [
+    "Hook readable with sound off in frame 1",
+    "Face never covered by captions, motion or B-roll PiP",
+    "Safe zones checked on preview frames (top 12%, bottom 22%)",
+    "Every number on screen matches the spoken number",
+    "B-roll licenses recorded in the manifest",
+    "Synthetic voice/video labeled where the platform requires it",
+    "Loudness -14 LUFS, true peak <= -1.5 dBTP",
+    "Final probe: duration, resolution, size reported"
+  ],
+  "render_order": [
+    "plan (EDL) -> captions -> kinetic/motion ASS -> base render",
+    "broll composite -> music/SFX mix -> loudnorm -> probe + preview QA"
+  ]
+}

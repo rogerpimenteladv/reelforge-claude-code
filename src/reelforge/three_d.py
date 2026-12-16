@@ -1,0 +1,225 @@
+"""3D scene generators: Three.js (browser/WebGL) and Blender (photoreal).
+
+Two honest tiers:
+* ``three`` — a self-contained HTML scene (gold particles, orbiting title,
+  product pedestal) you can screen-record or render headlessly. Fast,
+  stylized, zero install beyond a browser.
+* ``blender`` — a Blender Python script with Cycles, HDRI-ready lighting,
+  PBR materials and a cinematic camera move. This is the photoreal tier;
+  realism then depends on your models/textures/HDRI and GPU, which the
+  generated shot list calls out explicitly instead of promising magic.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+
+def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
+                     duration: float = 6.0) -> str:
+    """Self-contained Three.js hero scene (import map + module script)."""
+    safe_title = json.dumps(title)
+    safe_sub = json.dumps(subtitle)
+    return f"""<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>{title} — ReelForge 3D</title>
+<style>html,body{{margin:0;height:100%;background:#05070d;overflow:hidden}}
+#hud{{position:fixed;inset:auto 0 6% 0;text-align:center;color:#fff;
+font-family:Arial,sans-serif;pointer-events:none}}
+#hud h1{{font-size:64px;margin:0;color:{accent};letter-spacing:.04em;
+text-shadow:0 4px 30px #000}}#hud p{{font-size:26px;color:#cfd8ee}}</style>
+<script type="importmap">{{"imports":{{
+"three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+"three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}}}</script>
+</head><body>
+<div id="hud"><h1 id="t"></h1><p id="s"></p></div>
+<script type="module">
+import * as THREE from 'three';
+document.getElementById('t').textContent = {safe_title};
+document.getElementById('s').textContent = {safe_sub};
+const DURATION = {duration};
+const renderer = new THREE.WebGLRenderer({{antialias:true, preserveDrawingBuffer:true}});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x05070d, 0.045);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, .1, 100);
+// Pedestal + hero object (swap the torus knot for your GLTF model).
+const gold = new THREE.MeshPhysicalMaterial({{color:{json.dumps(accent)},
+  metalness:1, roughness:.18, clearcoat:.6}});
+const hero = new THREE.Mesh(new THREE.TorusKnotGeometry(1.15,.34,220,36), gold);
+hero.position.y = 1.7; scene.add(hero);
+const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.7,2.0,.5,64),
+  new THREE.MeshStandardMaterial({{color:0x0b1020, metalness:.7, roughness:.35}}));
+pedestal.position.y = .1; scene.add(pedestal);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(14,64),
+  new THREE.MeshStandardMaterial({{color:0x070b16, metalness:.4, roughness:.6}}));
+floor.rotation.x = -Math.PI/2; floor.position.y = -.16; scene.add(floor);
+// Gold particle field.
+const N = 1600, pos = new Float32Array(N*3);
+for (let i=0;i<N;i++){{const r=3+Math.random()*9,a=Math.random()*Math.PI*2;
+  pos[i*3]=Math.cos(a)*r; pos[i*3+1]=Math.random()*6; pos[i*3+2]=Math.sin(a)*r;}}
+const geo = new THREE.BufferGeometry();
+geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+scene.add(new THREE.Points(geo, new THREE.PointsMaterial(
+  {{color:{json.dumps(accent)}, size:.035, transparent:true, opacity:.85}})));
+// Cinematic three-point lighting.
+const key = new THREE.SpotLight(0xffffff, 220, 40, .5, .45);
+key.position.set(6,9,7); scene.add(key);
+const rim = new THREE.PointLight(0x00e5ff, 60, 30); rim.position.set(-7,4,-6);
+scene.add(rim);
+scene.add(new THREE.AmbientLight(0x334466, 1.2));
+const clock = new THREE.Clock();
+function frame(){{
+  const t = clock.getElapsedTime();
+  const p = Math.min(t / DURATION, 1);
+  const ease = 1 - Math.pow(1-p, 3);
+  const angle = -0.9 + ease * 1.8;
+  const radius = 11 - ease * 4.2;
+  camera.position.set(Math.sin(angle)*radius, 2.4 + ease*1.1, Math.cos(angle)*radius);
+  camera.lookAt(0, 1.55, 0);
+  hero.rotation.y = t * .55; hero.rotation.x = Math.sin(t*.7)*.18;
+  hero.position.y = 1.7 + Math.sin(t*1.4)*.08;
+  renderer.render(scene, camera);
+  if (p < 1) requestAnimationFrame(frame);
+}}
+frame();
+addEventListener('resize', ()=>{{camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);}});
+</script></body></html>
+"""
+
+
+def blender_script(title: str, *, model_path: str = "", hdri_path: str = "",
+                   frames: int = 180, fps: int = 30,
+                   width: int = 1080, height: int = 1920) -> str:
+    """Blender Python: Cycles product/hero shot with cinematic camera."""
+    return f'''"""ReelForge Blender hero shot — {title}
+
+Run headless on Windows:
+  blender -b -P blender_scene.py -- --render
+Photoreal tier: supply a real model (GLTF/FBX/OBJ), PBR textures and an
+HDRI for reflections. Without them you get the gold placeholder hero.
+"""
+import bpy, math, sys
+from mathutils import Vector
+
+MODEL = {model_path!r}      # e.g. "assets/product.glb"
+HDRI = {hdri_path!r}        # e.g. "assets/studio.exr"
+FRAMES, FPS = {frames}, {fps}
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 256
+scene.cycles.use_denoising = True
+scene.render.resolution_x, scene.render.resolution_y = {width}, {height}
+scene.render.fps = FPS
+scene.frame_start, scene.frame_end = 1, FRAMES
+scene.view_settings.view_transform = "Filmic"
+
+# World / HDRI lighting
+world = bpy.data.worlds.new("World"); scene.world = world
+world.use_nodes = True
+bg = world.node_tree.nodes["Background"]
+bg.inputs[1].default_value = 0.6
+if HDRI:
+    tex = world.node_tree.nodes.new("ShaderNodeTexEnvironment")
+    tex.image = bpy.data.images.load(HDRI)
+    world.node_tree.links.new(tex.outputs["Color"], bg.inputs["Color"])
+
+def material(name, color, metallic=0.0, roughness=0.35):
+    mat = bpy.data.materials.new(name); mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*color, 1)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    return mat
+
+gold = material("ReelForgeGold", (1.0, 0.72, 0.05), metallic=1.0, roughness=0.18)
+dark = material("ReelForgeDark", (0.015, 0.02, 0.04), metallic=0.6, roughness=0.4)
+
+if MODEL:
+    if MODEL.lower().endswith((".glb", ".gltf")):
+        bpy.ops.import_scene.gltf(filepath=MODEL)
+    elif MODEL.lower().endswith(".fbx"):
+        bpy.ops.import_scene.fbx(filepath=MODEL)
+    else:
+        bpy.ops.import_scene.obj(filepath=MODEL)
+    hero = bpy.context.selected_objects[0]
+else:
+    bpy.ops.mesh.primitive_torus_knot_add(major_radius=1.1, minor_radius=0.34)
+    hero = bpy.context.object
+    hero.data.materials.append(gold)
+hero.location = (0, 0, 1.6)
+hero.rotation_euler.z = 0
+hero.keyframe_insert("rotation_euler", frame=1)
+hero.rotation_euler.z = math.radians(300)
+hero.keyframe_insert("rotation_euler", frame=FRAMES)
+
+bpy.ops.mesh.primitive_cylinder_add(radius=1.8, depth=0.45, location=(0, 0, 0.1))
+bpy.context.object.data.materials.append(dark)
+bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, -0.14))
+bpy.context.object.data.materials.append(dark)
+
+def light(name, kind, location, energy, color=(1, 1, 1)):
+    data = bpy.data.lights.new(name, kind)
+    data.energy = energy; data.color = color
+    obj = bpy.data.objects.new(name, data)
+    obj.location = location
+    scene.collection.objects.link(obj)
+    return obj
+
+light("Key", "AREA", (5, -6, 8), 900)
+light("Rim", "POINT", (-6, 5, 4), 500, color=(0.2, 0.8, 1.0))
+light("Fill", "AREA", (-5, -4, 3), 250, color=(1.0, 0.85, 0.6))
+
+cam_data = bpy.data.cameras.new("Camera"); cam_data.lens = 50
+camera = bpy.data.objects.new("Camera", cam_data)
+scene.collection.objects.link(camera); scene.camera = camera
+target = Vector((0, 0, 1.5))
+for frame, angle, radius, height_z in ((1, -50, 11, 2.6), (FRAMES, 50, 7, 3.6)):
+    scene.frame_set(frame)
+    camera.location = (math.sin(math.radians(angle)) * radius,
+                       -math.cos(math.radians(angle)) * radius, height_z)
+    direction = target - camera.location
+    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    camera.keyframe_insert("location", frame=frame)
+    camera.keyframe_insert("rotation_euler", frame=frame)
+
+scene.render.filepath = "output/3d/frame_"
+scene.render.image_settings.file_format = "PNG"
+if "--render" in sys.argv:
+    bpy.ops.render.render(animation=True)
+print("ReelForge Blender scene ready:", {title!r})
+'''
+
+
+def shot_list(title: str, *, duration: float = 6.0) -> dict[str, Any]:
+    """Cinematic shot plan + realism requirements, stated plainly."""
+    return {
+        "title": title,
+        "duration": duration,
+        "shots": [
+            {"at": 0.0, "shot": "wide orbit-in", "lens_mm": 35,
+             "move": "arc -50°→-15°, radius 11→9", "purpose": "establish hero + title"},
+            {"at": round(duration * 0.4, 2), "shot": "medium push", "lens_mm": 50,
+             "move": "dolly 9→7, slight rise", "purpose": "material/detail reveal"},
+            {"at": round(duration * 0.75, 2), "shot": "hero lock-off", "lens_mm": 65,
+             "move": "settle, particles drift", "purpose": "logo/CTA hold"},
+        ],
+        "photoreal_requirements": [
+            "A real 3D model (GLTF/FBX) or sculpted asset — primitives stay stylized.",
+            "PBR texture set (base color, roughness, normal) at 2K+.",
+            "HDRI environment for believable reflections.",
+            "Cycles samples 256+ with denoising; GPU strongly recommended.",
+            "Color management Filmic/ACES; composite grain + vignette in FFmpeg.",
+        ],
+        "tiers": {
+            "three_js": "stylized, instant, browser-rendered",
+            "blender_cycles": "photoreal-capable with real assets + GPU time",
+        },
+    }

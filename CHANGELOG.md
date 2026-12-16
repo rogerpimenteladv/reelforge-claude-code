@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0 — 2026-12-16 (Studio)
+
+- Studio planner: transcript -> storyboard JSON with scene jobs, cues, QA
+- Motion graphics ASS: lower-third, counter, chart, callout, progress
+- Kinetic typography: impact, cascade, orbit, minimal styles
+- B-roll engine: catalog + sidecar metadata, semantic matching,
+  license manifest, PiP/fullscreen/split FFmpeg compositing
+- Voice-clone studio: consent manifest, WAV QA, provider plans
+  (XTTS, F5-TTS, OpenVoice, ElevenLabs), disclosure text
+- 3D: Three.js hero scenes, Blender Cycles scripts, shot lists
+- Prompt OS: 100 briefs in 17 categories + prompts-export
+- Render: repeatable --overlay-ass layer stacking
+- 35 unit tests; studio render smoke verified end to end
+
 ## 0.2.0 — 2026-12-16
 
 - Prompt bank: 34 copy-paste briefs in 9 categories

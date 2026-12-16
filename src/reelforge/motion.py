@@ -1,0 +1,205 @@
+"""Motion graphics and kinetic typography generated as ASS.
+
+ASS is not a toy format here: libass supports vector drawing, clipping,
+movement, rotation, scaling, fades and per-word timing, and FFmpeg burns it
+deterministically on Windows, macOS and Linux. ReelForge uses it as a
+portable motion layer that needs no browser, Node, GPU or timeline GUI.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Iterable
+
+from .core import Word, ass_timestamp
+
+GOLD = "&H0000D7FF"
+WHITE = "&H00FFFFFF"
+BLACK = "&H00000000"
+CYAN = "&H00FFFF00"
+DARK = "&H1A101010"
+
+
+def _esc(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
+
+
+def _header(width: int, height: int, title: str) -> str:
+    return f"""[Script Info]
+Title: {title}
+ScriptType: v4.00+
+PlayResX: {width}
+PlayResY: {height}
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Motion,Arial,64,{WHITE},{GOLD},{BLACK},{DARK},-1,0,0,0,100,100,0,0,1,4,2,5,40,40,40,1
+Style: MotionSmall,Arial,38,{WHITE},{GOLD},{BLACK},{DARK},-1,0,0,0,100,100,0,0,1,3,1,5,40,40,40,1
+Style: Kinetic,Arial,92,{WHITE},{GOLD},{BLACK},{DARK},-1,0,0,0,100,100,0,0,1,6,3,5,40,40,40,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
+    return f"Dialogue: {layer},{ass_timestamp(start)},{ass_timestamp(end)},{style},,0,0,0,,{text}"
+
+
+def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: float = 4.0,
+                    width: int = 1080, height: int = 1920) -> str:
+    """Animated name/role card sliding in from the left, safe-zone aware."""
+    x = int(width * 0.08)
+    y = int(height * 0.68)
+    end = start + duration
+    lines = [_header(width, height, "ReelForge lower third")]
+    # Gold rule + dark plate as vector drawings, moved with \move.
+    plate = (r"{\an7\p1\c" + DARK + r"\bord0\shad0"
+             rf"\move({x-700},{y},{x},{y},0,450)}}"
+             r"m 0 0 l 720 0 l 690 150 l 0 150")
+    rule = (r"{\an7\p1\c" + GOLD + r"\bord0\shad0"
+            rf"\move({x-700},{y},{x},{y},0,450)}}"
+            r"m 0 0 l 14 0 l 14 150 l 0 150")
+    lines.append(_event(1, start, end, "Motion", plate))
+    lines.append(_event(2, start, end, "Motion", rule))
+    lines.append(_event(3, start, end, "Motion",
+                        rf"{{\an7\move({x-660},{y+18},{x+40},{y+18},0,450)\fad(250,250)}}"
+                        + _esc(name.upper())))
+    if role:
+        lines.append(_event(3, start, end, "MotionSmall",
+                            rf"{{\an7\move({x-660},{y+92},{x+40},{y+92},0,520)\fad(350,250)\c{GOLD}}}"
+                            + _esc(role)))
+    return "\n".join(lines) + "\n"
+
+
+def counter_ass(label: str, target: float, *, start: float = 0.0, duration: float = 3.0,
+                prefix: str = "", suffix: str = "", decimals: int = 0,
+                width: int = 1080, height: int = 1920) -> str:
+    """Count-up number card (money, percent, days) with easing steps."""
+    cx, cy = width // 2, int(height * 0.30)
+    steps = 30
+    lines = [_header(width, height, "ReelForge counter")]
+    for i in range(steps + 1):
+        t0 = start + duration * i / steps
+        t1 = start + duration * (i + 1) / steps if i < steps else start + duration + 1.2
+        progress = 1 - (1 - i / steps) ** 3  # ease-out cubic
+        value = target * progress
+        text = f"{prefix}{value:,.{decimals}f}{suffix}".replace(",", ".")
+        scale = 100 + int(18 * math.sin(math.pi * i / steps))
+        lines.append(_event(4, t0, t1, "Kinetic",
+                            rf"{{\an5\pos({cx},{cy})\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
+    lines.append(_event(4, start, start + duration + 1.2, "MotionSmall",
+                        rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)}}" + _esc(label.upper())))
+    return "\n".join(lines) + "\n"
+
+
+def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 0.0,
+                  duration: float = 5.0, width: int = 1080, height: int = 1920) -> str:
+    """Animated horizontal bar chart drawn with ASS vector shapes."""
+    if not items:
+        raise ValueError("bar chart needs at least one item")
+    max_value = max(abs(v) for _, v in items) or 1.0
+    left, top = int(width * 0.10), int(height * 0.30)
+    chart_w = int(width * 0.80)
+    row_h = 92
+    lines = [_header(width, height, "ReelForge chart")]
+    lines.append(_event(4, start, start + duration, "Motion",
+                        rf"{{\an7\pos({left},{top - 110})\fad(250,250)\c{GOLD}}}" + _esc(title.upper())))
+    for i, (label, value) in enumerate(items):
+        y = top + i * row_h
+        bar_w = int(chart_w * abs(value) / max_value)
+        delay = i * 220
+        bar = (r"{\an7\p1\c" + (GOLD if i == 0 else CYAN) + r"\bord0\shad0"
+               rf"\pos({left},{y})\clip({left},{y},{left},{y+44})"
+               rf"\t({delay},{delay + 650},\clip({left},{y},{left + bar_w},{y+44}))}}"
+               rf"m 0 0 l {bar_w} 0 l {bar_w} 44 l 0 44")
+        lines.append(_event(3, start, start + duration, "Motion", bar))
+        lines.append(_event(4, start, start + duration, "MotionSmall",
+                            rf"{{\an7\pos({left},{y + 50})\fad({delay + 200},250)}}"
+                            + _esc(f"{label}  {value:g}")))
+    return "\n".join(lines) + "\n"
+
+
+def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0.0,
+                duration: float = 3.0, width: int = 1080, height: int = 1920) -> str:
+    """Pulsing callout ring + label pointing at a screen position (0..1)."""
+    cx, cy = int(width * x), int(height * y)
+    lines = [_header(width, height, "ReelForge callout")]
+    for i, radius in enumerate((46, 66, 86)):
+        ring = (r"{\an5\p1\c" + GOLD + r"\bord5\shad0\alpha&H40&"
+                rf"\pos({cx},{cy})\fad({i * 180},300)}}"
+                + _circle_path(radius))
+        lines.append(_event(3, start, start + duration, "Motion", ring))
+    lines.append(_event(4, start, start + duration, "MotionSmall",
+                        rf"{{\an5\pos({cx},{cy + 130})\fad(250,250)\bord3}}" + _esc(text.upper())))
+    return "\n".join(lines) + "\n"
+
+
+def _circle_path(radius: int) -> str:
+    k = int(radius * 0.5523)
+    r = radius
+    return (f"m {-r} 0 b {-r} {-k} {-k} {-r} 0 {-r} b {k} {-r} {r} {-k} {r} 0 "
+            f"b {r} {k} {k} {r} 0 {r} b {-k} {r} {-r} {k} {-r} 0")
+
+
+EMPHASIS = {
+    "não", "nunca", "agora", "hoje", "dinheiro", "risco", "erro", "perigo",
+    "grátis", "gratis", "segredo", "verdade", "pare", "cuidado", "urgente",
+    "never", "now", "money", "risk", "stop", "secret", "free", "danger",
+}
+
+
+def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: int = 1920,
+                           style: str = "impact") -> str:
+    """Word-by-word kinetic type: scale pops, rotation, drift and emphasis.
+
+    Styles: ``impact`` (center pops), ``cascade`` (words fall into place),
+    ``orbit`` (words arc around center), ``minimal`` (quiet fades).
+    """
+    if style not in {"impact", "cascade", "orbit", "minimal"}:
+        raise ValueError("kinetic style must be impact, cascade, orbit or minimal")
+    cx, cy = width // 2, int(height * 0.42)
+    lines = [_header(width, height, "ReelForge kinetic typography")]
+    for i, word in enumerate(words):
+        clean = word.text.strip()
+        if not clean:
+            continue
+        emphatic = clean.lower().strip(".,!?…") in EMPHASIS or bool(re.search(r"\d", clean))
+        color = GOLD if emphatic else WHITE
+        size = 118 if emphatic else 92
+        end = max(word.end, word.start + 0.28)
+        if style == "impact":
+            angle = (-4, 3, -2, 4)[i % 4] if emphatic else 0
+            tags = (rf"\an5\pos({cx},{cy})\fs{size}\c{color}\frz{angle}"
+                    rf"\fscx55\fscy55\t(0,140,\fscx112\fscy112)\t(140,260,\fscx100\fscy100)"
+                    rf"\fad(40,90)")
+        elif style == "cascade":
+            x = cx + ((i % 3) - 1) * int(width * 0.16)
+            tags = (rf"\an5\move({x},{cy - 260},{x},{cy},0,300)\fs{size}\c{color}"
+                    rf"\fad(60,120)")
+        elif style == "orbit":
+            theta = (i % 8) / 8 * 2 * math.pi
+            x = cx + int(math.cos(theta) * width * 0.24)
+            y = cy + int(math.sin(theta) * height * 0.10)
+            tags = (rf"\an5\move({cx},{cy},{x},{y},0,320)\fs{size}\c{color}"
+                    rf"\frz{int(math.degrees(theta) / 6)}\fad(60,140)")
+        else:
+            tags = rf"\an5\pos({cx},{cy})\fs{size}\c{color}\fad(160,180)"
+        lines.append(_event(5, word.start, end, "Kinetic", "{" + tags + "}" + _esc(clean.upper())))
+    return "\n".join(lines) + "\n"
+
+
+def progress_ring_ass(*, duration: float, width: int = 1080, height: int = 1920) -> str:
+    """Segmented progress dots that fill as the video advances."""
+    total = 12
+    lines = [_header(width, height, "ReelForge progress")]
+    y = int(height * 0.90)
+    for i in range(total):
+        x = int(width * (0.14 + 0.72 * i / (total - 1)))
+        start = duration * i / total
+        dot = (r"{\an5\p1\c" + GOLD + r"\bord0\shad0" rf"\pos({x},{y})}}" + _circle_path(13))
+        lines.append(_event(2, start, duration, "Motion", dot))
+    return "\n".join(lines) + "\n"

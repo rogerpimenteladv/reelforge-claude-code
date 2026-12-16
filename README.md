@@ -14,7 +14,7 @@ diff and version in Git.
 
 [Leia em português](README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
-[Prompt bank](docs/PROMPT-BANK.md) · [Comparison](docs/COMPARISON.md) ·
+[Studio guide](docs/STUDIO.md) · [Prompt bank](docs/PROMPT-BANK.md) · [Comparison](docs/COMPARISON.md) ·
 [Brainstorm](docs/BRAINSTORM.md)
 
 <p align="center"><img src="assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
@@ -59,8 +59,25 @@ not like, you edit one number and re-render. That is the whole point:
   Python and FFmpeg via winget and creates the virtualenv.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. Every render can be printed with `--dry-run`.
-- **Prompt bank** — 34 copy-paste editing briefs in 9 categories
-  (`reelforge prompts list`), from lawyer authority to podcast clips.
+- **Studio planner** — `reelforge studio` turns a transcript into a
+  storyboard with per-scene jobs (hook, proof number, risk, B-roll, CTA),
+  visual/SFX/music cues and a QA checklist.
+- **Motion graphics + kinetic typography** — lower thirds, eased counters,
+  animated charts, callouts, progress dots and four kinetic styles as
+  deterministic ASS layers (`reelforge motion`, `reelforge kinetic`),
+  stacked with repeatable `--overlay-ass`.
+- **B-roll engine** — asset catalog with sidecar metadata, semantic
+  phrase matching, license manifest and PiP/fullscreen/split compositing
+  (`reelforge broll scan|plan|render`).
+- **Voice-clone studio** — consent manifest, WAV sample QA, script
+  segmentation and exact local/cloud provider plans (XTTS, F5-TTS,
+  OpenVoice, ElevenLabs) with synthetic-media disclosure (`reelforge voice`).
+- **3D scenes** — Three.js hero scenes and Blender Cycles scripts with
+  HDRI-ready lighting, PBR materials and cinematic camera moves, plus a
+  shot list that states photoreal requirements plainly (`reelforge 3d`).
+- **Prompt OS** — 100 copy-paste briefs in 17 categories
+  (`reelforge prompts list`, `reelforge prompts-export`), from lawyer
+  authority to voice cloning, 3D and distribution QA.
 - **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
   filler words and your first-3-seconds hook before any cut.
 - **Local transcription** — optional faster-whisper adapter; your media
@@ -121,11 +138,14 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v0.2.0**. The core pipeline — probe, transcribe,
-analyze, plan, captions, preview, render, verify — works and is tested
-(20 unit tests plus a real FFmpeg render smoke test in CI). Motion
-graphics, B-roll and multi-track timelines are on the
-[roadmap](docs/ROADMAP.md), not in the feature list. See the
+ReelForge is at **v1.0.0 (Studio)**. The full stack — probe, transcribe,
+analyze, plan, captions, studio storyboard, kinetic/motion layers,
+B-roll compositing, voice-clone workflow, 3D scene generation, preview,
+render, verify — works and is tested (35 unit tests plus a real FFmpeg
+render smoke test in CI, including stacked ASS layers and a B-roll PiP
+composite). Voice fidelity depends on the chosen model/sample and
+photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
+render pipeline are what ReelForge guarantees. See the
 [honest comparison](docs/COMPARISON.md) against HyperFrames,
 OpenMotion, video-shotcraft and friends: we do not claim to have
 surpassed them overall — we claim the Windows + Claude Code Desktop +

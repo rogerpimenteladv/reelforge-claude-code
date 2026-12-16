@@ -30,7 +30,12 @@ from .core import (
     to_srt,
     to_title_ass,
 )
-from .prompts import get_prompt, list_prompts, search_prompts
+from .prompts import PROMPTS, get_prompt, list_prompts, search_prompts
+from . import broll as broll_mod
+from . import motion as motion_mod
+from . import studio as studio_mod
+from . import three_d as three_mod
+from . import voice as voice_mod
 from .ffmpeg_tools import (
     ToolMissing,
     build_render_command,
@@ -208,7 +213,7 @@ def cmd_render(args: argparse.Namespace) -> int:
         fps=args.fps,
         segments=segments,
         captions=args.captions,
-        overlay_ass=args.title_file,
+        overlay_ass=([args.title_file] if args.title_file else []) + list(args.overlay_ass or []),
         progress_bar=args.progress_bar,
         edited_duration=edited_duration,
         has_audio=bool(info["has_audio"]),
@@ -345,6 +350,176 @@ def cmd_batch(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_text(content: str, output: str | None, label: str) -> int:
+    if output:
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        print(f"{label} -> {target}")
+    else:
+        print(content)
+    return 0
+
+
+def cmd_studio(args: argparse.Namespace) -> int:
+    words = load_words(args.transcript)
+    if args.edl:
+        edl = json.loads(Path(args.edl).read_text(encoding="utf-8"))
+        words = remap_words(words, segments_from_edl(edl))
+    plan = studio_mod.studio_plan(words, title=args.title, preset=args.preset)
+    if args.output:
+        dump_json(plan, args.output)
+        print(f"{len(plan['scenes'])} scenes planned -> {args.output}")
+    else:
+        _print_json(plan)
+    return 0
+
+
+def cmd_motion(args: argparse.Namespace) -> int:
+    width, height = PRESETS[args.preset]
+    if args.kind == "lower-third":
+        content = motion_mod.lower_third_ass(args.text, args.subtitle,
+                                             start=args.start, duration=args.duration,
+                                             width=width, height=height)
+    elif args.kind == "counter":
+        content = motion_mod.counter_ass(args.text, args.value, start=args.start,
+                                         duration=args.duration, prefix=args.prefix,
+                                         suffix=args.suffix, width=width, height=height)
+    elif args.kind == "chart":
+        items = []
+        for raw in args.items.split(","):
+            label, _, value = raw.partition(":")
+            items.append((label.strip(), float(value)))
+        content = motion_mod.bar_chart_ass(args.text, items, start=args.start,
+                                           duration=args.duration + 2,
+                                           width=width, height=height)
+    elif args.kind == "callout":
+        content = motion_mod.callout_ass(args.text, start=args.start,
+                                         duration=args.duration, width=width, height=height)
+    else:  # progress
+        content = motion_mod.progress_ring_ass(duration=args.duration,
+                                               width=width, height=height)
+    return _write_text(content, args.output, f"motion {args.kind}")
+
+
+def cmd_kinetic(args: argparse.Namespace) -> int:
+    words = load_words(args.transcript)
+    if args.edl:
+        edl = json.loads(Path(args.edl).read_text(encoding="utf-8"))
+        words = remap_words(words, segments_from_edl(edl))
+    width, height = PRESETS[args.preset]
+    content = motion_mod.kinetic_typography_ass(words, width=width, height=height,
+                                                style=args.style)
+    return _write_text(content, args.output, f"kinetic {args.style}")
+
+
+def cmd_broll(args: argparse.Namespace) -> int:
+    if args.action == "scan":
+        catalog = broll_mod.scan_catalog(args.folder)
+        if args.output:
+            dump_json(catalog, args.output)
+            print(f"{len(catalog)} assets cataloged -> {args.output}")
+        else:
+            _print_json(catalog)
+        return 0
+    if args.action == "plan":
+        words = load_words(args.transcript)
+        if args.edl:
+            edl = json.loads(Path(args.edl).read_text(encoding="utf-8"))
+            words = remap_words(words, segments_from_edl(edl))
+        catalog = (json.loads(Path(args.catalog).read_text(encoding="utf-8"))
+                   if args.catalog else broll_mod.scan_catalog(args.folder))
+        plan = broll_mod.plan_broll(words, catalog, mode=args.mode,
+                                    every_seconds=args.every)
+        if args.output:
+            dump_json(plan, args.output)
+            print(f"{len(plan['slots'])} b-roll slots "
+                  f"({plan['unmatched']} need assets) -> {args.output}")
+        else:
+            _print_json(plan)
+        return 0
+    plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    command = broll_mod.build_broll_command(args.base, plan, args.output,
+                                            preset=args.preset)
+    if args.dry_run:
+        print(subprocess.list2cmdline(command))
+        return 0
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    run_render(command)
+    _print_json(probe(args.output))
+    return 0
+
+
+def cmd_voice(args: argparse.Namespace) -> int:
+    if args.action == "consent":
+        manifest = voice_mod.consent_manifest(
+            speaker=args.speaker, owner=args.owner, purpose=args.purpose,
+            sample=args.sample, commercial=args.commercial)
+        if args.output:
+            dump_json(manifest, args.output)
+            print(f"consent manifest -> {args.output}")
+        else:
+            _print_json(manifest)
+        return 0
+    if args.action == "qa":
+        _print_json(voice_mod.analyze_wav_sample(args.sample))
+        return 0
+    if args.action == "providers":
+        _print_json(voice_mod.PROVIDERS)
+        return 0
+    script = Path(args.script).read_text(encoding="utf-8") if args.script else args.text
+    if not script:
+        raise ValueError("voice plan needs --text or --script")
+    plan = voice_mod.provider_plan(args.provider, sample=args.sample,
+                                   script=script, output=args.voice_output,
+                                   language=args.language)
+    if args.output:
+        dump_json(plan, args.output)
+        print(f"voice plan ({args.provider}, {len(plan['chunks'])} chunks) -> {args.output}")
+    else:
+        _print_json(plan)
+    return 0
+
+
+def cmd_3d(args: argparse.Namespace) -> int:
+    if args.kind == "three":
+        return _write_text(
+            three_mod.three_scene_html(args.title, args.subtitle,
+                                       duration=args.duration),
+            args.output, "three.js scene")
+    if args.kind == "blender":
+        width, height = PRESETS[args.preset]
+        return _write_text(
+            three_mod.blender_script(args.title, model_path=args.model,
+                                     hdri_path=args.hdri, width=width, height=height),
+            args.output, "blender script")
+    plan = three_mod.shot_list(args.title, duration=args.duration)
+    if args.output:
+        dump_json(plan, args.output)
+        print(f"shot list -> {args.output}")
+    else:
+        _print_json(plan)
+    return 0
+
+
+def cmd_prompts_export(args: argparse.Namespace) -> int:
+    if args.format == "json":
+        content = json.dumps(PROMPTS, ensure_ascii=False, indent=2) + "\n"
+    else:
+        lines = ["# ReelForge prompt bank", "",
+                 f"{len(PROMPTS)} copy-paste briefs for Claude Code Desktop.", ""]
+        current = None
+        for prompt in PROMPTS:
+            if prompt["category"] != current:
+                current = prompt["category"]
+                lines += [f"## {current}", ""]
+            lines += [f"### {prompt['title']} (`{prompt['id']}`)", "",
+                      f"_{prompt['goal']}_", "", "```text", prompt["prompt"],
+                      "```", ""]
+        content = "\n".join(lines)
+    return _write_text(content, args.output, f"prompt bank ({len(PROMPTS)})")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reelforge",
@@ -406,6 +581,8 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--edl")
     render.add_argument("--captions", help="ASS caption file to burn in")
     render.add_argument("--title-file", help="Title/lower-third ASS from `reelforge title`")
+    render.add_argument("--overlay-ass", action="append", default=[],
+                        help="Extra ASS layer (motion/kinetic); repeatable")
     render.add_argument("--progress-bar", action="store_true")
     render.add_argument("--no-loudnorm", action="store_true")
     render.add_argument("--crf", type=int, default=18)
@@ -453,6 +630,83 @@ def build_parser() -> argparse.ArgumentParser:
     batch.add_argument("--fit", choices=["cover", "contain", "blur"], default="cover")
     batch.add_argument("--dry-run", action="store_true")
     batch.set_defaults(func=cmd_batch)
+    studio = sub.add_parser("studio", help="Storyboard + cue sheet from a transcript")
+    studio.add_argument("transcript")
+    studio.add_argument("--edl")
+    studio.add_argument("--title", default="")
+    studio.add_argument("--preset", choices=sorted(PRESETS), default="reels")
+    studio.add_argument("-o", "--output")
+    studio.set_defaults(func=cmd_studio)
+
+    motion = sub.add_parser("motion", help="Motion graphics ASS layers")
+    motion.add_argument("kind", choices=["lower-third", "counter", "chart", "callout", "progress"])
+    motion.add_argument("text", nargs="?", default="")
+    motion.add_argument("--subtitle", default="")
+    motion.add_argument("--value", type=float, default=0.0)
+    motion.add_argument("--prefix", default="")
+    motion.add_argument("--suffix", default="")
+    motion.add_argument("--items", default="", help="chart: 'label:10,outro:5'")
+    motion.add_argument("--start", type=float, default=0.0)
+    motion.add_argument("--duration", type=float, default=3.0)
+    motion.add_argument("--preset", choices=sorted(PRESETS), default="reels")
+    motion.add_argument("-o", "--output")
+    motion.set_defaults(func=cmd_motion)
+
+    kinetic = sub.add_parser("kinetic", help="Kinetic typography ASS from word timings")
+    kinetic.add_argument("transcript")
+    kinetic.add_argument("--edl")
+    kinetic.add_argument("--style", choices=["impact", "cascade", "orbit", "minimal"],
+                         default="impact")
+    kinetic.add_argument("--preset", choices=sorted(PRESETS), default="reels")
+    kinetic.add_argument("-o", "--output")
+    kinetic.set_defaults(func=cmd_kinetic)
+
+    broll = sub.add_parser("broll", help="B-roll catalog, plan and composite")
+    broll.add_argument("action", choices=["scan", "plan", "render"])
+    broll.add_argument("--folder", default="assets/broll")
+    broll.add_argument("--catalog")
+    broll.add_argument("--transcript")
+    broll.add_argument("--edl")
+    broll.add_argument("--mode", choices=["pip", "fullscreen", "split"], default="pip")
+    broll.add_argument("--every", type=float, default=7.0)
+    broll.add_argument("--base")
+    broll.add_argument("--plan")
+    broll.add_argument("--preset", choices=sorted(PRESETS), default="reels")
+    broll.add_argument("--dry-run", action="store_true")
+    broll.add_argument("-o", "--output")
+    broll.set_defaults(func=cmd_broll)
+
+    voice = sub.add_parser("voice", help="Voice-clone consent, QA and provider plans")
+    voice.add_argument("action", choices=["consent", "qa", "plan", "providers"])
+    voice.add_argument("--speaker", default="")
+    voice.add_argument("--owner", default="")
+    voice.add_argument("--purpose", default="")
+    voice.add_argument("--sample", default="")
+    voice.add_argument("--commercial", action="store_true")
+    voice.add_argument("--provider", choices=sorted(voice_mod.PROVIDERS), default="xtts")
+    voice.add_argument("--text", default="")
+    voice.add_argument("--script")
+    voice.add_argument("--language", default="pt")
+    voice.add_argument("--voice-output", default="output/voice.wav")
+    voice.add_argument("-o", "--output")
+    voice.set_defaults(func=cmd_voice)
+
+    three = sub.add_parser("3d", help="3D scenes: Three.js, Blender, shot list")
+    three.add_argument("kind", choices=["three", "blender", "shotlist"])
+    three.add_argument("title", nargs="?", default="ReelForge")
+    three.add_argument("--subtitle", default="")
+    three.add_argument("--model", default="")
+    three.add_argument("--hdri", default="")
+    three.add_argument("--duration", type=float, default=6.0)
+    three.add_argument("--preset", choices=sorted(PRESETS), default="reels")
+    three.add_argument("-o", "--output")
+    three.set_defaults(func=cmd_3d)
+
+    export = sub.add_parser("prompts-export", help="Export the full prompt bank")
+    export.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    export.add_argument("-o", "--output")
+    export.set_defaults(func=cmd_prompts_export)
+
     return parser
 
 

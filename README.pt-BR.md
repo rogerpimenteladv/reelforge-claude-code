@@ -67,11 +67,14 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 
 ## Status honesto
 
-O ReelForge está na **v0.2.0**: probe, transcrição local, analyze,
-plano de cortes com punch-in, legendas em 6 estilos, preview com zonas
-seguras, títulos, batch, banco de 34 prompts e dashboard interativo —
-20 testes e smoke test real de render no CI. Motion graphics e B-roll
-seguem no [roadmap](docs/ROADMAP.md), não na lista de recursos. Qualidade de
+O ReelForge está na **v1.0.0 (Studio)**: probe, transcrição local, analyze,
+EDL com punch-in, legendas remapeadas, storyboard do studio, kinetic
+typography, motion graphics, B-roll com manifesto de licenças, estúdio de
+clone de voz com consentimento e QA, cenas 3D Three.js/Blender, preview
+com zonas seguras, títulos, batch, banco de 100 prompts em 17 categorias e
+dashboard interativo — 35 testes e smoke test real de render no CI.
+Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
+o ReelForge garante workflow, consentimento, QA e pipeline de render.
 edição é controlável; views e viralização não são, e este projeto nunca
 vai prometê-las.
 

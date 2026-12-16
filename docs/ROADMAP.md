@@ -1,18 +1,24 @@
 # Roadmap
 
-ReelForge v0.2.0 ships probe, local transcription, editorial
-analytics, pause-cut planning with punch-in, word-highlighted
-captions in six styles, title cards, safe-zone previews, batch
-renders, a 34-prompt bank and an interactive dashboard, operated
-from Claude Code Desktop on Windows.
+ReelForge v1.0.0 (Studio) ships: probe, local transcription, editorial
+analytics, pause-cut EDL with punch-in, six caption styles, studio
+storyboard planner, kinetic typography (4 styles), motion graphics
+(lower-third/counter/chart/callout/progress), B-roll catalog + semantic
+plan + license manifest + PiP/fullscreen/split compositing, voice-clone
+studio (consent, sample QA, XTTS/F5/OpenVoice/ElevenLabs plans), 3D
+scene generation (Three.js + Blender Cycles + shot lists), a 100-prompt
+bank in 17 categories, safe-zone previews, batch renders and an
+interactive dashboard — operated from Claude Code Desktop on Windows.
 
-Planned, in rough order — none of this exists yet:
+Next, in rough order:
 
-- [ ] Punch-in zooms on emphasis words specifically (segment-level punch-in shipped)
-- [ ] B-roll and multi-clip timelines in the EDL format
-- [ ] HyperFrames composition export for motion-graphics-heavy edits
-- [ ] Caption style gallery with rendered previews
+- [ ] Face/body tracking for auto-reframe and callout anchoring
+- [ ] Retake detection (repeated phrases -> keep the clean take)
+- [ ] Caption QA: reading speed + safe-zone validation in CI
+- [ ] Music/SFX mixing layer with ducking from the studio cue sheet
+- [ ] HyperFrames/Remotion composition export for heavy motion design
+- [ ] MCP server so any agent can drive the pipeline
 - [ ] PyPI release and a signed Windows installer path
+- [ ] Public benchmark renders vs. comparable projects
 
-Contributions toward any of these are welcome; open an issue first so
-the design stays coherent.
+Contributions welcome; open an issue first so the design stays coherent.

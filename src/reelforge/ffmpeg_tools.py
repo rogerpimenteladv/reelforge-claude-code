@@ -80,7 +80,7 @@ def build_filter_graph(
     fps: int = 30,
     segments: list[Segment] | None = None,
     captions: str | Path | None = None,
-    overlay_ass: str | Path | None = None,
+    overlay_ass: str | Path | list[str | Path] | None = None,
     progress_bar: bool = False,
     edited_duration: float | None = None,
     has_audio: bool = True,
@@ -161,8 +161,9 @@ def build_filter_graph(
         video_chain = f"{video_in}null"
     else:
         video_chain = f"{video_in}{framing},fps={fps},setsar=1,format=yuv420p"
-    if overlay_ass:
-        video_chain += f",subtitles='{_escape_filter_path(overlay_ass)}'"
+    overlays = overlay_ass if isinstance(overlay_ass, list) else ([overlay_ass] if overlay_ass else [])
+    for overlay in overlays:
+        video_chain += f",subtitles='{_escape_filter_path(overlay)}'"
     if captions:
         video_chain += f",subtitles='{_escape_filter_path(captions)}'"
     if progress_bar and edited_duration:
@@ -191,7 +192,7 @@ def build_render_command(
     fps: int = 30,
     segments: list[Segment] | None = None,
     captions: str | Path | None = None,
-    overlay_ass: str | Path | None = None,
+    overlay_ass: str | Path | list[str | Path] | None = None,
     progress_bar: bool = False,
     edited_duration: float | None = None,
     has_audio: bool = True,

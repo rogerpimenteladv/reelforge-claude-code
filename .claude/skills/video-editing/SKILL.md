@@ -1,6 +1,6 @@
 ---
 name: video-editing
-description: Edit a talking-head video 100% through code with ReelForge — probe, remove pauses from word timings, generate word-highlighted captions, render vertical/horizontal presets with FFmpeg, and verify the output. Use whenever the user asks to edit, cut, caption or render a video in this repository.
+description: Edit and create talking-head video 100% through code with ReelForge Studio — probe, pause cuts, captions, storyboard, kinetic typography, motion graphics, B-roll, voice-clone workflow, 3D scenes, FFmpeg renders and verification. Use whenever the user asks to edit, cut, caption, animate, dub, add B-roll/3D or render a video in this repository.
 ---
 
 # Video editing with ReelForge
@@ -27,7 +27,14 @@ description: Edit a talking-head video 100% through code with ReelForge — prob
 6. **Render.** `reelforge render input/source.mp4 output/final.mp4
    --preset reels --edl work/edl.json --captions work/captions.ass
    --progress-bar`.
-7. **Verify.** `reelforge probe output/final.mp4`; report duration,
+7. **Studio layers (when asked or when the storyboard calls for them).**
+   `reelforge studio` for the storyboard; `reelforge kinetic` and
+   `reelforge motion` for ASS layers stacked via repeatable
+   `--overlay-ass`; `reelforge broll scan|plan|render` with the license
+   manifest checked; `reelforge voice consent|qa|plan` — consent first,
+   never clone without documented authorization; `reelforge 3d
+   three|blender|shotlist` for 3D inserts, stating asset/GPU needs.
+8. **Verify.** `reelforge probe output/final.mp4`; report duration,
    resolution, size. Offer a `--dry-run` command if asked how it works.
 
 ## Guardrails
@@ -37,3 +44,5 @@ description: Edit a talking-head video 100% through code with ReelForge — prob
   the app for licensing and trend reasons.
 - No uploading or posting without explicit approval in this session.
 - No promises about views, virality or followers.
+- Voice/face clones only with a consent manifest; label synthetic media.
+- B-roll only with a recorded license; unknown means verify first.

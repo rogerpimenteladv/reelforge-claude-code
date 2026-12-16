@@ -1,0 +1,184 @@
+"""B-roll planning: asset catalog, semantic matching and FFmpeg overlays.
+
+The plan is JSON first (reviewable, license-aware), render second. Assets can
+be local files today; stock/AI providers only need to drop files plus a
+sidecar ``<file>.json`` with title/tags/license/source into the catalog.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import unicodedata
+from pathlib import Path
+from typing import Any, Iterable
+
+from .core import PRESETS, Word, group_words
+
+MEDIA_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".png", ".jpg", ".jpeg", ".webp"}
+STOPWORDS = {
+    "a", "o", "e", "de", "do", "da", "em", "no", "na", "que", "para", "com",
+    "um", "uma", "você", "voce", "se", "por", "ao", "os", "as", "the", "and",
+    "to", "of", "in", "is", "you", "for", "on", "with",
+}
+
+
+def _tokens(text: str) -> set[str]:
+    folded = unicodedata.normalize("NFKD", text.lower())
+    folded = "".join(c for c in folded if not unicodedata.combining(c))
+    return {t for t in re.findall(r"[a-z0-9]+", folded) if len(t) > 2 and t not in STOPWORDS}
+
+
+def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
+    """Catalog every media file under ``folder`` with sidecar metadata."""
+    root = Path(folder)
+    if not root.exists():
+        raise FileNotFoundError(f"b-roll folder not found: {root}")
+    assets: list[dict[str, Any]] = []
+    for path in sorted(root.rglob("*")):
+        if path.suffix.lower() not in MEDIA_SUFFIXES or not path.is_file():
+            continue
+        meta: dict[str, Any] = {}
+        sidecar = path.with_suffix(path.suffix + ".json")
+        if sidecar.exists():
+            try:
+                meta = json.loads(sidecar.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                meta = {"sidecar_error": str(sidecar)}
+        title = str(meta.get("title") or path.stem.replace("-", " ").replace("_", " "))
+        tags = [str(t) for t in meta.get("tags", [])]
+        assets.append({
+            "path": str(path),
+            "kind": "image" if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} else "video",
+            "title": title,
+            "tags": tags,
+            "license": meta.get("license", "unknown — verify before publishing"),
+            "source": meta.get("source", "local"),
+            "credit": meta.get("credit", ""),
+            "tokens": sorted(_tokens(title + " " + " ".join(tags) + " " + path.stem)),
+        })
+    return assets
+
+
+def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3) -> list[dict[str, Any]]:
+    """Rank catalog assets by token overlap with a spoken phrase."""
+    wanted = _tokens(text)
+    scored = []
+    for asset in catalog:
+        overlap = wanted & set(asset.get("tokens", []))
+        if overlap:
+            scored.append({**asset, "score": len(overlap), "matched": sorted(overlap)})
+    scored.sort(key=lambda a: (-a["score"], a["path"]))
+    return scored[:limit]
+
+
+def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
+               every_seconds: float = 7.0, slot_duration: float = 2.6,
+               mode: str = "pip") -> dict[str, Any]:
+    """Propose B-roll slots on phrase boundaries, matched to the catalog.
+
+    Slots never cover the hook (first 3s) and keep gaps so the speaker's
+    face remains the anchor of the edit.
+    """
+    if mode not in {"pip", "fullscreen", "split"}:
+        raise ValueError("mode must be pip, fullscreen or split")
+    phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
+    slots: list[dict[str, Any]] = []
+    next_allowed = 3.0
+    for phrase in phrases:
+        start, end = phrase[0].start, phrase[-1].end
+        if start < next_allowed:
+            continue
+        text = " ".join(w.text for w in phrase)
+        matches = match_assets(text, catalog)
+        slot_end = min(end, start + slot_duration)
+        slots.append({
+            "start": round(start, 3),
+            "end": round(slot_end, 3),
+            "phrase": text,
+            "mode": mode,
+            "asset": matches[0]["path"] if matches else None,
+            "alternatives": [m["path"] for m in matches[1:]],
+            "license": matches[0]["license"] if matches else None,
+            "needs_asset": not matches,
+            "search_query": " ".join(sorted(_tokens(text))[:6]),
+        })
+        next_allowed = start + every_seconds
+    return {
+        "version": 1,
+        "mode": mode,
+        "slots": slots,
+        "unmatched": sum(1 for s in slots if s["needs_asset"]),
+        "license_manifest": [
+            {"asset": s["asset"], "license": s["license"]}
+            for s in slots if s["asset"]
+        ],
+    }
+
+
+def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Path, *,
+                        preset: str = "reels", fps: int = 30) -> list[str]:
+    """FFmpeg command compositing planned B-roll over an edited base video.
+
+    ``pip`` keeps the speaker full-frame with a rounded-corner-look inset;
+    ``fullscreen`` covers the frame during the slot; ``split`` stacks B-roll
+    on top and speaker below. Audio always comes from the base.
+    """
+    width, height = PRESETS[preset]
+    slots = [s for s in plan.get("slots", []) if s.get("asset")]
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    command = [ffmpeg, "-hide_banner", "-y", "-i", str(base)]
+    for slot in slots:
+        if Path(slot["asset"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            command += ["-loop", "1", "-t", f"{slot['end'] - slot['start']:.3f}"]
+        command += ["-i", str(slot["asset"])]
+    if not slots:
+        graph = f"[0:v]fps={fps},format=yuv420p[vout]"
+    else:
+        parts: list[str] = []
+        current = "[0:v]"
+        for i, slot in enumerate(slots, start=1):
+            mode = slot.get("mode", plan.get("mode", "pip"))
+            if mode == "fullscreen":
+                parts.append(
+                    f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+                    f"crop={width}:{height},fps={fps},setsar=1,"
+                    f"trim=duration={slot['end'] - slot['start']:.3f},"
+                    f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB[b{i}]"
+                )
+                x = y = "0"
+            elif mode == "split":
+                half = height // 2
+                parts.append(
+                    f"[{i}:v]scale={width}:{half}:force_original_aspect_ratio=increase,"
+                    f"crop={width}:{half},fps={fps},setsar=1,"
+                    f"trim=duration={slot['end'] - slot['start']:.3f},"
+                    f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB[b{i}]"
+                )
+                x, y = "0", "0"
+            else:  # pip
+                pip_w = int(width * 0.42)
+                pip_h = int(pip_w * 9 / 16)
+                parts.append(
+                    f"[{i}:v]scale={pip_w}:{pip_h}:force_original_aspect_ratio=increase,"
+                    f"crop={pip_w}:{pip_h},fps={fps},setsar=1,"
+                    f"trim=duration={slot['end'] - slot['start']:.3f},"
+                    f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB,"
+                    f"drawbox=x=0:y=0:w=iw:h=ih:color=0xFFD700:t=6[b{i}]"
+                )
+                x, y = f"W-w-{int(width * 0.05)}", f"{int(height * 0.16)}"
+            nxt = f"[v{i}]" if i < len(slots) else "[vout]"
+            parts.append(
+                f"{current}[b{i}]overlay=x={x}:y={y}:"
+                f"enable='between(t,{slot['start']:.3f},{slot['end']:.3f})':"
+                f"eof_action=pass{nxt}"
+            )
+            current = nxt
+        graph = ";".join(parts)
+    command += [
+        "-filter_complex", graph, "-map", "[vout]", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output),
+    ]
+    return command
