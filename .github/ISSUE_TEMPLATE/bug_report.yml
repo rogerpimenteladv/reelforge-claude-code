@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in the pipeline broke
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: The command or Claude Code prompt you ran, and the real error output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Windows version, Python version, FFmpeg version (reelforge doctor output).
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Media details (no personal files)
+      description: Duration, resolution and codecs from `reelforge probe`. Never attach private recordings.
