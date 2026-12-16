@@ -131,3 +131,43 @@ class RenderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V02Tests(unittest.TestCase):
+    def test_analyze(self):
+        from reelforge.core import analyze_transcript
+
+        report = analyze_transcript(WORDS + [Word("né", 5.0, 5.2)])
+        self.assertGreater(report["words_per_minute"], 0)
+        self.assertIn("Você", report["hook_first_3s"])
+        self.assertEqual(report["filler_words"].get("né"), 1)
+        self.assertLess(
+            report["estimated_edited_duration"], report["duration"]
+        )
+
+    def test_title_ass_safe_zones(self):
+        from reelforge.core import to_title_ass
+
+        ass = to_title_ass("Você assinou por você", subtitle="O aval escondido",
+                           brand="Roger Pimentel • Advocacia")
+        self.assertIn("VOCÊ ASSINOU POR", ass)  # wrapped, never overflowing
+        self.assertIn("Style: Brand", ass)
+
+    def test_punch_in_edl_and_graph(self):
+        edl = build_edl(WORDS, source="x.mp4", duration=6.0, punch_in=True)
+        self.assertEqual(edl["segments"][1]["zoom"], 1.08)
+        from reelforge.core import segments_from_edl
+
+        graph = build_filter_graph(segments=segments_from_edl(edl))
+        self.assertIn("scale=1166:2073", graph)  # punch-in segment framing
+
+    def test_new_caption_styles(self):
+        for style in ("neon-cyan", "minimal-mono", "karaoke-box"):
+            self.assertIn("Dialogue:", to_ass(WORDS, style=style))
+
+    def test_prompt_bank(self):
+        from reelforge.prompts import PROMPTS, get_prompt, search_prompts
+
+        self.assertGreaterEqual(len(PROMPTS), 30)
+        self.assertIn("reels", get_prompt("primeira-edicao")["prompt"])
+        self.assertTrue(search_prompts("advogado") or search_prompts("jurídico"))
