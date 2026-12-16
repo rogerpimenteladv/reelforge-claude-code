@@ -45,7 +45,16 @@ TEMPLATES = {
  "gallery-flythrough": ("Glass cards with photos fly past camera on both sides; orb leads the path.", "ease-in-out-quart", "dolly", ["#3d00c9","#8b5cf6","#ffffff"]),
  "type-wall": ("Phrase tiles into a wall of type; key words ignite in color in reading order.", "ease-out-cubic", "push-in", ["#f4f4f4","#1f9d4d","#111111"]),
  "playlist-phone": ("Playlist UI tilts in 3D, phone lock screen, sticker pop, clapper camera UI close.", "spring", "orbit", ["#0d1f1a","#37ff8b","#ffffff"]),
+ "timeline-cost": ("Month ruler sweeps a light line; clock gauge spins; cost lands in gold.", "ease-in-out-quart", "push-in", ["#140e02","#ffd700","#ffffff"]),
+ "shield-3d-reveal": ("Glass shield rotates in teal fog; orb merges; words lock to its corners.", "ease-out-expo", "orbit", ["#02140f","#2ee6a8","#ffffff"]),
+ "pixel-dissolve-intro": ("Pixel blocks and letters scatter on dashed guides, then resolve into the wordmark.", "ease-out-cubic", "static", ["#02140f","#2ee6a8","#ffffff"]),
+ "score-gauge": ("Semicircle gauge sweeps to the score; checklist rows tick in cascade.", "ease-out-expo", "push-in", ["#02140f","#2ee6a8","#ffffff"]),
+ "glow-kinetic-dark": ("Glowing two-tone kinetic lines on dark grid; toggle pill flips UNDONE to DONE inside the sentence.", "ease-out-cubic", "static", ["#050d0a","#2ee6a8","#ffffff"]),
+ "hud-lesson": ("Orange HUD frame, chapter chips, numbered check rings, price tag and grid floor.", "ease-in-out-quart", "static", ["#140b04","#ff7a1a","#ffffff"]),
+ "code-to-motion": ("Prompt card types the brief; code lines write themselves; motion shapes animate beside the code.", "ease-out-expo", "pan-right", ["#0d0d10","#ff4d2e","#ffffff"]),
+ "form-stamp": ("Paper form tilts in; red stamp slams: NO KEYFRAMES; checkbox form asks the question.", "back-out", "static", ["#0d0d10","#ff3b30","#f4f1ea"]),
 }
+
 
 
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:

@@ -1,3 +1,7 @@
+## 4.2.0
+- Cinema batch 3: 8 new templates (timeline-cost, shield-3d-reveal, pixel-dissolve-intro, score-gauge, glow-kinetic-dark, hud-lesson, code-to-motion, form-stamp) — 28 total.
+- Dashboard v11: 16 live cinema demos.
+
 ## 4.1.0
 - Cinema: 8 new templates from reference batch 2 (kinetic-manifesto, chat-to-calendar, glass-orb-logo, cursor-click-cta, orbit-rings-growth, gallery-flythrough, type-wall, playlist-phone) — 20 total.
 - Dashboard v10: 12 live cinema demos.
