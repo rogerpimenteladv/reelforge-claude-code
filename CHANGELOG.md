@@ -1,3 +1,7 @@
+## 4.3.0
+- Cinema batch 4: 8 new templates (neon-evolution, clock-spiral, puzzle-focus, brick-build, retro-progress, cutting-mat-flatlay, field-question, serif-kinetic) — 36 total.
+- Dashboard v12: 20 live cinema demos.
+
 ## 4.2.0
 - Cinema batch 3: 8 new templates (timeline-cost, shield-3d-reveal, pixel-dissolve-intro, score-gauge, glow-kinetic-dark, hud-lesson, code-to-motion, form-stamp) — 28 total.
 - Dashboard v11: 16 live cinema demos.

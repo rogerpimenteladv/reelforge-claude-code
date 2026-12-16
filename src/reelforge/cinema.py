@@ -53,7 +53,16 @@ TEMPLATES = {
  "hud-lesson": ("Orange HUD frame, chapter chips, numbered check rings, price tag and grid floor.", "ease-in-out-quart", "static", ["#140b04","#ff7a1a","#ffffff"]),
  "code-to-motion": ("Prompt card types the brief; code lines write themselves; motion shapes animate beside the code.", "ease-out-expo", "pan-right", ["#0d0d10","#ff4d2e","#ffffff"]),
  "form-stamp": ("Paper form tilts in; red stamp slams: NO KEYFRAMES; checkbox form asks the question.", "back-out", "static", ["#0d0d10","#ff3b30","#f4f1ea"]),
+ "neon-evolution": ("Glowing outline figures evolve across eras; light color shifts amber to cyan; reflections on wet floor.", "ease-in-out-quart", "pan-right", ["#0a0602","#ffb84d","#7de8ff"]),
+ "clock-spiral": ("Clock face spirals into a tunnel of numerals; serif words ride the rings.", "ease-in-out-quart", "push-in", ["#111111","#f4ead8","#ffd700"]),
+ "puzzle-focus": ("Glowing puzzle pieces drift in depth; center row locks spelling the keyword.", "spring", "push-in", ["#0b0e14","#ffffff","#9fd8ff"]),
+ "brick-build": ("Toy bricks rain and stack into a tower; retro OS progress window floats above.", "spring", "dolly", ["#e8dcc3","#e63946","#2a9d8f"]),
+ "retro-progress": ("Vintage OS window, segmented progress bar, pixel type, cursor hunting Cancel.", "linear", "static", ["#d8d2c0","#2e6fb7","#e63946"]),
+ "cutting-mat-flatlay": ("Top-down desk flatlay on green cutting mat; objects slide in around gold serif type.", "ease-out-cubic", "pan-right", ["#0e5c3f","#f2c14e","#ffffff"]),
+ "field-question": ("Lone figure with retro computer in endless field; serif question assembles with starburst.", "ease-out-cubic", "push-in", ["#6f9e57","#f7f3df","#ffffff"]),
+ "serif-kinetic": ("Elegant serif words scale, overlap and glow; starburst punctuation; blueprint grid beneath.", "ease-out-expo", "push-in", ["#101010","#f4ead8","#ffd700"]),
 }
+
 
 
 
