@@ -245,15 +245,15 @@ details p{color:var(--muted);line-height:1.6}
 <section>
   <h2><span class="n">08</span> Instalação — 1 comando (PyPI) ou Windows completo</h2>
   <div class="grid g4">
-    <div class="card"><h3>1 · Clonar</h3><p><code>git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git</code></p></div>
-    <div class="card"><h3>2 · Instalar</h3><p><code>powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install</code><br>Python + FFmpeg via winget, ambiente virtual e doctor.</p></div>
-    <div class="card"><h3>3 · Reabrir o Claude</h3><p>Feche e reabra o Claude Code Desktop para herdar o PATH, abra a pasta e rode <code>/doctor</code>, depois <code>/edit-video</code>.</p></div>
+    <div class="card"><h3>1 · PyPI (qualquer sistema)</h3><p><code>pip install reelforge-claude-code</code><br>Depois: <code>reelforge doctor</code>. Precisa de Python 3.11+ e FFmpeg no PATH.</p></div>
+    <div class="card"><h3>2 · Windows completo</h3><p><code>irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex</code><br>Instala FFmpeg via winget se faltar e deixa o comando pronto.</p></div>
+    <div class="card"><h3>3 · No Claude Code Desktop</h3><p>Clone o repositório para ter skill, comandos e plugin: <code>git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git</code>, reabra o Claude e rode <code>/doctor</code>, depois <code>/edit-video</code>.</p></div>
   </div>
 </section>
 
 <section>
   <h2><span class="n">09</span> Comparação honesta</h2>
-  <p class="lead">A v1.0 fecha o checklist de recursos do nicho (studio, kinetic, motion, B-roll, voz, 3D, 100 prompts), mas não fingimos ter superado gigantes em comunidade e adoção. Competimos num nicho: Windows + Claude Code Desktop + talking-head + português primeiro + JSON revisável + local.</p>
+  <p class="lead">A v3.0 fecha o checklist de recursos do nicho (studio, kinetic, motion, B-roll, voz, 3D, tracking, retakes, mix com ducking, 24 estilos, MCP, 868 prompts/cenas e instalação via PyPI), mas não fingimos ter superado gigantes em comunidade e adoção. Competimos num nicho: Windows + Claude Code Desktop + talking-head + português primeiro + JSON revisável + local.</p>
   <div class="card"><table>
     <tr><th>Projeto</th><th>Estrelas*</th><th>Força deles</th><th>Diferença do ReelForge</th></tr>
     <tr><td>HyperFrames</td><td>~107,9 mil</td><td>Motion graphics HTML→vídeo</td><td>Pipeline determinístico de fala, sem stack Node/browser</td></tr>
@@ -267,10 +267,10 @@ details p{color:var(--muted);line-height:1.6}
 <section>
   <h2><span class="n">10</span> Roadmap aberto</h2>
   <div class="grid g4">
-    <div class="card"><h3>Face tracking</h3><p>Reenquadramento automático e callout ancorado no rosto/objeto.</p></div>
-    <div class="card"><h3>Detecção de retakes</h3><p>Frases repetidas → manter a última tomada limpa.</p></div>
-    <div class="card"><h3>Mix de música/SFX</h3><p>Ducking automático a partir da cue sheet do studio.</p></div>
-    <div class="card"><h3>Servidor MCP</h3><p>Qualquer agente dirigindo o pipeline.</p></div>
+    <div class="card"><h3>Dashboard em inglês</h3><p>O público dev é global; hoje a página é PT-BR primeiro.</p></div>
+    <div class="card"><h3>Instalador Windows assinado</h3><p>Issue #3 aberta: instalador .exe assinado, sem aviso do SmartScreen.</p></div>
+    <div class="card"><h3>Galeria com vídeo real</h3><p>Edição real do autor feita pelo próprio ReelForge, antes/depois.</p></div>
+    <div class="card"><h3>Benchmark de qualidade</h3><p>Issue #5 aberta: comparar a saída renderizada, não só o checklist de recursos.</p></div>
   </div>
 </section>
 
