@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/hero.svg" alt="ReelForge para Claude Code" width="100%"></p>
+
 # ReelForge para Claude Code
 
 **Edite vídeo 100% por código, a partir do Claude Code Desktop no
@@ -5,7 +7,9 @@ Windows.** Sem timeline gráfica, sem arrastar clipes: você descreve a
 edição, o Claude roda um pipeline determinístico e cada decisão vira um
 arquivo que você lê, compara e versiona no Git.
 
-[Read in English](README.md)
+[Read in English](README.md) ·
+**[Dashboard interativo](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
+[Banco de prompts](docs/PROMPT-BANK.md) · [Comparação honesta](docs/COMPARISON.md)
 
 ## Por quê
 
@@ -63,10 +67,11 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 
 ## Status honesto
 
-O ReelForge está na **v0.1.0**. O pipeline central — probe, plano,
-legendas, render, verificação — funciona e tem testes. Motion graphics,
-B-roll, timeline multi-clipe e transcrição automática estão no
-[roadmap](docs/ROADMAP.md), não na lista de recursos. Qualidade de
+O ReelForge está na **v0.2.0**: probe, transcrição local, analyze,
+plano de cortes com punch-in, legendas em 6 estilos, preview com zonas
+seguras, títulos, batch, banco de 34 prompts e dashboard interativo —
+20 testes e smoke test real de render no CI. Motion graphics e B-roll
+seguem no [roadmap](docs/ROADMAP.md), não na lista de recursos. Qualidade de
 edição é controlável; views e viralização não são, e este projeto nunca
 vai prometê-las.
 
