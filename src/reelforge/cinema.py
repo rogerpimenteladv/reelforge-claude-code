@@ -69,7 +69,16 @@ TEMPLATES = {
  "grid-posts": ("Profile grid tiles slide; side type builds the sentence word by word.", "ease-out-expo", "pan-right", ["#f4f1ea","#111111","#e63946"]),
  "followers-crowd": ("Glowing crowd of avatar orbs; red keyword ignites inside the sentence.", "spring", "push-in", ["#050505","#e63946","#ffffff"]),
  "growth-card": ("Dark analytics card, glowing growth curve draws, bracketed claim beneath.", "ease-out-expo", "static", ["#f4f1ea","#111111","#ffffff"]),
+ "file-rain": ("Spreadsheet file icons rain into a glowing pile; cursor drags them into the product.", "spring", "dolly", ["#062b12","#37e05a","#ffffff"]),
+ "invoice-card": ("Invoice document card tilts in 3D; rows and total type in; category bars stack above.", "ease-out-expo", "orbit", ["#062b12","#37e05a","#ffffff"]),
+ "orbit-avatars": ("Avatar orbs orbit dashed rings around the Built-For headline.", "ease-in-out-quart", "orbit", ["#062b12","#b6ff5c","#ffffff"]),
+ "emoji-rain-free": ("Emoji rain around a giant FREE claim; waitlist card and Join button close.", "spring", "static", ["#eaffea","#0a5c2e","#37e05a"]),
+ "fear-greed": ("Red fear vs green greed condensed type; crowd watches the price line; euphoria curves cross.", "ease-out-expo", "push-in", ["#0a0a0a","#ff2e4d","#37e05a"]),
+ "coin-stacks": ("Green coin stacks grow under a rising curve in a glass panel; dividends label.", "ease-out-cubic", "static", ["#0a0a0a","#37e05a","#ffffff"]),
+ "meditate-glow": ("Glowing meditating figure with orbit rings; master-your-mind beat.", "ease-in-out-quart", "static", ["#0a0a0a","#37e05a","#ffffff"]),
+ "neon-shapes-kinetic": ("Neon pill/circle/arrow shapes carry each word; post UI frames the scene; caption types below.", "spring", "push-in", ["#04150f","#b6ff00","#ff3b30"]),
 }
+
 
 
 

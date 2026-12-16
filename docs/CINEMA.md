@@ -3,7 +3,7 @@
 Original scene engine distilled from studying premium product films.
 No third-party footage, text or assets: the techniques, reimplemented.
 
-## Templates (44)
+## Templates (52)
 morph-blob-hero · prompt-to-product · dot-matrix-reveal · dashboard-flythrough ·
 neon-finance · editorial-collage · color-morph · phone-calm · orbit-cards ·
 data-counters · split-compare · logo-resolve

@@ -1,3 +1,7 @@
+## 4.5.0
+- Cinema batch 6 (final reference batch): 8 new templates (file-rain, invoice-card, orbit-avatars, emoji-rain-free, fear-greed, coin-stacks, meditate-glow, neon-shapes-kinetic) — 52 total.
+- Dashboard v14: 28 live cinema demos.
+
 ## 4.4.0
 - Cinema batch 5: 8 new templates (mono-collage-story, graph-paper-logos, red-platform-worth, ladder-adapt, noir-search-cta, grid-posts, followers-crowd, growth-card) — 44 total.
 - Dashboard v13: 24 live cinema demos.

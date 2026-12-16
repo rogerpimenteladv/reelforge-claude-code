@@ -33,7 +33,7 @@ Or one command on Windows (installs FFmpeg via winget if missing):
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
 ```
 
-## Cinema engine (v4)
+## Cinema engine (v4.5) — 52 templates, 28 live demos
 
 Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix
 reveal, dashboard flythrough, neon finance, editorial collage, color morph,
