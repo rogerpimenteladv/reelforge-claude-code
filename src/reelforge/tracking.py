@@ -1,0 +1,155 @@
+"""Face tracking: detection smoothing, auto-reframe crop paths, anchors.
+
+Detections are JSON (``[{t, x, y, w, h}]`` in source pixels) from any
+engine. ReelForge smooths them into a stable crop path, emits an FFmpeg
+crop expression, and can run OpenCV Haar detection locally when the
+optional ``opencv-python`` package is installed. No face data leaves the
+machine and no identity recognition is performed — boxes only.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+from pathlib import Path
+from typing import Any
+
+from .core import PRESETS
+
+
+def load_detections(path: str | Path) -> list[dict[str, float]]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    rows = data.get("detections", data) if isinstance(data, dict) else data
+    detections = []
+    for row in rows:
+        detections.append({
+            "t": float(row["t"]), "x": float(row["x"]), "y": float(row["y"]),
+            "w": float(row["w"]), "h": float(row["h"]),
+        })
+    detections.sort(key=lambda d: d["t"])
+    if not detections:
+        raise ValueError("no face detections in file")
+    return detections
+
+
+def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
+                deadband_px: float = 6.0) -> list[dict[str, float]]:
+    """Exponential smoothing + deadband so the crop never jitters."""
+    smoothed: list[dict[str, float]] = []
+    cx = cy = None
+    for det in detections:
+        center_x, center_y = det["x"] + det["w"] / 2, det["y"] + det["h"] / 2
+        if cx is None:
+            cx, cy = center_x, center_y
+        else:
+            next_x = cx + alpha * (center_x - cx)
+            next_y = cy + alpha * (center_y - cy)
+            if abs(next_x - cx) >= deadband_px:
+                cx = next_x
+            if abs(next_y - cy) >= deadband_px:
+                cy = next_y
+        smoothed.append({"t": det["t"], "cx": round(cx, 1), "cy": round(cy, 1),
+                         "w": det["w"], "h": det["h"]})
+    return smoothed
+
+
+def crop_path(detections: list[dict[str, float]], *, source_width: int,
+              source_height: int, preset: str = "reels",
+              headroom: float = 0.38) -> dict[str, Any]:
+    """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
+    target_w, target_h = PRESETS[preset]
+    aspect = target_w / target_h
+    crop_h = source_height
+    crop_w = int(crop_h * aspect)
+    if crop_w > source_width:
+        crop_w = source_width
+        crop_h = int(crop_w / aspect)
+    keyframes = []
+    for point in smooth_path(detections):
+        x = min(max(int(point["cx"] - crop_w / 2), 0), source_width - crop_w)
+        y = min(max(int(point["cy"] - crop_h * headroom), 0), source_height - crop_h)
+        keyframes.append({"t": point["t"], "x": x, "y": y,
+                          "w": crop_w, "h": crop_h})
+    return {
+        "version": 1, "preset": preset,
+        "source": {"width": source_width, "height": source_height},
+        "crop": {"width": crop_w, "height": crop_h},
+        "keyframes": keyframes,
+        "privacy": "bounding boxes only; no identity recognition",
+    }
+
+
+def crop_expression(path: dict[str, Any]) -> str:
+    """Piecewise-linear FFmpeg crop x/y expressions from keyframes."""
+    frames = path["keyframes"]
+    if len(frames) == 1:
+        return f"crop={frames[0]['w']}:{frames[0]['h']}:{frames[0]['x']}:{frames[0]['y']}"
+
+    def axis(key: str) -> str:
+        expr = str(frames[-1][key])
+        for a, b in zip(reversed(frames[:-1]), reversed(frames[1:])):
+            span = max(b["t"] - a["t"], 0.001)
+            lerp = f"({a[key]}+({b[key]}-{a[key]})*(t-{a['t']:.3f})/{span:.3f})"
+            expr = f"if(lt(t,{b['t']:.3f}),{lerp},{expr})"
+        return expr
+
+    w, h = path["crop"]["width"], path["crop"]["height"]
+    return f"crop={w}:{h}:x='{axis('x')}':y='{axis('y')}'"
+
+
+def build_tracked_render_command(source: str | Path, output: str | Path,
+                                 path: dict[str, Any], *,
+                                 preset: str = "reels", fps: int = 30) -> list[str]:
+    width, height = PRESETS[preset]
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
+             f"setsar=1,format=yuv420p[vout];[0:a]aresample=48000,"
+             f"loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+    return [ffmpeg, "-hide_banner", "-y", "-i", str(source),
+            "-filter_complex", graph, "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output)]
+
+
+def callout_anchor(detection: dict[str, float], *, source_width: int,
+                   source_height: int) -> dict[str, float]:
+    """Normalized callout position beside the face (never over eyes/mouth)."""
+    x = (detection["x"] + detection["w"]) / source_width
+    y = (detection["y"] + detection["h"] * 0.4) / source_height
+    return {"x": round(min(max(x + 0.06, 0.08), 0.92), 3),
+            "y": round(min(max(y, 0.14), 0.80), 3)}
+
+
+def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> dict[str, Any]:
+    """Optional local detection with OpenCV Haar cascades (boxes only)."""
+    try:
+        import cv2  # type: ignore
+    except ImportError as error:
+        raise RuntimeError(
+            "opencv-python is not installed. Install the optional extra: "
+            "pip install opencv-python — detection then runs 100% locally, "
+            "bounding boxes only, no identity recognition."
+        ) from error
+    cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    capture = cv2.VideoCapture(str(source))
+    fps = capture.get(cv2.CAP_PROP_FPS) or 30
+    step = max(int(fps * every_seconds), 1)
+    detections, index = [], 0
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            break
+        if index % step == 0:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60))
+            if len(faces):
+                x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+                detections.append({"t": round(index / fps, 3), "x": int(x),
+                                   "y": int(y), "w": int(w), "h": int(h)})
+        index += 1
+    capture.release()
+    if not detections:
+        raise ValueError("no faces detected; check lighting/framing")
+    return {"detections": detections, "engine": "opencv-haar-local"}

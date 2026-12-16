@@ -55,11 +55,11 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
   <div class="kicker">CLAUDE CODE DESKTOP · WINDOWS · OPEN SOURCE</div>
   <h1>REELFORGE</h1>
   <p class="sub">Edite e crie vídeo <b>100% por código</b>: storyboard, corte de pausas, legendas palavra por palavra,
-  kinetic typography, motion graphics, B-roll, clone de voz com consentimento, cenas 3D e render FFmpeg —
+  kinetic typography, motion graphics, B-roll, clone de voz com consentimento, face tracking, retakes, mix com ducking, cenas 3D e render FFmpeg —
   com cada decisão em JSON revisável. Sem timeline gráfica. Sem promessa de viralização.</p>
   <div class="badges">
-    <span class="badge">versão <b>1.0.0 Studio</b></span><span class="badge"><b>100</b> prompts · 17 categorias</span>
-    <span class="badge"><b>35</b> testes</span><span class="badge"><b>6</b> estilos de legenda · <b>4</b> kinetic</span>
+    <span class="badge">versão <b>2.0.0</b></span><span class="badge"><b>868</b> prompts/cenas contados</span>
+    <span class="badge"><b>44</b> testes</span><span class="badge"><b>6</b> estilos de legenda · <b>4</b> kinetic</span>
     <span class="badge">licença <b>MIT</b></span><span class="badge">Python <b>zero dependências</b></span>
   </div>
   <div class="btns" style="justify-content:center">
@@ -144,8 +144,33 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
   <div class="grid g4" id="promptGrid"></div>
 </section>
 
+
+<section id="scenes">
+  <h2><span class="n">06</span> Galeria de cenas — 768 prompts originais</h2>
+  <p class="lead">12 categorias × 8 arquétipos × 8 técnicas, gerados dos eixos do ReelForge (nenhum prompt de terceiros copiado).
+  Busque, clique num card e o prompt completo é copiado. Com os 100 briefs curados: <b>868 prompts/cenas</b>.</p>
+  <input type="search" id="sceneQ" placeholder="Buscar cenas: legal, 3d, loop, blender, versus, finance...">
+  <p class="lead" id="sceneCount" style="margin-top:10px">Carregando biblioteca…</p>
+  <div class="grid g4" id="sceneGrid"></div>
+</section>
+
+<section id="benchmark">
+  <h2><span class="n">07</span> Benchmark público — recursos × adoção</h2>
+  <p class="lead">Checklist fixo de 16 recursos de produção talking-head, conferido em 2026-12-16.
+  Estrelas/adoção ficam em coluna separada e nunca entram na nota de recursos.</p>
+  <div class="card"><table>
+    <tr><th>Projeto</th><th>Checklist</th><th>Prompts/cenas</th><th>Estrelas</th></tr>
+    <tr><td><b>ReelForge</b></td><td><b>16/16 (100%)</b></td><td><b>868</b></td><td>novo</td></tr>
+    <tr><td>HyperFrames</td><td>8/16 (50%)</td><td>n/a</td><td>107.994</td></tr>
+    <tr><td>OpenMotion</td><td>8/16 (50%)</td><td>300</td><td>20.051</td></tr>
+    <tr><td>video-shotcraft</td><td>7/16 (44%)</td><td>124</td><td>27.400</td></tr>
+    <tr><td>awesome-opus5-5-videos</td><td>5/16 (31%)</td><td>703</td><td>n/a</td></tr>
+  </table><p style="color:var(--muted)">Método e limites em docs/BENCHMARK.md: lideramos este checklist específico;
+  não lideramos comunidade, ecossistema ou adoção — e não misturamos as duas coisas numa nota só.</p></div>
+</section>
+
 <section>
-  <h2><span class="n">06</span> Instalação no Windows em 3 passos</h2>
+  <h2><span class="n">08</span> Instalação no Windows em 3 passos</h2>
   <div class="grid g4">
     <div class="card"><h3>1 · Clonar</h3><p><code>git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git</code></p></div>
     <div class="card"><h3>2 · Instalar</h3><p><code>powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install</code><br>Python + FFmpeg via winget, ambiente virtual e doctor.</p></div>
@@ -154,7 +179,7 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
 </section>
 
 <section>
-  <h2><span class="n">07</span> Comparação honesta</h2>
+  <h2><span class="n">09</span> Comparação honesta</h2>
   <p class="lead">A v1.0 fecha o checklist de recursos do nicho (studio, kinetic, motion, B-roll, voz, 3D, 100 prompts), mas não fingimos ter superado gigantes em comunidade e adoção. Competimos num nicho: Windows + Claude Code Desktop + talking-head + português primeiro + JSON revisável + local.</p>
   <div class="card"><table>
     <tr><th>Projeto</th><th>Estrelas*</th><th>Força deles</th><th>Diferença do ReelForge</th></tr>
@@ -167,7 +192,7 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
 </section>
 
 <section>
-  <h2><span class="n">08</span> Roadmap aberto</h2>
+  <h2><span class="n">10</span> Roadmap aberto</h2>
   <div class="grid g4">
     <div class="card"><h3>Face tracking</h3><p>Reenquadramento automático e callout ancorado no rosto/objeto.</p></div>
     <div class="card"><h3>Detecção de retakes</h3><p>Frases repetidas → manter a última tomada limpa.</p></div>
@@ -240,6 +265,17 @@ const list=PROMPTS.filter(p=>(cat==="Todas"||p.category===cat)&&(!q||(p.title+p.
 $("#promptGrid").innerHTML=list.map(p=>`<div class="card prompt" data-id="${p.id}"><div class="cat">${p.category}</div><h3>${p.title}</h3><p>${p.goal}</p><p style="margin-top:10px;color:var(--gold);font-size:13px">clique para copiar o prompt</p></div>`).join("")||"<p>Nenhum prompt encontrado.</p>";
 document.querySelectorAll(".prompt").forEach(el=>el.onclick=()=>copy(PROMPTS.find(p=>p.id===el.dataset.id).prompt))}
 $("#q").oninput=renderPrompts;renderPrompts();
+/* scene gallery */
+let SCENES=[];
+function renderScenes(){const q=($("#sceneQ").value||"").toLowerCase();
+const list=SCENES.filter(s=>!q||(s.id+s.title+s.category+s.technique).toLowerCase().includes(q));
+$("#sceneCount").textContent=list.length+" cenas encontradas (mostrando "+Math.min(list.length,60)+") — clique para copiar o prompt";
+$("#sceneGrid").innerHTML=list.slice(0,60).map(s=>`<div class="card prompt scene" data-id="${s.id}"><div class="cat">${s.category} · ${s.technique}</div><h3>${s.title}</h3><p>${s.archetype} · ${s.duration}s · ${s.format}<br>${s.palette} · ${s.camera}</p><p style="margin-top:10px;color:var(--gold);font-size:13px">clique para copiar o prompt</p></div>`).join("");
+document.querySelectorAll(".scene").forEach(el=>el.onclick=()=>copy(SCENES.find(s=>s.id===el.dataset.id).prompt))}
+fetch("scenes.json").then(r=>r.json()).then(d=>{SCENES=d.scenes;renderScenes()})
+.catch(()=>{$("#sceneCount").textContent="Biblioteca disponível via CLI: reelforge scenes list"});
+$("#sceneQ").oninput=renderScenes;
+
 </script>
 </body>
 </html>

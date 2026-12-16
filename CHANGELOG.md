@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0 — 2026-12-16 (Tracking + Scene Library)
+
+- Face tracking: detection smoothing, auto-reframe crop paths, callout
+  anchors, optional local OpenCV detection (boxes only)
+- Retake detection applied to the EDL (keep the clean last take)
+- Music/SFX mix: sidechain ducking, studio cue placement, synthesized SFX
+- Scene library: 768 original scene prompts (12x8x8) with executable
+  canvas previews; 868 counted prompts/scenes with the curated bank
+- Public benchmark: feature checklist vs adoption, kept separate
+- Dashboard: scene gallery with search/copy + benchmark table
+- 44 unit tests; tracked-crop and ducked-mix render smokes verified
+
 ## 1.0.0 — 2026-12-16 (Studio)
 
 - Studio planner: transcript -> storyboard JSON with scene jobs, cues, QA

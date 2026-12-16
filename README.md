@@ -14,7 +14,7 @@ diff and version in Git.
 
 [Leia em português](README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
-[Studio guide](docs/STUDIO.md) · [Prompt bank](docs/PROMPT-BANK.md) · [Comparison](docs/COMPARISON.md) ·
+[Studio guide](docs/STUDIO.md) · [Benchmark](docs/BENCHMARK.md) · [Scene library](docs/SCENE-LIBRARY.md) · [Prompt bank](docs/PROMPT-BANK.md) · [Comparison](docs/COMPARISON.md) ·
 [Brainstorm](docs/BRAINSTORM.md)
 
 <p align="center"><img src="assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
@@ -75,9 +75,20 @@ not like, you edit one number and re-render. That is the whole point:
 - **3D scenes** — Three.js hero scenes and Blender Cycles scripts with
   HDRI-ready lighting, PBR materials and cinematic camera moves, plus a
   shot list that states photoreal requirements plainly (`reelforge 3d`).
-- **Prompt OS** — 100 copy-paste briefs in 17 categories
-  (`reelforge prompts list`, `reelforge prompts-export`), from lawyer
-  authority to voice cloning, 3D and distribution QA.
+- **Face tracking / auto-reframe** — smoothed crop paths from detection
+  JSON or optional local OpenCV, callout anchors beside the face, boxes
+  only and no identity recognition (`reelforge tracking`).
+- **Retake detection** — repeated phrases keep the clean last take,
+  applied directly to the EDL (`reelforge retakes`).
+- **Music/SFX mix** — sidechain ducking under the voice, SFX cues from
+  the studio sheet, built-in synthesized whoosh/pop/hit/tick/riser/chime
+  (`reelforge mix`).
+- **Prompt OS + scene library** — 100 curated briefs in 17 categories
+  plus **768 original generated scene prompts** (12 categories x 8
+  archetypes x 8 techniques) with executable canvas previews:
+  **868 counted prompts/scenes** (`reelforge prompts`, `reelforge scenes`).
+- **Public benchmark** — feature checklist vs. adoption kept separate
+  (`reelforge benchmark`, [docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
   filler words and your first-3-seconds hook before any cut.
 - **Local transcription** — optional faster-whisper adapter; your media
@@ -138,12 +149,12 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v1.0.0 (Studio)**. The full stack — probe, transcribe,
+ReelForge is at **v2.0.0 (Studio + Tracking + Scene Library)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (35 unit tests plus a real FFmpeg
-render smoke test in CI, including stacked ASS layers and a B-roll PiP
-composite). Voice fidelity depends on the chosen model/sample and
+render, verify — works and is tested (44 unit tests plus real FFmpeg render smoke tests, including stacked
+ASS layers, a B-roll PiP composite, a tracked auto-reframe crop and a
+ducked music/SFX mix). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
 render pipeline are what ReelForge guarantees. See the
 [honest comparison](docs/COMPARISON.md) against HyperFrames,

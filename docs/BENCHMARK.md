@@ -1,0 +1,35 @@
+# ReelForge benchmark — feature checklist vs. adoption
+
+Checked 2026-12-16. Feature cells = shipped + verifiable in the public repo/README on the check date; competitor unknowns count as missing and may understate them. Stars/adoption reported separately and never blended into the feature score. ReelForge leads this specific talking-head checklist; it does not lead adoption, community or ecosystem, and no blended 'best in the world' claim is made.
+
+| Project | Checklist | Prompt/scene library | Stars (adoption) |
+| --- | ---: | ---: | ---: |
+| ReelForge | 16/16 (100%) | 868 | 0 |
+| HyperFrames | 8/16 (50%) | n/a | 107,994 |
+| OpenMotion | 8/16 (50%) | 300 | 20,051 |
+| video-shotcraft | 7/16 (44%) | 124 | 27,400 |
+| awesome-opus5-5-videos | 5/16 (31%) | 703 | n/a |
+
+## Checklist
+
+1. talking-head pause cuts from word timings
+2. word-highlighted captions remapped after cuts
+3. storyboard/studio planner
+4. kinetic typography
+5. motion graphics (lower-third/counter/chart/callout)
+6. B-roll plan + license manifest + composite
+7. voice-clone workflow with consent + QA
+8. 3D scene generation (web + photoreal tier)
+9. face tracking / auto-reframe
+10. retake detection
+11. music ducking + SFX cue mix
+12. prompt/scene library (counted)
+13. interactive dashboard
+14. Windows-first Claude Code Desktop workflow
+15. zero-dependency core + tests/CI
+16. Portuguese-first
+
+## What this does and does not prove
+
+- Proves: on this fixed talking-head production checklist, ReelForge ships every item, including a counted library of 868 prompts/scenes (100 curated briefs + 768 generated original scenes), face tracking, retake detection and ducked music/SFX mixing.
+- Does not prove: superiority in community, ecosystem, render quality of every competitor scene, or adoption. HyperFrames/OpenMotion/video-shotcraft remain far ahead there, and awesome-opus5-5-videos remains a curated wall of real viral videos with 418 live remakes — a different asset class from a generated library.

@@ -36,6 +36,11 @@ from . import motion as motion_mod
 from . import studio as studio_mod
 from . import three_d as three_mod
 from . import voice as voice_mod
+from . import audio_mix as mix_mod
+from . import benchmark as bench_mod
+from . import retakes as retake_mod
+from . import scenes as scenes_mod
+from . import tracking as tracking_mod
 from .ffmpeg_tools import (
     ToolMissing,
     build_render_command,
@@ -520,6 +525,126 @@ def cmd_prompts_export(args: argparse.Namespace) -> int:
     return _write_text(content, args.output, f"prompt bank ({len(PROMPTS)})")
 
 
+
+def cmd_tracking(args: argparse.Namespace) -> int:
+    if args.action == "detect":
+        result = tracking_mod.detect_faces_opencv(args.source)
+        if args.output:
+            dump_json(result, args.output)
+            print(f"{len(result['detections'])} detections -> {args.output}")
+        else:
+            _print_json(result)
+        return 0
+    detections = tracking_mod.load_detections(args.detections)
+    info = probe(args.source) if args.source else {}
+    width = args.width or info.get("width")
+    height = args.height or info.get("height")
+    if not width or not height:
+        raise ValueError("tracking plan needs --source or --width/--height")
+    path = tracking_mod.crop_path(detections, source_width=int(width),
+                                  source_height=int(height), preset=args.preset)
+    if args.action == "plan":
+        if args.output:
+            dump_json(path, args.output)
+            print(f"{len(path['keyframes'])} crop keyframes -> {args.output}")
+        else:
+            _print_json(path)
+        return 0
+    command = tracking_mod.build_tracked_render_command(
+        args.source, args.output, path, preset=args.preset)
+    if args.dry_run:
+        print(subprocess.list2cmdline(command))
+        return 0
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    run_render(command)
+    _print_json(probe(args.output))
+    return 0
+
+
+def cmd_retakes(args: argparse.Namespace) -> int:
+    words = load_words(args.transcript)
+    report = retake_mod.detect_retakes(words, threshold=args.threshold)
+    if args.edl:
+        edl = json.loads(Path(args.edl).read_text(encoding="utf-8"))
+        cleaned = retake_mod.apply_retakes_to_edl(edl, report)
+        if args.output:
+            dump_json(cleaned, args.output)
+            print(f"{report['retakes_found']} retakes removed "
+                  f"({report['removed_seconds']}s) -> {args.output}")
+            return 0
+        _print_json({"report": report, "edl": cleaned})
+        return 0
+    if args.output:
+        dump_json(report, args.output)
+        print(f"{report['retakes_found']} retakes -> {args.output}")
+    else:
+        _print_json(report)
+    return 0
+
+
+def cmd_mix(args: argparse.Namespace) -> int:
+    if args.action == "sfx":
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        run_render(mix_mod.synth_sfx_command(args.kind, args.output))
+        print(args.output)
+        return 0
+    cues = []
+    if args.studio:
+        plan = json.loads(Path(args.studio).read_text(encoding="utf-8"))
+        cues = mix_mod.cue_sheet_from_studio(plan)
+        for cue in cues:
+            target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                run_render(mix_mod.synth_sfx_command(cue["kind"], target))
+    command = mix_mod.build_mix_command(
+        args.video, args.output, music=args.music, cues=cues,
+        sfx_dir=args.sfx_dir, music_volume=args.music_volume)
+    if args.dry_run:
+        print(subprocess.list2cmdline(command))
+        return 0
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    run_render(command)
+    _print_json(probe(args.output))
+    return 0
+
+
+def cmd_scenes(args: argparse.Namespace) -> int:
+    if args.action == "stats":
+        _print_json(scenes_mod.library_stats())
+        return 0
+    if args.action == "show":
+        _print_json(scenes_mod.get_scene(args.value))
+        return 0
+    if args.action == "preview":
+        scene = scenes_mod.get_scene(args.value)
+        return _write_text(scenes_mod.scene_preview_html(scene), args.output,
+                           f"scene preview {scene['id']}")
+    if args.action == "export":
+        count = scenes_mod.export_library(args.output)
+        print(f"{count} scenes -> {args.output}")
+        return 0
+    found = (scenes_mod.search_scenes(args.value) if args.action == "search"
+             else scenes_mod.scene_library())
+    for scene in found[: args.limit]:
+        print(f"{scene['id']:52s} {scene['title']}")
+    print(f"\n{len(found)} scenes (showing {min(len(found), args.limit)}). "
+          "Use: reelforge scenes show <id>")
+    return 0
+
+
+def cmd_benchmark(args: argparse.Namespace) -> int:
+    if args.format == "json":
+        report = bench_mod.benchmark_report()
+        if args.output:
+            dump_json(report, args.output)
+            print(f"benchmark -> {args.output}")
+        else:
+            _print_json(report)
+        return 0
+    return _write_text(bench_mod.benchmark_markdown(), args.output, "benchmark")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reelforge",
@@ -706,6 +831,48 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--format", choices=["markdown", "json"], default="markdown")
     export.add_argument("-o", "--output")
     export.set_defaults(func=cmd_prompts_export)
+
+    tracking = sub.add_parser("tracking", help="Face tracking / auto-reframe")
+    tracking.add_argument("action", choices=["detect", "plan", "render"])
+    tracking.add_argument("--source")
+    tracking.add_argument("--detections")
+    tracking.add_argument("--width", type=int)
+    tracking.add_argument("--height", type=int)
+    tracking.add_argument("--preset", choices=sorted(PRESETS), default="reels")
+    tracking.add_argument("--dry-run", action="store_true")
+    tracking.add_argument("-o", "--output")
+    tracking.set_defaults(func=cmd_tracking)
+
+    retakes = sub.add_parser("retakes", help="Detect repeated takes")
+    retakes.add_argument("transcript")
+    retakes.add_argument("--edl", help="Apply removals to this EDL")
+    retakes.add_argument("--threshold", type=float, default=0.72)
+    retakes.add_argument("-o", "--output")
+    retakes.set_defaults(func=cmd_retakes)
+
+    mix = sub.add_parser("mix", help="Music ducking + SFX cue mix")
+    mix.add_argument("action", choices=["render", "sfx"])
+    mix.add_argument("--video")
+    mix.add_argument("--music")
+    mix.add_argument("--studio", help="Studio plan JSON for SFX cues")
+    mix.add_argument("--sfx-dir", default="assets/sfx")
+    mix.add_argument("--kind", choices=sorted(mix_mod.SFX_RECIPES), default="whoosh")
+    mix.add_argument("--music-volume", type=float, default=0.32)
+    mix.add_argument("--dry-run", action="store_true")
+    mix.add_argument("-o", "--output", required=True)
+    mix.set_defaults(func=cmd_mix)
+
+    scenes = sub.add_parser("scenes", help="768-scene original prompt library")
+    scenes.add_argument("action", choices=["list", "show", "search", "stats", "export", "preview"])
+    scenes.add_argument("value", nargs="?", default="")
+    scenes.add_argument("--limit", type=int, default=40)
+    scenes.add_argument("-o", "--output")
+    scenes.set_defaults(func=cmd_scenes)
+
+    bench = sub.add_parser("benchmark", help="Feature checklist vs adoption")
+    bench.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    bench.add_argument("-o", "--output")
+    bench.set_defaults(func=cmd_benchmark)
 
     return parser
 
