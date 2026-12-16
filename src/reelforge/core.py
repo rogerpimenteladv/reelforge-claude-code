@@ -40,6 +40,7 @@ class Word:
 class Segment:
     start: float
     end: float
+    zoom: float = 1.0
 
     @property
     def duration(self) -> float:
@@ -157,11 +158,17 @@ def build_edl(
     max_gap: float = 0.45,
     padding: float = 0.08,
     duration: float | None = None,
+    punch_in: bool = False,
 ) -> dict[str, Any]:
     """Build a JSON edit decision list (EDL) an agent can review."""
     segments = plan_keep_segments(
         words, max_gap=max_gap, padding=padding, duration=duration
     )
+    if punch_in:
+        segments = [
+            Segment(seg.start, seg.end, zoom=1.0 if i % 2 == 0 else 1.08)
+            for i, seg in enumerate(segments)
+        ]
     edited_duration = sum(segment.duration for segment in segments)
     source_duration = duration if duration is not None else max(w.end for w in words)
     return {
@@ -170,13 +177,14 @@ def build_edl(
         "source_duration": round(source_duration, 3),
         "edited_duration": round(edited_duration, 3),
         "removed_duration": round(max(0.0, source_duration - edited_duration), 3),
-        "settings": {"max_gap": max_gap, "padding": padding},
+        "settings": {"max_gap": max_gap, "padding": padding, "punch_in": punch_in},
         "segments": [
             {
                 "index": index,
                 "start": segment.start,
                 "end": segment.end,
                 "duration": round(segment.duration, 3),
+                "zoom": segment.zoom,
             }
             for index, segment in enumerate(segments)
         ],
@@ -185,7 +193,11 @@ def build_edl(
 
 def segments_from_edl(edl: dict[str, Any]) -> list[Segment]:
     return [
-        Segment(float(item["start"]), float(item["end"]))
+        Segment(
+            float(item["start"]),
+            float(item["end"]),
+            zoom=float(item.get("zoom", 1.0)),
+        )
         for item in edl.get("segments", [])
     ]
 
@@ -272,11 +284,16 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
 
 
 _ASS_STYLES = {
-    # name: (primary, highlight, outline, back, fontsize, bold, alignment, margin_v)
-    "cinematic-gold": ("&H00FFFFFF", "&H0000D7FF", "&H00000000", "&HAA000000", 64, -1, 2, 260),
-    "clean-white": ("&H00FFFFFF", "&H0000FFFF", "&H00000000", "&H66000000", 58, -1, 2, 220),
-    "bold-yellow": ("&H0000FFFF", "&H00FFFFFF", "&H00000000", "&HAA000000", 66, -1, 2, 240),
+    # name: (primary, highlight, outline, back, fontsize, bold, alignment, margin_v, border_style)
+    "cinematic-gold": ("&H00FFFFFF", "&H0000D7FF", "&H00000000", "&HAA000000", 64, -1, 2, 260, 1),
+    "clean-white": ("&H00FFFFFF", "&H0000FFFF", "&H00000000", "&H66000000", 58, -1, 2, 220, 1),
+    "bold-yellow": ("&H0000FFFF", "&H00FFFFFF", "&H00000000", "&HAA000000", 66, -1, 2, 240, 1),
+    "neon-cyan": ("&H00FFFFFF", "&H00FFFF00", "&H00000000", "&HAA000000", 62, -1, 2, 250, 1),
+    "minimal-mono": ("&H00FFFFFF", "&H00FFFFFF", "&H00000000", "&H44000000", 48, 0, 2, 200, 1),
+    "karaoke-box": ("&H00FFFFFF", "&H00000000", "&H0000D7FF", "&H0000D7FF", 60, -1, 2, 250, 3),
 }
+
+CAPTION_STYLES = sorted(_ASS_STYLES)
 
 
 def _escape_ass(text: str) -> str:
@@ -301,7 +318,7 @@ def to_ass(
     """Render word-highlighted ASS captions sized for the target canvas."""
     if style not in _ASS_STYLES:
         raise ValueError(f"unknown caption style {style!r}; choose from {sorted(_ASS_STYLES)}")
-    primary, accent, outline, back, size, bold, alignment, margin_v = _ASS_STYLES[style]
+    primary, accent, outline, back, size, bold, alignment, margin_v, border = _ASS_STYLES[style]
     # Scale the vertical margin with the canvas so safe zones hold on 16:9 too.
     margin_v = int(margin_v * height / 1920)
     header = f"""[Script Info]
@@ -314,7 +331,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: ReelForge,{font},{size},{primary},{accent},{outline},{back},{bold},0,0,0,100,100,0,0,1,4,1,{alignment},70,70,{margin_v},1
+Style: ReelForge,{font},{size},{primary},{accent},{outline},{back},{bold},0,0,0,100,100,0,0,{border},4,1,{alignment},70,70,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -361,3 +378,109 @@ def dump_json(data: Any, path: str | Path) -> Path:
 
 def word_to_dict(word: Word) -> dict[str, Any]:
     return asdict(word)
+
+
+FILLER_WORDS = {
+    "né", "tipo", "ah", "eh", "ãh", "hum", "então", "assim",
+    "um", "uh", "like", "you know", "actually", "basically",
+}
+
+
+def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str, Any]:
+    """Editorial analytics an agent can act on before cutting anything."""
+    if not words:
+        raise ValueError("cannot analyze an empty transcript")
+    duration = max(word.end for word in words)
+    speaking = sum(word.end - word.start for word in words)
+    pauses = [
+        {
+            "after": previous.text,
+            "start": round(previous.end, 3),
+            "end": round(current.start, 3),
+            "duration": round(current.start - previous.end, 3),
+        }
+        for previous, current in zip(words, words[1:])
+        if current.start - previous.end > max_gap
+    ]
+    fillers: dict[str, int] = {}
+    for word in words:
+        token = word.text.lower().strip(".,!?…")
+        if token in FILLER_WORDS:
+            fillers[token] = fillers.get(token, 0) + 1
+    segments = plan_keep_segments(words, max_gap=max_gap, duration=duration)
+    return {
+        "words": len(words),
+        "duration": round(duration, 3),
+        "speaking_time": round(speaking, 3),
+        "words_per_minute": round(len(words) / duration * 60, 1) if duration else 0,
+        "hook_first_3s": " ".join(w.text for w in words if w.start < 3.0),
+        "pauses_over_threshold": len(pauses),
+        "longest_pauses": sorted(pauses, key=lambda p: -p["duration"])[:5],
+        "filler_words": fillers,
+        "estimated_edited_duration": round(
+            sum(segment.duration for segment in segments), 3
+        ),
+    }
+
+
+def to_title_ass(
+    title: str,
+    *,
+    subtitle: str = "",
+    brand: str = "",
+    duration: float = 3.0,
+    width: int = 1080,
+    height: int = 1920,
+    font: str = "Arial",
+) -> str:
+    """Title card + optional lower-third brand, outside platform safe zones."""
+    title_y = int(height * 0.16)
+    # Wrap long titles so they never overflow the canvas.
+    words, lines_wrapped, current = title.upper().split(), [], ""
+    for word in words:
+        if len(current) + len(word) + 1 > 20 and current:
+            lines_wrapped.append(current)
+            current = word
+        else:
+            current = f"{current} {word}".strip()
+    if current:
+        lines_wrapped.append(current)
+    title_text = "\\N".join(_escape_ass(line) for line in lines_wrapped)
+    brand_y = int(height * 0.82)
+    lines = [
+        "[Script Info]",
+        "Title: ReelForge title",
+        "ScriptType: v4.00+",
+        f"PlayResX: {width}",
+        f"PlayResY: {height}",
+        "WrapStyle: 2",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
+        "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Title,{font},84,&H0000D7FF,&H00FFFFFF,&H00000000,&HAA000000,"
+        f"-1,0,0,0,100,100,0,0,1,5,2,8,60,60,{title_y},1",
+        f"Style: Subtitle,{font},44,&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,"
+        f"-1,0,0,0,100,100,0,0,1,3,1,8,60,60,{title_y + 120},1",
+        f"Style: Brand,{font},36,&H0000D7FF,&H00FFFFFF,&H00000000,&H88000000,"
+        f"-1,0,0,0,100,100,0,0,1,2,1,2,60,60,{height - brand_y},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},Title,,0,0,0,,"
+        + title_text,
+    ]
+    if subtitle:
+        lines.append(
+            f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
+            "Subtitle,,0,0,0,," + _escape_ass(subtitle)
+        )
+    if brand:
+        lines.append(
+            f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
+            "Brand,,0,0,0,," + _escape_ass(brand.upper())
+        )
+    return "\n".join(lines) + "\n"
