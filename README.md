@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/hero.svg" alt="ReelForge for Claude Code" width="100%"></p>
+
 # ReelForge for Claude Code
 
 **Edit video 100% through code, from Claude Code Desktop on Windows.**
@@ -10,7 +12,12 @@ diff and version in Git.
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
 [![Windows-first](https://img.shields.io/badge/Windows-first-0078D6.svg)](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
 
-[Leia em português](README.pt-BR.md)
+[Leia em português](README.pt-BR.md) ·
+**[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
+[Prompt bank](docs/PROMPT-BANK.md) · [Comparison](docs/COMPARISON.md) ·
+[Brainstorm](docs/BRAINSTORM.md)
+
+<p align="center"><img src="assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
 
 ## Why
 
@@ -52,6 +59,16 @@ not like, you edit one number and re-render. That is the whole point:
   Python and FFmpeg via winget and creates the virtualenv.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. Every render can be printed with `--dry-run`.
+- **Prompt bank** — 34 copy-paste editing briefs in 9 categories
+  (`reelforge prompts list`), from lawyer authority to podcast clips.
+- **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
+  filler words and your first-3-seconds hook before any cut.
+- **Local transcription** — optional faster-whisper adapter; your media
+  never leaves the machine.
+- **Preview with safe zones**, **title/lower-third cards**,
+  **punch-in zooms**, **batch renders** and six caption styles.
+- **Interactive dashboard** — pipeline map, caption simulator, command
+  builder and searchable prompt bank on GitHub Pages.
 
 ## Quick start (Windows)
 
@@ -104,10 +121,15 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v0.1.0**. The core pipeline — probe, plan, captions,
-render, verify — works and is tested. Motion graphics, B-roll,
-multi-clip timelines and automatic transcription are on the
-[roadmap](docs/ROADMAP.md), not in the feature list. Editing quality is
+ReelForge is at **v0.2.0**. The core pipeline — probe, transcribe,
+analyze, plan, captions, preview, render, verify — works and is tested
+(20 unit tests plus a real FFmpeg render smoke test in CI). Motion
+graphics, B-roll and multi-track timelines are on the
+[roadmap](docs/ROADMAP.md), not in the feature list. See the
+[honest comparison](docs/COMPARISON.md) against HyperFrames,
+OpenMotion, video-shotcraft and friends: we do not claim to have
+surpassed them overall — we claim the Windows + Claude Code Desktop +
+talking-head + Portuguese-first niche. Editing quality is
 controllable; views and virality are not, and this project will never
 promise them.
 
