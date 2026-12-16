@@ -2,7 +2,7 @@ import unittest
 from reelforge.cinema import TEMPLATES, EASINGS, build_plan, ffmpeg_filtergraph, html_player, render_command
 
 class CinemaTests(unittest.TestCase):
-    def test_twenty_templates(self): self.assertEqual(len(TEMPLATES), 36)
+    def test_twenty_templates(self): self.assertEqual(len(TEMPLATES), 44)
     def test_easings_bounded(self):
         for f in EASINGS.values():
             self.assertAlmostEqual(f(0), 0, places=6); self.assertAlmostEqual(f(1), 1, places=6)

@@ -61,7 +61,16 @@ TEMPLATES = {
  "cutting-mat-flatlay": ("Top-down desk flatlay on green cutting mat; objects slide in around gold serif type.", "ease-out-cubic", "pan-right", ["#0e5c3f","#f2c14e","#ffffff"]),
  "field-question": ("Lone figure with retro computer in endless field; serif question assembles with starburst.", "ease-out-cubic", "push-in", ["#6f9e57","#f7f3df","#ffffff"]),
  "serif-kinetic": ("Elegant serif words scale, overlap and glow; starburst punctuation; blueprint grid beneath.", "ease-out-expo", "push-in", ["#101010","#f4ead8","#ffd700"]),
+ "mono-collage-story": ("Black-and-white photo collage, condensed headline slams, one color accent (flag, arrow, logo).", "ease-out-expo", "push-in", ["#e8e8e8","#111111","#2e6fb7"]),
+ "graph-paper-logos": ("Logos as circles on graph paper; hand arrow traces the copy chain; red COPY stamp.", "ease-in-out-quart", "pan-right", ["#f2f5f9","#6c5ce7","#ff3b30"]),
+ "red-platform-worth": ("Figures on red curved platforms at different heights; worth number types in.", "ease-out-cubic", "static", ["#e8e8e8","#e63946","#111111"]),
+ "ladder-adapt": ("Silhouette climbs ladder over water; verb blocks stack: adapted, localized, scaled.", "ease-out-expo", "push-in", ["#e8e8e8","#1d3557","#111111"]),
+ "noir-search-cta": ("Noir silhouette at laptop; search bar types the URL; visit-now close.", "ease-out-cubic", "dolly", ["#d9d9d9","#111111","#ffffff"]),
+ "grid-posts": ("Profile grid tiles slide; side type builds the sentence word by word.", "ease-out-expo", "pan-right", ["#f4f1ea","#111111","#e63946"]),
+ "followers-crowd": ("Glowing crowd of avatar orbs; red keyword ignites inside the sentence.", "spring", "push-in", ["#050505","#e63946","#ffffff"]),
+ "growth-card": ("Dark analytics card, glowing growth curve draws, bracketed claim beneath.", "ease-out-expo", "static", ["#f4f1ea","#111111","#ffffff"]),
 }
+
 
 
 

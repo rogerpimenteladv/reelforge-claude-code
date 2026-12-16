@@ -1,3 +1,7 @@
+## 4.4.0
+- Cinema batch 5: 8 new templates (mono-collage-story, graph-paper-logos, red-platform-worth, ladder-adapt, noir-search-cta, grid-posts, followers-crowd, growth-card) — 44 total.
+- Dashboard v13: 24 live cinema demos.
+
 ## 4.3.0
 - Cinema batch 4: 8 new templates (neon-evolution, clock-spiral, puzzle-focus, brick-build, retro-progress, cutting-mat-flatlay, field-question, serif-kinetic) — 36 total.
 - Dashboard v12: 20 live cinema demos.
