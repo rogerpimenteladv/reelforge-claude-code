@@ -1,0 +1,68 @@
+# ReelForge on Windows with Claude Code Desktop
+
+This is the exact path ReelForge is built for: a Windows machine,
+Claude Code Desktop open on this folder, and edits driven by prompts
+instead of a timeline GUI.
+
+## 1. Install the prerequisites
+
+You need Python 3.11+ and FFmpeg (which provides `ffmpeg` and
+`ffprobe`). The setup script checks first and installs only with your
+explicit `-Install` flag:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1
+powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
+```
+
+`-Install` uses winget (`Python.Python.3.12`, `Gyan.FFmpeg`), creates
+`.venv`, installs ReelForge into it and runs `reelforge doctor`.
+
+**Important:** after installing, close and reopen Claude Code Desktop.
+Windows apps inherit PATH at launch; a Claude session opened before the
+install will not see FFmpeg.
+
+## 2. Open the project in Claude Code Desktop
+
+Open this repository folder. Claude Code reads `CLAUDE.md`, the
+`video-editing` skill in `.claude/skills/` and the slash commands in
+`.claude/commands/` automatically.
+
+## 3. Edit a video by prompt
+
+1. Put your recording in `input\` (for example `input\source.mp4`).
+2. Run `/doctor` once to confirm the machine is ready.
+3. Run:
+
+   ```text
+   /edit-video reels — cinematic gold captions, tight pause cuts,
+   show me the plan before rendering, never cover my face.
+   ```
+
+4. Claude probes the file, extracts audio, transcribes with word
+   timings, builds `work\edl.json`, shows you how much pause time will
+   be removed, generates captions remapped onto the edited timeline,
+   previews frames, renders `output\final.mp4` and verifies it with
+   ffprobe.
+
+## 4. Review like code
+
+- `work\edl.json` — every cut, as numbers. Edit and re-render.
+- `work\captions.ass` — every caption card and highlight.
+- `reelforge render ... --dry-run` — the exact FFmpeg command.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `ffmpeg was not found on PATH` | Run setup with `-Install`, then reopen Claude Code Desktop |
+| PowerShell refuses the script | Use `-ExecutionPolicy Bypass` as shown above |
+| Captions out of sync after cuts | Regenerate with `reelforge captions --edl work\edl.json` |
+| Face covered by captions | Preview frames first; raise the caption margin or switch style |
+| Path with spaces/accents fails | Quote paths in PowerShell; ReelForge itself uses `pathlib` throughout |
+
+## Privacy
+
+Everything runs locally. Your video, transcript and renders stay in the
+project folder, and `.gitignore` keeps media out of Git. ReelForge
+never uploads or posts anything.
