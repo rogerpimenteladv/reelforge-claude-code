@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReelForge — Dashboard | Edição de vídeo 100% por código no Claude Code Desktop</title>
+<meta name="description" content="Dashboard interativo do ReelForge: pipeline, simulador de legendas, construtor de comandos e banco de prompts para Claude Code Desktop no Windows.">
+<style>
+:root{--bg:#05070d;--panel:#0b1020;--panel2:#101831;--line:#22335c;--text:#e8ecf6;--muted:#9fb0d0;--gold:#ffd700;--gold2:#ff9d00;--cyan:#00e5ff;--green:#7ee787}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#2a1d05 0,transparent 60%),radial-gradient(900px 500px at -10% 0,#04222b 0,transparent 55%),var(--bg);color:var(--text)}
+a{color:var(--cyan)}header{padding:56px 20px 28px;text-align:center}
+.kicker{letter-spacing:.35em;color:var(--cyan);font-size:13px;font-weight:700}
+h1{font-size:clamp(44px,8vw,88px);margin:8px 0;background:linear-gradient(90deg,var(--gold),#fff3b0,var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:clamp(16px,2.4vw,21px);max-width:820px;margin:0 auto}
+.badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.badge{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 14px;font-size:13px}
+.badge b{color:var(--gold)}
+main{max-width:1180px;margin:0 auto;padding:10px 18px 70px}
+section{margin-top:44px}h2{font-size:28px;margin:0 0 6px}h2 .n{color:var(--cyan)}
+.lead{color:var(--muted);margin:0 0 18px;max-width:860px}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h3{margin:0 0 8px;font-size:17px}.card p{color:var(--muted);margin:0;line-height:1.55}
+.pipe{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+.step{flex:1 0 118px;text-align:center;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:16px 8px;color:var(--text);font:inherit}
+.step .ic{font-size:26px}.step b{display:block;margin-top:6px}.step span{color:var(--muted);font-size:12px}
+.step.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 24px #ffd70033}
+.detail{margin-top:12px}
+.phone{width:min(300px,80vw);aspect-ratio:9/16;margin:0 auto;border:3px solid var(--cyan);border-radius:30px;background:linear-gradient(160deg,#13203f,#05070d 60%);position:relative;overflow:hidden;box-shadow:0 0 40px #00e5ff2e}
+.phone .safe{position:absolute;left:0;right:0;background:#ff3b3038;border-top:2px solid #ffd700;border-bottom:2px solid #ffd700}
+.phone .face{position:absolute;top:24%;left:50%;transform:translateX(-50%);font-size:74px}
+.phone .title{position:absolute;top:15%;width:100%;text-align:center;font-weight:800;color:var(--gold);font-size:21px;text-shadow:0 2px 8px #000;padding:0 12px}
+.phone .cap{position:absolute;bottom:15%;width:100%;text-align:center;font-weight:800;font-size:20px;text-shadow:0 2px 6px #000;padding:0 10px}
+.phone .cap .hl{color:var(--gold)}
+.phone .bar{position:absolute;bottom:0;left:0;height:6px;background:linear-gradient(90deg,var(--gold),var(--gold2));width:0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+button.chip,button.act{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit}
+button.chip.on{border-color:var(--gold);color:var(--gold)}
+button.act{background:linear-gradient(90deg,var(--gold),var(--gold2));color:#111;font-weight:800;border:none}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}
+select,input[type=search]{width:100%;background:#070b16;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.check{display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px}
+pre{background:#04060b;border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;color:#7ee787;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.prompt{cursor:pointer}.prompt:hover{border-color:var(--cyan)}
+.prompt .cat{color:var(--cyan);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:10px;text-align:left;vertical-align:top}th{color:var(--gold)}
+footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px solid var(--line)}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--gold);color:#111;font-weight:800;padding:11px 20px;border-radius:999px;transition:.3s}
+.toast.show{transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">CLAUDE CODE DESKTOP · WINDOWS · OPEN SOURCE</div>
+  <h1>REELFORGE</h1>
+  <p class="sub">Edite vídeo <b>100% por código</b>: corte de pausas, legendas palavra por palavra,
+  títulos, punch-in e render FFmpeg — com cada decisão em JSON revisável. Sem timeline gráfica. Sem upload. Sem promessa de viralização.</p>
+  <div class="badges">
+    <span class="badge">versão <b>0.2.0</b></span><span class="badge"><b>34</b> prompts prontos</span>
+    <span class="badge"><b>20</b> testes</span><span class="badge"><b>6</b> estilos de legenda</span>
+    <span class="badge">licença <b>MIT</b></span><span class="badge">Python <b>zero dependências</b></span>
+  </div>
+  <div class="btns" style="justify-content:center">
+    <a href="https://github.com/rogerpimenteladv/reelforge-claude-code"><button class="act">Abrir no GitHub</button></a>
+    <a href="#prompts"><button class="chip">Banco de prompts</button></a>
+    <a href="#builder"><button class="chip">Construtor de comandos</button></a>
+  </div>
+</header>
+<main>
+<section>
+  <h2><span class="n">01</span> O pipeline — clique em cada etapa</h2>
+  <p class="lead">Do vídeo bruto ao MP4 verificado. Cada etapa gera um arquivo que você lê, edita e versiona no Git.</p>
+  <div class="pipe" id="pipe"></div>
+  <div class="card detail" id="pipeDetail"></div>
+</section>
+
+<section>
+  <h2><span class="n">02</span> Simulador de legenda e zonas seguras</h2>
+  <p class="lead">As faixas vermelhas são onde a interface do Reels/TikTok/Shorts cobre o vídeo.
+  Título e legenda do ReelForge vivem entre elas, nunca sobre o rosto. Troque o estilo e aperte o play.</p>
+  <div class="grid g2">
+    <div class="phone" id="phone">
+      <div class="safe" style="top:0;height:12%"></div>
+      <div class="safe" style="bottom:0;height:22%"></div>
+      <div class="title">VOCÊ ASSINOU<br>POR VOCÊ</div>
+      <div class="face">🎙️</div>
+      <div class="cap" id="cap"></div>
+      <div class="bar" id="bar"></div>
+    </div>
+    <div>
+      <div class="btns" id="styles"></div>
+      <button class="act" id="play">▶ Simular legenda</button>
+      <div class="card" style="margin-top:14px"><h3>Por que remapear?</h3>
+      <p>Depois que as pausas são cortadas, os tempos mudam. O ReelForge remapeia cada palavra
+      para a timeline editada (<code>captions --edl</code>) — legenda dessincronizada após corte é tratada como bug, com teste.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="builder">
+  <h2><span class="n">03</span> Construtor de comandos</h2>
+  <p class="lead">Monte a edição e copie a sequência exata para o PowerShell — ou cole o prompt equivalente no Claude Code Desktop.</p>
+  <div class="grid g2">
+    <div class="card">
+      <label>Preset</label><select id="preset"><option>reels</option><option>tiktok</option><option>shorts</option><option>youtube</option><option>square</option><option>portrait</option></select>
+      <label>Enquadramento</label><select id="fit"><option>cover</option><option>contain</option><option>blur</option></select>
+      <label>Estilo de legenda</label><select id="style"></select>
+      <label class="check"><input type="checkbox" id="punch" checked> Punch-in (zoom alternado)</label>
+      <label class="check"><input type="checkbox" id="progress" checked> Barra de progresso dourada</label>
+      <label class="check"><input type="checkbox" id="title" checked> Título + lower third</label>
+    </div>
+    <div>
+      <pre id="cmds"></pre>
+      <button class="act" id="copyCmds">Copiar comandos</button>
+    </div>
+  </div>
+</section>
+
+<section id="prompts">
+  <h2><span class="n">04</span> Banco de prompts</h2>
+  <p class="lead">34 briefs prontos para colar no Claude Code Desktop. Busque, clique num card e o prompt é copiado.</p>
+  <input type="search" id="q" placeholder="Buscar: legenda, advogado, hook, windows, podcast...">
+  <div class="btns" id="cats"></div>
+  <div class="grid g4" id="promptGrid"></div>
+</section>
+
+<section>
+  <h2><span class="n">05</span> Instalação no Windows em 3 passos</h2>
+  <div class="grid g4">
+    <div class="card"><h3>1 · Clonar</h3><p><code>git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git</code></p></div>
+    <div class="card"><h3>2 · Instalar</h3><p><code>powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install</code><br>Python + FFmpeg via winget, ambiente virtual e doctor.</p></div>
+    <div class="card"><h3>3 · Reabrir o Claude</h3><p>Feche e reabra o Claude Code Desktop para herdar o PATH, abra a pasta e rode <code>/doctor</code>, depois <code>/edit-video</code>.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">06</span> Comparação honesta</h2>
+  <p class="lead">Não fingimos ter superado gigantes de motion graphics. Competimos num nicho: Windows + Claude Code Desktop + talking-head + português primeiro + JSON revisável + local.</p>
+  <div class="card"><table>
+    <tr><th>Projeto</th><th>Estrelas*</th><th>Força deles</th><th>Diferença do ReelForge</th></tr>
+    <tr><td>HyperFrames</td><td>~107,9 mil</td><td>Motion graphics HTML→vídeo</td><td>Pipeline determinístico de fala, sem stack Node/browser</td></tr>
+    <tr><td>video-shotcraft</td><td>~27,4 mil</td><td>Promos cinematográficos Remotion</td><td>Edita sua gravação; só FFmpeg</td></tr>
+    <tr><td>OpenMotion</td><td>~20 mil</td><td>Estúdio agêntico completo</td><td>Pequeno e auditável: stdlib + FFmpeg</td></tr>
+    <tr><td>herk-edit-kit</td><td>~3,6 mil</td><td>15 skills de edição</td><td>Pipeline executável sob a skill, CI Windows</td></tr>
+    <tr><td><b>ReelForge</b></td><td>novo</td><td>—</td><td>EDL JSON, sync testado, prompt bank PT-BR, dashboard</td></tr>
+  </table><p style="color:var(--muted)">*Conferido em 2026-12-16. Detalhes em docs/COMPARISON.md.</p></div>
+</section>
+
+<section>
+  <h2><span class="n">07</span> Roadmap aberto</h2>
+  <div class="grid g4">
+    <div class="card"><h3>Detecção de retakes</h3><p>Frases repetidas → manter a última tomada limpa.</p></div>
+    <div class="card"><h3>QA de legenda</h3><p>Velocidade de leitura e zonas seguras validadas.</p></div>
+    <div class="card"><h3>B-roll no EDL</h3><p>Imagens e clipes por timestamp, ainda JSON puro.</p></div>
+    <div class="card"><h3>Servidor MCP</h3><p>Qualquer agente dirigindo o pipeline.</p></div>
+  </div>
+</section>
+</main>
+<footer>ReelForge © 2026 Roger Pimentel · MIT · Projeto independente, sem afiliação com a Anthropic.<br>
+Qualidade de edição é controlável; distribuição não é — este projeto nunca promete views.</footer>
+<div class="toast" id="toast">Copiado ✓</div>
+<script>
+const PROMPTS = [{"id": "primeira-edicao", "category": "Começo rápido", "title": "Primeira edição completa", "goal": "Do vídeo bruto ao MP4 final em um pedido", "prompt": "/edit-video reels — vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto."}, {"id": "doctor-windows", "category": "Começo rápido", "title": "Diagnóstico do Windows", "goal": "Confirmar Python, FFmpeg e PATH", "prompt": "/doctor — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o Claude Code Desktop depois."}, {"id": "exemplo-sem-camera", "category": "Começo rápido", "title": "Testar sem gravar nada", "goal": "Rodar o exemplo sintético ponta a ponta", "prompt": "Rode scripts\\windows\\Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work\\ e output\\."}, {"id": "analise-antes-corte", "category": "Começo rápido", "title": "Analisar antes de cortar", "goal": "Velocidade de fala, pausas e muletas", "prompt": "Transcreva input/source.mp4 com tempos por palavra e rode reelforge analyze no transcript. Me mostre palavras por minuto, maiores pausas, muletas verbais e as palavras dos 3 primeiros segundos antes de propor qualquer corte."}, {"id": "corte-apertado", "category": "Cortes", "title": "Corte apertado estilo Reels", "goal": "Ritmo rápido sem cortar palavra", "prompt": "Planeje os cortes com --max-gap 0.30 e --padding 0.05. Me mostre quantos segundos saem e onde ficam os 5 maiores cortes antes de renderizar."}, {"id": "corte-natural", "category": "Cortes", "title": "Corte natural e respirável", "goal": "Preservar pausas dramáticas", "prompt": "Planeje com --max-gap 0.70 e --padding 0.15 para manter respiro e pausas de ênfase. Marque no EDL quais pausas longas você manteve de propósito e por quê."}, {"id": "punch-in", "category": "Cortes", "title": "Punch-in a cada virada", "goal": "Zoom alternado para retenção", "prompt": "Gere o EDL com --punch-in para alternar zoom leve a cada segmento e renderize em reels. Extraia frames de preview e confirme que o zoom não corta minha cabeça nem o queixo."}, {"id": "remover-muletas", "category": "Cortes", "title": "Caçar muletas verbais", "goal": "Listar 'né', 'tipo', 'ah' com timestamps", "prompt": "Use reelforge analyze para listar muletas verbais com os tempos. Não corte automaticamente: me mostre a lista e pergunte quais remover, porque algumas fazem parte do meu jeito de falar."}, {"id": "legenda-dourada", "category": "Legendas", "title": "Legenda dourada cinematográfica", "goal": "Estilo assinatura preto e dourado", "prompt": "/captions cinematic-gold — legenda remapeada pelo EDL, palavra falada em dourado, acima da zona segura inferior. Me mostre os 3 primeiros cards antes do render."}, {"id": "legenda-neon", "category": "Legendas", "title": "Legenda neon para tech/IA", "goal": "Visual futurista ciano", "prompt": "Gere legendas no estilo neon-cyan, preset reels, e um preview de frame para eu aprovar o contraste sobre o meu fundo antes de renderizar."}, {"id": "legenda-minimal", "category": "Legendas", "title": "Legenda minimalista", "goal": "Discrição para conteúdo sério", "prompt": "Gere legendas minimal-mono sem destaque palavra a palavra (--no-highlight) e compare um frame com a cinematic-gold para eu escolher."}, {"id": "srt-youtube", "category": "Legendas", "title": "SRT para YouTube", "goal": "Legenda enviável junto do vídeo", "prompt": "Além do render youtube 16:9, gere work\\captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube."}, {"id": "hook-3-segundos", "category": "Hook e retenção", "title": "Auditoria dos 3 primeiros segundos", "goal": "O hook segura o dedo?", "prompt": "Leia as palavras dos 3 primeiros segundos no analyze. Se o hook for fraco, proponha começar o vídeo numa frase posterior mais forte, mostre o EDL alternativo e só renderize após meu ok."}, {"id": "titulo-impacto", "category": "Hook e retenção", "title": "Título de impacto no topo", "goal": "Promessa visual sem cobrir o rosto", "prompt": "Crie um título ASS com reelforge title: texto curto de impacto, subtítulo com a promessa, 3 segundos, fora da zona segura superior. Preview antes do render final."}, {"id": "barra-progresso", "category": "Hook e retenção", "title": "Barra de progresso dourada", "goal": "Sinal visual de 'falta pouco'", "prompt": "Renderize com --progress-bar e confirme no preview que a barra não briga com a legenda nem com a interface do Instagram."}, {"id": "loop-final", "category": "Hook e retenção", "title": "Final que emenda no começo", "goal": "Loop para reassistir", "prompt": "Analise a última frase e a primeira. Se der para emendar em loop sem cortar palavra, proponha o ajuste no EDL e me mostre a duração final."}, {"id": "reel-juridico", "category": "Advogado e autoridade", "title": "Reel jurídico de autoridade", "goal": "Lei como virada, nunca aula", "prompt": "/edit-video reels — tema jurídico para empresários. Corte apertado, legenda dourada, título com o risco em dinheiro ou prazo, lower third com meu nome e área. Nada de texto sobre meu rosto."}, {"id": "alerta-golpe", "category": "Advogado e autoridade", "title": "Alerta de golpe urgente", "goal": "Tensão sem sensacionalismo falso", "prompt": "Edite como alerta: hook na primeira frase, punch-in nas viradas, legenda bold-yellow, título com o golpe em 4 palavras. Confira cada afirmação factual antes de renderizar e me mostre as fontes."}, {"id": "explicacao-simples", "category": "Advogado e autoridade", "title": "Explicação simples com metáfora", "goal": "Jurídico que qualquer um entende", "prompt": "Edite mantendo ritmo natural, legenda clean-white e título com a metáfora central. Se alguma frase tiver jargão sem explicação, aponte o timestamp para eu regravar."}, {"id": "depoimento-cliente", "category": "Advogado e autoridade", "title": "Depoimento com privacidade", "goal": "Prova social sem expor dados", "prompt": "Edite o depoimento cortando pausas e qualquer trecho com nome, documento ou dado sensível que eu marcar. Liste os trechos removidos por privacidade antes do render."}, {"id": "vsl-curta", "category": "Vendas e negócios", "title": "VSL curta vertical", "goal": "Oferta em menos de 90 segundos", "prompt": "Edite para até 90 segundos: corte apertado, legenda cinematic-gold, título com a oferta, barra de progresso. Me mostre onde cada bloco (dor, mecanismo, oferta, CTA) começa no EDL."}, {"id": "antes-depois", "category": "Vendas e negócios", "title": "Antes e depois com números", "goal": "Contraste visual e numérico", "prompt": "Monte o corte destacando os números falados nas legendas e no título. Preview dos frames dos números antes de renderizar."}, {"id": "faq-vendas", "category": "Vendas e negócios", "title": "FAQ que quebra objeção", "goal": "Uma objeção por vídeo", "prompt": "Edite a resposta à objeção mantendo a pergunta como título nos 3 primeiros segundos e legenda remapeada. Duração alvo: menos de 60 segundos."}, {"id": "aula-curta", "category": "Educação e podcast", "title": "Aula curta 16:9", "goal": "YouTube com capítulos", "prompt": "Renderize preset youtube, fit contain, gere SRT e me entregue a lista de capítulos com timestamps a partir das pausas longas do transcript."}, {"id": "clipe-podcast", "category": "Educação e podcast", "title": "Clipe de podcast vertical", "goal": "Trecho forte de conversa longa", "prompt": "A partir do transcript do episódio, aponte os 5 trechos com maior densidade de frase citável, gere EDL e legenda de cada um em reels e me deixe escolher antes de renderizar todos."}, {"id": "batch-semana", "category": "Educação e podcast", "title": "Lote da semana", "goal": "Vários vídeos, mesmo padrão", "prompt": "Use reelforge batch na pasta input\\semana com preset reels e fit blur. Me entregue a tabela final com duração e tamanho de cada saída verificada por probe."}, {"id": "qa-final", "category": "Revisão e QA", "title": "QA antes de postar", "goal": "Checklist técnico completo", "prompt": "Faça o QA do output/final.mp4: probe, frames de preview com zonas seguras, legenda sincronizada no começo/meio/fim, loudness, rosto descoberto. Liste aprovado/reprovado item a item."}, {"id": "preview-zonas", "category": "Revisão e QA", "title": "Preview com zonas seguras", "goal": "Ver onde a interface cobre", "prompt": "Rode reelforge preview nos segundos 1, metade e penúltimo segundo, com overlay de zonas seguras, e me mostre os frames antes do render final."}, {"id": "dry-run", "category": "Revisão e QA", "title": "Mostrar o comando exato", "goal": "Transparência total do render", "prompt": "Mostre o comando FFmpeg exato com --dry-run e explique cada filtro em linguagem simples. Não renderize ainda."}, {"id": "comparar-versoes", "category": "Revisão e QA", "title": "Comparar duas versões", "goal": "A/B de corte e legenda", "prompt": "Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda), nomeie final-a.mp4 e final-b.mp4 e compare duração, tamanho e frames lado a lado."}, {"id": "instalar-windows", "category": "Windows e Claude Desktop", "title": "Instalar do zero no Windows", "goal": "Setup guiado com winget", "prompt": "Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o Claude Code Desktop."}, {"id": "pasta-com-espacos", "category": "Windows e Claude Desktop", "title": "Pasta com espaços e acentos", "goal": "Caminhos reais do Windows", "prompt": "Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos PowerShell com aspas corretas e confirme com probe antes de editar."}, {"id": "transcrever-local", "category": "Windows e Claude Desktop", "title": "Transcrição local privada", "goal": "Whisper na própria máquina", "prompt": "Transcreva localmente com reelforge transcribe --model small --language pt. Se o faster-whisper não estiver instalado, me mostre o comando pip exato e peça meu ok antes."}, {"id": "projeto-novo", "category": "Windows e Claude Desktop", "title": "Novo projeto organizado", "goal": "Estrutura input/work/output", "prompt": "Crie um projeto novo com reelforge init, explique onde coloco o vídeo, onde ficam transcript/EDL/legendas e onde sai o final."}];
+const $=s=>document.querySelector(s);
+function toast(){const t=$("#toast");t.classList.add("show");setTimeout(()=>t.classList.remove("show"),1600)}
+async function copy(txt){try{await navigator.clipboard.writeText(txt)}catch(e){const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}toast()}
+/* pipeline */
+const STEPS=[
+["🔍","probe","o que existe","reelforge probe input\\source.mp4","Duração, resolução, codecs e áudio em JSON — antes de prometer qualquer edição."],
+["🎙️","transcribe","tempos por palavra","reelforge transcribe input\\source.mp4 --model small --language pt","Whisper local opcional. Nada sai da sua máquina; o transcript é um arquivo seu."],
+["📊","analyze","hook e pausas","reelforge analyze work\\transcript.json","Palavras/minuto, maiores pausas, muletas e as palavras dos 3 primeiros segundos."],
+["✂️","plan","EDL JSON","reelforge plan work\\transcript.json --punch-in -o work\\edl.json","Cortes de pausa sem cortar palavra, com respiro e zoom alternado. Revise os números antes do render."],
+["💬","captions","sync remapeado","reelforge captions work\\transcript.json --edl work\\edl.json -o work\\captions.ass","Legenda com palavra em destaque, remapeada para a timeline editada."],
+["🖼️","preview","zonas seguras","reelforge preview output\\final.mp4 --times 1,5,9","Frames com overlay das zonas que a interface da plataforma cobre. Rosto sempre descoberto."],
+["🎬","render","FFmpeg","reelforge render input\\source.mp4 output\\final.mp4 --preset reels --edl work\\edl.json --captions work\\captions.ass --progress-bar","Preset, enquadramento, loudness -14 LUFS, título e barra de progresso. --dry-run mostra o comando exato."],
+["✅","verify","ffprobe","reelforge probe output\\final.mp4","Duração, resolução e tamanho conferidos. Sem verificação, sem entrega."]];
+$("#pipe").innerHTML=STEPS.map((s,i)=>`<button class="step" data-i="${i}"><span class="ic">${s[0]}</span><b>${s[1]}</b><span>${s[2]}</span></button>`).join("");
+function showStep(i){document.querySelectorAll(".step").forEach((el,j)=>el.classList.toggle("on",i===j));
+const s=STEPS[i];$("#pipeDetail").innerHTML=`<h3>${s[0]} ${s[1]}</h3><p>${s[4]}</p><pre>${s[3]}</pre>`}
+document.querySelectorAll(".step").forEach(el=>el.onclick=()=>showStep(+el.dataset.i));showStep(3);
+/* caption simulator */
+const STYLES={"cinematic-gold":"#ffd700","clean-white":"#ffff00","bold-yellow":"#ffffff","neon-cyan":"#00e5ff","minimal-mono":"#ffffff","karaoke-box":"#ffd700"};
+let style="cinematic-gold";
+$("#styles").innerHTML=Object.keys(STYLES).map(s=>`<button class="chip${s===style?" on":""}" data-s="${s}">${s}</button>`).join("");
+$("#style").innerHTML=Object.keys(STYLES).map(s=>`<option>${s}</option>`).join("");
+document.querySelectorAll("#styles .chip").forEach(b=>b.onclick=()=>{style=b.dataset.s;$("#style").value=style;
+document.querySelectorAll("#styles .chip").forEach(x=>x.classList.toggle("on",x===b));drawCap(-1);build()});
+const WORDS="VOCÊ NÃO ASSINOU PELA EMPRESA".split(" ");
+function drawCap(active){$("#cap").innerHTML=WORDS.map((w,i)=>i===active?`<span class="hl" style="color:${STYLES[style]}">${w}</span>`:w).join(" ")}
+drawCap(2);
+$("#play").onclick=()=>{let i=0;const bar=$("#bar");bar.style.transition="none";bar.style.width="0";
+requestAnimationFrame(()=>{bar.style.transition="width 2.5s linear";bar.style.width="100%"});
+const t=setInterval(()=>{drawCap(i++);if(i>WORDS.length){clearInterval(t);drawCap(2)}},420)};
+/* command builder */
+function build(){const preset=$("#preset").value,fit=$("#fit").value,st=$("#style").value;
+const lines=[`.venv\\Scripts\\reelforge.exe doctor`,
+`.venv\\Scripts\\reelforge.exe probe input\\source.mp4`,
+`.venv\\Scripts\\reelforge.exe transcribe input\\source.mp4 --model small --language pt`,
+`.venv\\Scripts\\reelforge.exe analyze work\\transcript.json`,
+`.venv\\Scripts\\reelforge.exe plan work\\transcript.json --source input\\source.mp4${$("#punch").checked?" --punch-in":""} -o work\\edl.json`,
+`.venv\\Scripts\\reelforge.exe captions work\\transcript.json --edl work\\edl.json --preset ${preset} --style ${st} -o work\\captions.ass`];
+if($("#title").checked)lines.push(`.venv\\Scripts\\reelforge.exe title "SEU TÍTULO" --subtitle "Sua promessa" --brand "Sua marca" -o work\\title.ass`);
+lines.push(`.venv\\Scripts\\reelforge.exe render input\\source.mp4 output\\final.mp4 --preset ${preset} --fit ${fit} --edl work\\edl.json --captions work\\captions.ass${$("#title").checked?" --title-file work\\title.ass":""}${$("#progress").checked?" --progress-bar":""}`);
+lines.push(`.venv\\Scripts\\reelforge.exe probe output\\final.mp4`);
+$("#cmds").textContent=lines.join("\n")}
+["preset","fit","style","punch","progress","title"].forEach(id=>$("#"+id).onchange=()=>{if(id==="style"){style=$("#style").value;drawCap(2)}build()});build();
+$("#copyCmds").onclick=()=>copy($("#cmds").textContent);
+/* prompt bank */
+const cats=["Todas",...new Set(PROMPTS.map(p=>p.category))];let cat="Todas";
+$("#cats").innerHTML=cats.map(c=>`<button class="chip${c===cat?" on":""}" data-c="${c}">${c}</button>`).join("");
+document.querySelectorAll("#cats .chip").forEach(b=>b.onclick=()=>{cat=b.dataset.c;
+document.querySelectorAll("#cats .chip").forEach(x=>x.classList.toggle("on",x===b));renderPrompts()});
+function renderPrompts(){const q=$("#q").value.toLowerCase();
+const list=PROMPTS.filter(p=>(cat==="Todas"||p.category===cat)&&(!q||(p.title+p.goal+p.prompt+p.category).toLowerCase().includes(q)));
+$("#promptGrid").innerHTML=list.map(p=>`<div class="card prompt" data-id="${p.id}"><div class="cat">${p.category}</div><h3>${p.title}</h3><p>${p.goal}</p><p style="margin-top:10px;color:var(--gold);font-size:13px">clique para copiar o prompt</p></div>`).join("")||"<p>Nenhum prompt encontrado.</p>";
+document.querySelectorAll(".prompt").forEach(el=>el.onclick=()=>copy(PROMPTS.find(p=>p.id===el.dataset.id).prompt))}
+$("#q").oninput=renderPrompts;renderPrompts();
+</script>
+</body>
+</html>
