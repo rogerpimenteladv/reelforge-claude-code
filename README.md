@@ -1,8 +1,8 @@
-<p align="center"><img src="assets/hero.svg" alt="ReelForge for Claude Code" width="100%"></p>
+<p align="center"><img src="assets/hero.webp" alt="ReelForge for Claude Code" width="100%"></p>
 
 # ReelForge for Claude Code
 
-**Edit video 100% through code, from Claude Code Desktop on Windows.**
+**Edit video 100% through code, from Claude Code Desktop on Windows or Mac.**
 No timeline GUI, no dragging clips: you describe the edit, Claude runs a
 deterministic pipeline, and every decision lands in files you can read,
 diff and version in Git.
