@@ -1,0 +1,44 @@
+<#
+.SYNOPSIS
+  End-to-end smoke test: synthesize a clip, plan cuts, caption, render.
+
+.DESCRIPTION
+  Uses the bundled example transcript and an FFmpeg-generated test video,
+  so it works on a fresh Windows machine with no camera footage. The
+  output lands in output\example-final.mp4.
+#>
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+Push-Location $RepoRoot
+try {
+    $reelforge = if (Test-Path ".venv\Scripts\reelforge.exe") {
+        ".venv\Scripts\reelforge.exe"
+    } else {
+        "reelforge"
+    }
+
+    New-Item -ItemType Directory -Force input, work, output | Out-Null
+
+    if (-not (Test-Path "input\example.mp4")) {
+        ffmpeg -hide_banner -y `
+            -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" `
+            -f lavfi -i "sine=frequency=220:duration=8" `
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest `
+            "input\example.mp4"
+    }
+
+    & $reelforge probe "input\example.mp4"
+    & $reelforge plan "examples\transcript.json" --source "input\example.mp4" -o "work\edl.json"
+    & $reelforge captions "examples\transcript.json" --edl "work\edl.json" `
+        --preset reels --style cinematic-gold -o "work\captions.ass"
+    & $reelforge render "input\example.mp4" "output\example-final.mp4" `
+        --preset reels --edl "work\edl.json" --captions "work\captions.ass" `
+        --progress-bar
+
+    Write-Host "`nExample render ready: output\example-final.mp4"
+} finally {
+    Pop-Location
+}
