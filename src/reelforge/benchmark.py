@@ -26,6 +26,10 @@ CHECKLIST = [
     "Windows-first Claude Code Desktop workflow",
     "zero-dependency core + tests/CI",
     "Portuguese-first",
+    "MCP server for any agent",
+    "one-command style recipes (20+)",
+    "approval sheet + self-check QA",
+    "timeline export (Premiere/DaVinci)",
 ]
 
 # True = shipped and verifiable in the public repo on 2026-12-16.
@@ -34,27 +38,49 @@ CHECKLIST = [
 PROJECTS: dict[str, dict[str, Any]] = {
     "ReelForge": {
         "stars": 0, "prompt_library": 868,
-        "features": [True] * 16,
+        "features": [True] * 20,
     },
     "HyperFrames": {
-        "stars": 107994, "prompt_library": None,
+        "stars": 108040, "prompt_library": None,
         "features": [True, False, True, True, True, True, False, True,
-                     False, False, True, False, True, False, False, False],
+                     False, False, True, False, True, False, False, False,
+                     True, True, False, False],
     },
     "video-shotcraft": {
-        "stars": 27400, "prompt_library": 124,
+        "stars": 27405, "prompt_library": 124,
         "features": [False, False, True, True, True, True, False, False,
-                     False, False, True, True, True, False, False, False],
+                     False, False, True, True, True, False, False, False,
+                     False, False, False, False],
     },
     "OpenMotion": {
-        "stars": 20051, "prompt_library": 300,
+        "stars": 20052, "prompt_library": 300,
         "features": [False, False, True, True, True, True, False, True,
-                     False, False, True, True, True, False, False, False],
+                     False, False, True, True, True, False, False, False,
+                     True, False, False, False],
+    },
+    "OpenFilm": {
+        "stars": 10821, "prompt_library": None,
+        "features": [True, True, True, True, True, True, False, True,
+                     False, False, True, False, True, False, False, False,
+                     True, False, False, False],
+    },
+    "ghost-editor": {
+        "stars": 1403, "prompt_library": None,
+        "features": [True, True, True, True, True, True, False, False,
+                     False, True, True, False, True, False, False, False,
+                     False, True, True, False],
+    },
+    "Pireel": {
+        "stars": 1581, "prompt_library": None,
+        "features": [True, True, True, False, True, True, False, False,
+                     False, False, False, False, True, False, False, False,
+                     True, False, False, True],
     },
     "awesome-opus5-5-videos": {
         "stars": None, "prompt_library": 703,
         "features": [False, False, False, True, True, False, False, True,
-                     False, False, False, True, True, False, False, False],
+                     False, False, False, True, True, False, False, False,
+                     False, False, False, False],
     },
 }
 
@@ -81,7 +107,7 @@ def benchmark_report() -> dict[str, Any]:
             "on the check date; competitor unknowns count as missing and "
             "may understate them. Stars/adoption reported separately and "
             "never blended into the feature score. ReelForge leads this "
-            "specific talking-head checklist; it does not lead adoption, "
+            "specific 20-item talking-head checklist; it does not lead adoption, "
             "community or ecosystem, and no blended 'best in the world' "
             "claim is made."
         ),

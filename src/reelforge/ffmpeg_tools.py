@@ -85,6 +85,7 @@ def build_filter_graph(
     edited_duration: float | None = None,
     has_audio: bool = True,
     loudnorm: bool = True,
+    grade_filter: str = "",
 ) -> str:
     """Build the complete filter_complex graph for one render."""
     if preset not in PRESETS:
@@ -161,6 +162,8 @@ def build_filter_graph(
         video_chain = f"{video_in}null"
     else:
         video_chain = f"{video_in}{framing},fps={fps},setsar=1,format=yuv420p"
+    if grade_filter:
+        video_chain += f",{grade_filter}"
     overlays = overlay_ass if isinstance(overlay_ass, list) else ([overlay_ass] if overlay_ass else [])
     for overlay in overlays:
         video_chain += f",subtitles='{_escape_filter_path(overlay)}'"
@@ -198,6 +201,7 @@ def build_render_command(
     has_audio: bool = True,
     loudnorm: bool = True,
     crf: int = 18,
+    grade_filter: str = "",
 ) -> list[str]:
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     graph = build_filter_graph(
@@ -211,6 +215,7 @@ def build_render_command(
         edited_duration=edited_duration,
         has_audio=has_audio,
         loudnorm=loudnorm,
+        grade_filter=grade_filter,
     )
     command = [
         ffmpeg,

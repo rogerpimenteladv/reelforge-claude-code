@@ -1,14 +1,17 @@
 # ReelForge benchmark — feature checklist vs. adoption
 
-Checked 2026-12-16. Feature cells = shipped + verifiable in the public repo/README on the check date; competitor unknowns count as missing and may understate them. Stars/adoption reported separately and never blended into the feature score. ReelForge leads this specific talking-head checklist; it does not lead adoption, community or ecosystem, and no blended 'best in the world' claim is made.
+Checked 2026-12-16. Feature cells = shipped + verifiable in the public repo/README on the check date; competitor unknowns count as missing and may understate them. Stars/adoption reported separately and never blended into the feature score. ReelForge leads this specific 20-item talking-head checklist; it does not lead adoption, community or ecosystem, and no blended 'best in the world' claim is made.
 
 | Project | Checklist | Prompt/scene library | Stars (adoption) |
 | --- | ---: | ---: | ---: |
-| ReelForge | 16/16 (100%) | 868 | 0 |
-| HyperFrames | 8/16 (50%) | n/a | 107,994 |
-| OpenMotion | 8/16 (50%) | 300 | 20,051 |
-| video-shotcraft | 7/16 (44%) | 124 | 27,400 |
-| awesome-opus5-5-videos | 5/16 (31%) | 703 | n/a |
+| ReelForge | 20/20 (100%) | 868 | 0 |
+| ghost-editor | 11/20 (55%) | n/a | 1,403 |
+| HyperFrames | 10/20 (50%) | n/a | 108,040 |
+| OpenFilm | 10/20 (50%) | n/a | 10,821 |
+| OpenMotion | 9/20 (45%) | 300 | 20,052 |
+| Pireel | 8/20 (40%) | n/a | 1,581 |
+| video-shotcraft | 7/20 (35%) | 124 | 27,405 |
+| awesome-opus5-5-videos | 5/20 (25%) | 703 | n/a |
 
 ## Checklist
 
@@ -28,6 +31,10 @@ Checked 2026-12-16. Feature cells = shipped + verifiable in the public repo/READ
 14. Windows-first Claude Code Desktop workflow
 15. zero-dependency core + tests/CI
 16. Portuguese-first
+17. MCP server for any agent
+18. one-command style recipes (20+)
+19. approval sheet + self-check QA
+20. timeline export (Premiere/DaVinci)
 
 ## What this does and does not prove
 

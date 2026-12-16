@@ -1,0 +1,95 @@
+"""MCP server (stdio, JSON-RPC 2.0) exposing ReelForge to any agent.
+
+Tools: prompts search, scene search/show, benchmark, styles, SEO pack
+shape and self-check. Read-only planning surface — renders stay in the
+CLI so a human approves every heavy operation.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any
+
+from .benchmark import benchmark_report
+from .prompts import PROMPTS as all_prompts_list
+
+def all_prompts():
+    return all_prompts_list
+from .scenes import get_scene, library_stats, search_scenes
+from .styles import STYLES
+
+TOOLS = [
+    {"name": "reelforge_prompts_search", "description": "Search the 100 curated briefs",
+     "inputSchema": {"type": "object", "properties": {"term": {"type": "string"}},
+                     "required": ["term"]}},
+    {"name": "reelforge_scenes_search", "description": "Search the 768-scene library",
+     "inputSchema": {"type": "object", "properties": {"term": {"type": "string"}},
+                     "required": ["term"]}},
+    {"name": "reelforge_scene_show", "description": "Full prompt for one scene id",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
+                     "required": ["id"]}},
+    {"name": "reelforge_benchmark", "description": "Feature checklist vs adoption",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "reelforge_styles", "description": "24 one-command editing styles",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "reelforge_stats", "description": "Library counts",
+     "inputSchema": {"type": "object", "properties": {}}},
+]
+
+
+def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+    if name == "reelforge_prompts_search":
+        term = str(arguments.get("term", "")).lower()
+        return [p for p in all_prompts()
+                if term in (p["id"] + p["title"] + p["category"]).lower()][:20]
+    if name == "reelforge_scenes_search":
+        return search_scenes(str(arguments.get("term", "")))[:20]
+    if name == "reelforge_scene_show":
+        return get_scene(str(arguments.get("id", "")))
+    if name == "reelforge_benchmark":
+        return benchmark_report()
+    if name == "reelforge_styles":
+        return list(STYLES.values())
+    if name == "reelforge_stats":
+        return {"prompts": len(all_prompts()), **library_stats(),
+                "counted_total": len(all_prompts()) + library_stats()["scenes"]}
+    raise ValueError(f"unknown tool {name}")
+
+
+def handle(request: dict[str, Any]) -> dict[str, Any] | None:
+    method, req_id = request.get("method"), request.get("id")
+    if method == "initialize":
+        result = {"protocolVersion": "2024-11-05",
+                  "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "reelforge-claude-code",
+                                 "version": "3.0.0"}}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "tools/call":
+        params = request.get("params", {})
+        try:
+            value = call_tool(params.get("name", ""), params.get("arguments", {}))
+            result = {"content": [{"type": "text",
+                                   "text": json.dumps(value, ensure_ascii=False)}]}
+        except Exception as exc:  # surfaced to the agent, never swallowed
+            result = {"content": [{"type": "text", "text": str(exc)}],
+                      "isError": True}
+    elif method and method.startswith("notifications/"):
+        return None
+    else:
+        return {"jsonrpc": "2.0", "id": req_id,
+                "error": {"code": -32601, "message": f"unknown method {method}"}}
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+
+def serve() -> int:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        response = handle(json.loads(line))
+        if response is not None:
+            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+    return 0

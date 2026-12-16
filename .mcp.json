@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "reelforge": {
+      "command": "reelforge",
+      "args": ["mcp"]
+    }
+  }
+}

@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.0.0 — 2026-12-16 (Styles + MCP + QA + Timeline Export)
+
+- 24 one-command editing styles (caption + grade + cadence + sound)
+- Approval sheet (frame at every cut) and self-check QA verdict
+- Timeline export: CMX3600 EDL + FCPXML (Premiere/DaVinci)
+- Cover typography generator and distribution SEO pack
+- MCP server over stdio (6 tools), Claude plugin manifest, .mcp.json
+- Windows install.ps1 (winget + pip, no admin)
+- Dashboard: all 768 scene previews playable live, caption-style
+  gallery with real pipeline frames, 20-item benchmark with 8 projects
+- Benchmark refreshed with a wide 2026-12-16 sweep (OpenFilm,
+  ghost-editor, Pireel added; stars updated)
+- 50 unit tests passing
+
 ## 2.0.0 — 2026-12-16 (Tracking + Scene Library)
 
 - Face tracking: detection smoothing, auto-reframe crop paths, callout

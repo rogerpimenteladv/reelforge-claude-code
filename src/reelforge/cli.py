@@ -41,6 +41,10 @@ from . import benchmark as bench_mod
 from . import retakes as retake_mod
 from . import scenes as scenes_mod
 from . import tracking as tracking_mod
+from . import distribute as dist_mod
+from . import mcp_server as mcp_mod
+from . import qa as qa_mod
+from . import styles as styles_mod
 from .ffmpeg_tools import (
     ToolMissing,
     build_render_command,
@@ -224,6 +228,8 @@ def cmd_render(args: argparse.Namespace) -> int:
         has_audio=bool(info["has_audio"]),
         loudnorm=not args.no_loudnorm,
         crf=args.crf,
+        grade_filter=(styles_mod.get_style(args.style)["grade_filter"]
+                      if args.style else styles_mod.GRADES[args.grade]),
     )
     if args.dry_run:
         print(subprocess.list2cmdline(command))
@@ -645,6 +651,78 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     return _write_text(bench_mod.benchmark_markdown(), args.output, "benchmark")
 
 
+
+def cmd_styles(args: argparse.Namespace) -> int:
+    if args.action == "show":
+        _print_json(styles_mod.get_style(args.value))
+        return 0
+    for style in styles_mod.STYLES.values():
+        print(f"{style['id']:22s} {style['name']:22s} captions={style['caption_style']:15s} "
+              f"grade={style['grade']:15s} punch/{style['punch_in_every']}s sfx={style['sfx_density']}")
+    print(f"\n{len(styles_mod.STYLES)} styles. Apply: reelforge render ... --style <id>")
+    return 0
+
+
+def _load_optional(path):
+    return json.loads(Path(path).read_text(encoding="utf-8")) if path else None
+
+
+def cmd_qa(args: argparse.Namespace) -> int:
+    report = qa_mod.self_check(
+        edl=_load_optional(args.edl), analysis=_load_optional(args.analysis),
+        studio=_load_optional(args.studio),
+        caption_font_size=args.caption_size, target_lufs=args.lufs)
+    if args.output:
+        dump_json(report, args.output)
+        print(f"self-check {report['passed']}/{report['total']} -> {args.output}")
+    else:
+        _print_json(report)
+    return 0 if report["verdict"] == "ready" else 1
+
+
+def cmd_approval(args: argparse.Namespace) -> int:
+    edl = _load_optional(args.edl)
+    frames = []
+    out = Path(args.output)
+    frame_dir = out.parent / (out.stem + "-frames")
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    for segment in edl.get("segments", []):
+        at = (segment["start"] + segment["end"]) / 2
+        frame = frame_dir / f"cut-{segment['index']:03d}.jpg"
+        run_render(["ffmpeg", "-hide_banner", "-y", "-ss", f"{at:.3f}",
+                    "-i", args.source, "-frames:v", "1", "-q:v", "4", str(frame)])
+        frames.append(f"{frame_dir.name}/{frame.name}")
+    out.write_text(qa_mod.approval_sheet_html(edl, frames), encoding="utf-8")
+    print(f"approval sheet ({len(frames)} cuts) -> {out}")
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    edl = _load_optional(args.edl)
+    text = (qa_mod.export_cmx3600(edl) if args.format == "cmx3600"
+            else qa_mod.export_fcpxml(edl))
+    return _write_text(text, args.output, f"{args.format} timeline")
+
+
+def cmd_cover(args: argparse.Namespace) -> int:
+    return _write_text(dist_mod.cover_ass(args.title, args.subtitle),
+                       args.output, "cover ASS")
+
+
+def cmd_seo(args: argparse.Namespace) -> int:
+    pack = dist_mod.seo_pack(load_words(args.transcript), niche=args.niche)
+    if args.output:
+        dump_json(pack, args.output)
+        print(f"SEO pack -> {args.output}")
+    else:
+        _print_json(pack)
+    return 0
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    return mcp_mod.serve()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reelforge",
@@ -712,6 +790,9 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--no-loudnorm", action="store_true")
     render.add_argument("--crf", type=int, default=18)
     render.add_argument("--dry-run", action="store_true")
+    render.add_argument("--style", choices=sorted(styles_mod.STYLES),
+                        help="One-command style recipe (grade + cadence)")
+    render.add_argument("--grade", choices=sorted(styles_mod.GRADES), default="none")
     render.set_defaults(func=cmd_render)
 
     analyze = sub.add_parser("analyze", help="Editorial analytics for a transcript")
@@ -873,6 +954,43 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--format", choices=["markdown", "json"], default="markdown")
     bench.add_argument("-o", "--output")
     bench.set_defaults(func=cmd_benchmark)
+
+    styles = sub.add_parser("styles", help="24 one-command editing styles")
+    styles.add_argument("action", choices=["list", "show"], nargs="?", default="list")
+    styles.add_argument("value", nargs="?", default="")
+    styles.set_defaults(func=cmd_styles)
+
+    qa = sub.add_parser("qa", help="Self-check before delivery")
+    qa.add_argument("--edl"); qa.add_argument("--analysis"); qa.add_argument("--studio")
+    qa.add_argument("--caption-size", type=int, default=64)
+    qa.add_argument("--lufs", type=float, default=-14.0)
+    qa.add_argument("-o", "--output")
+    qa.set_defaults(func=cmd_qa)
+
+    approval = sub.add_parser("approval", help="Frame-at-every-cut approval sheet")
+    approval.add_argument("--source", required=True)
+    approval.add_argument("--edl", required=True)
+    approval.add_argument("-o", "--output", required=True)
+    approval.set_defaults(func=cmd_approval)
+
+    export = sub.add_parser("export", help="Timeline for Premiere/DaVinci")
+    export.add_argument("--edl", required=True)
+    export.add_argument("--format", choices=["cmx3600", "fcpxml"], default="fcpxml")
+    export.add_argument("-o", "--output")
+    export.set_defaults(func=cmd_export)
+
+    cover = sub.add_parser("cover", help="Cover typography ASS")
+    cover.add_argument("title"); cover.add_argument("--subtitle", default="")
+    cover.add_argument("-o", "--output")
+    cover.set_defaults(func=cmd_cover)
+
+    seo = sub.add_parser("seo", help="Caption/keyword/hashtag/chapter pack")
+    seo.add_argument("transcript"); seo.add_argument("--niche", default="")
+    seo.add_argument("-o", "--output")
+    seo.set_defaults(func=cmd_seo)
+
+    mcp = sub.add_parser("mcp", help="MCP server over stdio for any agent")
+    mcp.set_defaults(func=cmd_mcp)
 
     return parser
 

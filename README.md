@@ -87,6 +87,18 @@ not like, you edit one number and re-render. That is the whole point:
   plus **768 original generated scene prompts** (12 categories x 8
   archetypes x 8 techniques) with executable canvas previews:
   **868 counted prompts/scenes** (`reelforge prompts`, `reelforge scenes`).
+- **24 one-command styles** (`reelforge styles`, `render --style`):
+  caption + color grade + punch-in cadence + music/SFX density recipes.
+- **Approval sheet + self-check** (`reelforge approval`, `reelforge qa`):
+  a frame at every cut to approve before rendering; pauses, hook, pace,
+  fillers, caption size, loudness and B-roll budget as pass/fail evidence.
+- **Timeline export** (`reelforge export`): CMX3600 EDL and FCPXML for
+  Premiere Pro / DaVinci Resolve.
+- **Cover + SEO pack** (`reelforge cover`, `reelforge seo`): cover
+  typography ASS; hook line, keywords, exactly 5 hashtags, chapters.
+- **MCP server + plugin manifest** (`reelforge mcp`, `.claude-plugin/`,
+  `.mcp.json`): any agent can search prompts/scenes/styles/benchmark.
+- **Windows installer** (`install.ps1`): winget Python/FFmpeg + pip.
 - **Public benchmark** — feature checklist vs. adoption kept separate
   (`reelforge benchmark`, [docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
@@ -149,12 +161,12 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v2.0.0 (Studio + Tracking + Scene Library)**. The full stack — probe, transcribe,
+ReelForge is at **v3.0.0 (Styles + MCP + QA + Timeline Export)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (44 unit tests plus real FFmpeg render smoke tests, including stacked
-ASS layers, a B-roll PiP composite, a tracked auto-reframe crop and a
-ducked music/SFX mix). Voice fidelity depends on the chosen model/sample and
+render, verify — works and is tested (50 unit tests plus real FFmpeg render smoke tests, including stacked
+ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
+ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
 render pipeline are what ReelForge guarantees. See the
 [honest comparison](docs/COMPARISON.md) against HyperFrames,

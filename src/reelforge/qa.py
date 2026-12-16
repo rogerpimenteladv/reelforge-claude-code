@@ -1,0 +1,143 @@
+"""Self-check QA + approval contact sheet + timeline export.
+
+Approval sheet: one frame at every cut, as an HTML page a human can
+approve before render. Self-check: pauses, loudness target, caption
+size, B-roll budget and face-occlusion rules as pass/fail evidence.
+Export: CMX3600 EDL and FCPXML so the same edit opens in Premiere Pro
+and DaVinci Resolve.
+"""
+
+from __future__ import annotations
+
+import html
+from typing import Any
+from xml.sax.saxutils import escape as xml_escape
+
+
+def self_check(*, edl: dict[str, Any] | None = None,
+               analysis: dict[str, Any] | None = None,
+               studio: dict[str, Any] | None = None,
+               caption_font_size: int = 64,
+               target_lufs: float = -14.0) -> dict[str, Any]:
+    checks = []
+
+    def add(name, ok, detail):
+        checks.append({"check": name, "pass": bool(ok), "detail": detail})
+
+    if edl:
+        kept = edl.get("edited_duration", 0)
+        source = edl.get("source_duration", 0) or 1
+        add("pause-cut ratio sane", 0.3 <= kept / source <= 1.0,
+            f"kept {kept:.1f}s of {source:.1f}s ({kept / source:.0%})")
+        longest = max((s["end"] - s["start"] for s in edl.get("segments", [])),
+                      default=0)
+        add("no dead segment > 12s", longest <= 12, f"longest segment {longest:.1f}s")
+    if analysis:
+        hook = analysis.get("hook_first_3s", "")
+        add("hook in first 3s", bool(hook.strip()), f'"{hook}"')
+        wpm = analysis.get("words_per_minute", 0)
+        add("speaking pace", 110 <= wpm <= 210, f"{wpm} wpm")
+        fillers = sum(analysis.get("filler_words", {}).values())
+        add("filler budget", fillers <= 6, f"{fillers} fillers")
+    add("caption size legible", caption_font_size >= 48,
+        f"font size {caption_font_size} at 1080 wide")
+    add("loudness target set", -16 <= target_lufs <= -12,
+        f"{target_lufs} LUFS (Reels/TikTok/Shorts band)")
+    if studio:
+        scenes = studio.get("scenes", [])
+        broll = [s for s in scenes if s.get("job") == "broll"]
+        ratio = len(broll) / max(len(scenes), 1)
+        add("B-roll budget <= 40% of scenes", ratio <= 0.4,
+            f"{len(broll)}/{len(scenes)} scenes are B-roll")
+        add("every scene has a job", all(s.get("job") for s in scenes),
+            f"{len(scenes)} scenes planned")
+        if len(scenes) >= 3:
+            add("CTA present", any(s.get("job") == "cta" for s in scenes),
+                "send/save CTA scene required")
+    passed = sum(c["pass"] for c in checks)
+    return {"checks": checks, "passed": passed, "total": len(checks),
+            "verdict": "ready" if passed == len(checks) else "review"}
+
+
+def _with_timeline(edl):
+    cursor = 0.0
+    segments = []
+    for segment in edl.get("segments", []):
+        duration = segment["end"] - segment["start"]
+        segments.append({**segment, "timeline_start": cursor,
+                         "timeline_end": cursor + duration})
+        cursor += duration
+    return {**edl, "segments": segments}
+
+
+def approval_sheet_html(edl: dict[str, Any], frames: list[str],
+                        title: str = "Approval sheet") -> str:
+    edl = _with_timeline(edl)
+    cards = []
+    for segment, frame in zip(edl.get("segments", []), frames):
+        cards.append(
+            f'<figure><img src="{html.escape(frame)}" alt="">'
+            f"<figcaption>#{segment['index']} · source "
+            f"{segment['start']:.1f}s–{segment['end']:.1f}s · timeline "
+            f"{segment['timeline_start']:.1f}s</figcaption></figure>")
+    return f"""<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
+<style>body{{background:#05070d;color:#eef2ff;font-family:Arial,sans-serif;margin:32px}}
+h1 b{{color:#ffd700}}.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}}
+figure{{margin:0;background:#0b1020;border:1px solid #233;border-radius:14px;padding:10px}}
+img{{width:100%;border-radius:9px}}figcaption{{color:#9fb0d0;font-size:13px;margin-top:8px}}</style></head>
+<body><h1>ReelForge <b>approval sheet</b></h1>
+<p>One frame at every cut — approve the edit before the final render.
+{len(cards)} segments · edited duration {edl.get('edited_duration', 0):.1f}s.</p>
+<div class="grid">{''.join(cards)}</div></body></html>
+"""
+
+
+def _tc(seconds: float, fps: int = 30) -> str:
+    frames = int(round(seconds * fps))
+    f, s = frames % fps, frames // fps
+    return f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}:{f:02d}"
+
+
+def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
+    edl = _with_timeline(edl)
+    lines = [f"TITLE: {title}", "FCM: NON-DROP FRAME", ""]
+    for segment in edl.get("segments", []):
+        n = segment["index"] + 1
+        lines.append(
+            f"{n:03d}  AX       V     C        "
+            f"{_tc(segment['start'])} {_tc(segment['end'])} "
+            f"{_tc(segment['timeline_start'])} {_tc(segment['timeline_end'])}")
+        lines.append(f"* FROM CLIP NAME: {edl.get('source', 'source.mp4')}")
+    return "\n".join(lines) + "\n"
+
+
+def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
+                  height: int = 1920, fps: int = 30) -> str:
+    edl = _with_timeline(edl)
+    clips = []
+    for segment in edl.get("segments", []):
+        duration = segment["end"] - segment["start"]
+        clips.append(
+            f'          <asset-clip ref="r2" offset="{segment["timeline_start"]:.3f}s" '
+            f'name="segment-{segment["index"]}" start="{segment["start"]:.3f}s" '
+            f'duration="{duration:.3f}s"/>')
+    total = edl.get("edited_duration", 0)
+    source = xml_escape(str(edl.get("source", "source.mp4")))
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" name="FFVideoFormat{width}x{height}p{fps}" frameDuration="1/{fps}s" width="{width}" height="{height}"/>
+    <asset id="r2" name="{source}" start="0s" duration="{edl.get('source_duration', total):.3f}s" hasVideo="1" hasAudio="1" format="r1">
+      <media-rep kind="original-media" src="file:///{source}"/>
+    </asset>
+  </resources>
+  <library><event name="ReelForge"><project name="ReelForge edit">
+    <sequence format="r1" duration="{total:.3f}s" tcStart="0s" tcFormat="NDF">
+      <spine>
+{chr(10).join(clips)}
+      </spine>
+    </sequence>
+  </project></event></library>
+</fcpxml>
+"""
