@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ReelForge — Dashboard | Edição de vídeo 100% por código no Claude Code Desktop</title>
-<meta name="description" content="Dashboard interativo do ReelForge Studio: pipeline, storyboard, kinetic typography, motion graphics, B-roll, clone de voz, 3D e 100 prompts para Claude Code Desktop no Windows.">
+<link rel="canonical" href="https://rogerpimenteladv.github.io/reelforge-claude-code/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ReelForge for Claude Code — edição de vídeo 100% por código">
+<meta property="og:description" content="868 prompts/cenas jogáveis, 24 estilos de um comando, benchmark público 20/20 e pip install reelforge-claude-code. Windows-first, MIT, zero dependências.">
+<meta property="og:url" content="https://rogerpimenteladv.github.io/reelforge-claude-code/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ReelForge for Claude Code">
+<meta name="twitter:description" content="pip install reelforge-claude-code — vídeo 100% por código no Claude Code Desktop.">
+<meta name="theme-color" content="#05070d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2305070d'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle' fill='%23ffd700' font-family='Arial' font-weight='bold'%3ER%3C/text%3E%3C/svg%3E">
+<meta name="description" content="Dashboard interativo do ReelForge for Claude Code: pip install reelforge-claude-code, 868 prompts/cenas jogáveis, 24 estilos, pipeline, studio, kinetic, motion, B-roll, voz, tracking, 3D e benchmark público.">
 <style>
 :root{--bg:#05070d;--panel:#0b1020;--panel2:#101831;--line:#22335c;--text:#e8ecf6;--muted:#9fb0d0;--gold:#ffd700;--gold2:#ff9d00;--cyan:#00e5ff;--green:#7ee787}
 *{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#2a1d05 0,transparent 60%),radial-gradient(900px 500px at -10% 0,#04222b 0,transparent 55%),var(--bg);color:var(--text)}
@@ -48,9 +58,41 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px
 footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px solid var(--line)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--gold);color:#111;font-weight:800;padding:11px 20px;border-radius:999px;transition:.3s}
 .toast.show{transform:translateX(-50%)}
+
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px;border-radius:6px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;background:var(--gold);color:#111;padding:10px 16px;border-radius:8px;z-index:99;font-weight:800}
+nav.top{position:sticky;top:0;z-index:50;background:#05070dd9;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:10px}
+nav.top a{color:var(--muted);text-decoration:none;padding:6px 12px;border-radius:999px;font-size:14px}
+nav.top a:hover{color:var(--gold);background:var(--panel)}
+.install{max-width:760px;margin:22px auto 0;background:#04060b;border:1px solid var(--gold);border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 0 32px #ffd7002e;flex-wrap:wrap}
+.install code{color:var(--green);font-size:clamp(14px,2.6vw,19px);font-weight:700}
+.stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.stat{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 16px;font-size:13px;color:var(--muted)}
+.stat b{color:var(--cyan);font-size:18px;display:block}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips span{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;font-size:13px}
+details{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px 16px;margin-top:10px}
+summary{cursor:pointer;font-weight:700;color:var(--gold)}
+details p{color:var(--muted);line-height:1.6}
+#topBtn{position:fixed;right:18px;bottom:18px;z-index:60;display:none;background:linear-gradient(90deg,var(--gold),var(--gold2));color:#111;border:none;border-radius:999px;padding:12px 18px;font-weight:800;cursor:pointer}
+#palette{position:fixed;inset:0;background:#000a;z-index:80;display:none;align-items:flex-start;justify-content:center;padding-top:12vh}
+#palette.open{display:flex}
+#palette .box{width:min(560px,92vw);background:var(--panel2);border:1px solid var(--gold);border-radius:16px;padding:16px}
+#palette input{width:100%;background:#070b16;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}
+#palette .item{padding:11px 10px;border-radius:10px;cursor:pointer;color:var(--text)}
+#palette .item:hover,#palette .item.sel{background:var(--panel);color:var(--gold)}
+.kbd{border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:1px 7px;font-size:12px;color:var(--cyan)}
+.reveal{opacity:0;transform:translateY(18px);transition:.6s}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.reveal{opacity:1;transform:none}}
 </style>
 </head>
 <body>
+<a class="skip" href="#builder">Pular para o construtor de comandos</a>
+<nav class="top" aria-label="Seções do dashboard">
+<a href="#builder">Comandos</a><a href="#studio">Studio</a><a href="#prompts">Prompts</a><a href="#scenes">Cenas 768</a><a href="#captions">Legendas</a><a href="#benchmark">Benchmark</a><a href="#v3">v3 + PyPI</a><a href="#faq">FAQ</a>
+<button class="chip" id="paletteBtn" aria-label="Abrir busca rápida">⌘K Buscar</button>
+</nav>
 <header>
   <div class="kicker">CLAUDE CODE DESKTOP · WINDOWS · OPEN SOURCE</div>
   <h1>REELFORGE</h1>
@@ -60,8 +102,17 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
   <div class="badges">
     <span class="badge">versão <b>3.0.0</b></span><span class="badge"><b>868</b> prompts/cenas contados</span>
     <span class="badge"><b>50</b> testes</span><span class="badge"><b>6</b> estilos de legenda · <b>4</b> kinetic</span>
-    <span class="badge">licença <b>MIT</b></span><span class="badge">Python <b>zero dependências</b></span>
+    <span class="badge">licença <b>MIT</b></span><span class="badge">no <b>PyPI</b></span><span class="badge"><b>24</b> estilos de 1 comando</span><span class="badge">servidor <b>MCP</b></span><span class="badge">Python <b>zero dependências</b></span>
   </div>
+  <div class="install"><code>pip install reelforge-claude-code</code><button class="act" id="copyInstall">Copiar</button></div>
+  <div class="stats" aria-label="Números ao vivo">
+    <div class="stat"><b id="stStars">—</b>estrelas no GitHub</div>
+    <div class="stat"><b id="stForks">—</b>forks</div>
+    <div class="stat"><b id="stIssues">—</b>issues abertas</div>
+    <div class="stat"><b id="stPypi">3.0.0</b>versão no PyPI</div>
+    <div class="stat"><b>20/20</b>checklist benchmark</div>
+  </div>
+  <p class="sub" style="font-size:14px;margin-top:12px">Atalhos: <span class="kbd">Ctrl/⌘ K</span> busca rápida · <span class="kbd">/</span> buscar prompts · <span class="kbd">↑</span> voltar ao topo</p>
   <div class="btns" style="justify-content:center">
     <a href="https://github.com/rogerpimenteladv/reelforge-claude-code"><button class="act">Abrir no GitHub</button></a>
     <a href="#prompts"><button class="chip">Banco de prompts</button></a>
@@ -192,7 +243,7 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
 </section>
 
 <section>
-  <h2><span class="n">08</span> Instalação no Windows em 3 passos</h2>
+  <h2><span class="n">08</span> Instalação — 1 comando (PyPI) ou Windows completo</h2>
   <div class="grid g4">
     <div class="card"><h3>1 · Clonar</h3><p><code>git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git</code></p></div>
     <div class="card"><h3>2 · Instalar</h3><p><code>powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install</code><br>Python + FFmpeg via winget, ambiente virtual e doctor.</p></div>
@@ -220,6 +271,38 @@ footer{text-align:center;color:var(--muted);padding:34px 16px;border-top:1px sol
     <div class="card"><h3>Detecção de retakes</h3><p>Frases repetidas → manter a última tomada limpa.</p></div>
     <div class="card"><h3>Mix de música/SFX</h3><p>Ducking automático a partir da cue sheet do studio.</p></div>
     <div class="card"><h3>Servidor MCP</h3><p>Qualquer agente dirigindo o pipeline.</p></div>
+  </div>
+</section>
+
+<section id="v3">
+  <h2><span class="n">11</span> v3 + PyPI — tudo que entrou</h2>
+  <p class="lead">Publicado no PyPI com Trusted Publishing (sem tokens): <code>pip install reelforge-claude-code</code>.
+  Cada release no GitHub publica sozinha. Abaixo, as camadas que completam o pipeline.</p>
+  <div class="grid g4">
+    <div class="card"><h3>⚡ 24 estilos de 1 comando</h3><p><code>reelforge styles</code> e <code>render --style autoridade-ouro</code> — legenda, grade, punch-in e densidade de SFX num nome só.</p></div>
+    <div class="card"><h3>🖼️ Approval sheet</h3><p>Um frame em cada corte, numa folha só, para aprovar a edição antes do render final.</p></div>
+    <div class="card"><h3>🔍 Self-check QA</h3><p>Verificação automática do MP4: resolução, loudness, zonas seguras, legenda sincronizada.</p></div>
+    <div class="card"><h3>🎞️ Export p/ Premiere e DaVinci</h3><p>Timeline CMX3600 e FCPXML: comece por código, termine no editor que você já usa.</p></div>
+    <div class="card"><h3>🏷️ Capa + pacote SEO</h3><p>Capa gerada por código e pacote com hook, keywords, capítulos e exatamente 5 hashtags.</p></div>
+    <div class="card"><h3>🔌 Servidor MCP + plugin</h3><p>6 ferramentas MCP e manifesto de plugin: o Claude Code chama o ReelForge nativamente.</p></div>
+    <div class="card"><h3>🪟 install.ps1</h3><p>Um comando no PowerShell instala tudo, incluindo FFmpeg via winget se faltar.</p></div>
+    <div class="card"><h3>📦 PyPI Trusted Publishing</h3><p>Wheel + sdist com atestados digitais, publicados direto do GitHub Actions, sem senha guardada.</p></div>
+  </div>
+  <h3 style="margin:22px 0 10px">Os 24 estilos</h3>
+  <div class="chips" id="styleChips"></div>
+</section>
+
+<section id="faq">
+  <h2><span class="n">12</span> Perguntas diretas, respostas diretas</h2>
+  <details><summary>Ele promete viralizar meu vídeo?</summary><p>Não. Nenhuma ferramenta controla a distribuição do Instagram. O ReelForge promete processo: corte limpo, legenda sincronizada, QA verificável e cada decisão em arquivo revisável. Alcance é medido depois, com números, nunca prometido antes.</p></details>
+  <details><summary>Preciso saber programar?</summary><p>Não. Você descreve a edição no Claude Code Desktop e ele roda os comandos. Se quiser, cada JSON gerado pode ser lido e ajustado à mão.</p></details>
+  <details><summary>Funciona fora do Windows?</summary><p>O núcleo é Python puro + FFmpeg e roda em qualquer sistema; o foco e os testes de experiência são Windows-first, onde o Claude Code Desktop do autor vive.</p></details>
+  <details><summary>O clone de voz é ético?</summary><p>Consentimento primeiro: sem manifesto de consentimento assinado, o plano nem é gerado. A fidelidade depende do modelo e da amostra, e o texto de divulgação de IA acompanha o pacote.</p></details>
+  <details><summary>Como contribuo?</summary><p>Issues abertas no GitHub: galeria de legendas, paridade PT-BR/EN, instalador Windows assinado e benchmark de qualidade de render. Código MIT, testes com <code>python -m unittest</code>.</p></details>
+  <div class="btns" style="margin-top:16px">
+    <a href="https://pypi.org/project/reelforge-claude-code/"><button class="act">Ver no PyPI</button></a>
+    <a href="https://github.com/rogerpimenteladv/reelforge-claude-code/issues"><button class="chip">Issues abertas</button></a>
+    <a href="https://github.com/rogerpimenteladv/reelforge-claude-code/releases"><button class="chip">Releases</button></a>
   </div>
 </section>
 </main>
@@ -327,6 +410,47 @@ document.addEventListener("click",e=>{const card=e.target.closest(".scene");
 if(card&&e.shiftKey===false&&e.altKey){playScene(SCENES.find(s=>s.id===card.dataset.id))}});
 
 
+</script>
+
+<button id="topBtn" aria-label="Voltar ao topo">↑ Topo</button>
+<div id="palette" role="dialog" aria-label="Busca rápida"><div class="box">
+<input id="paletteQ" type="search" placeholder="Ir para: prompts, cenas, benchmark, instalação, faq..." aria-label="Buscar seção">
+<div id="paletteList"></div></div></div>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+async function copyTxt(txt,btn){try{await navigator.clipboard.writeText(txt);if(btn){const o=btn.textContent;btn.textContent="Copiado ✓";setTimeout(()=>btn.textContent=o,1600)}}catch(e){}}
+const ci=$("#copyInstall"); if(ci) ci.onclick=()=>copyTxt("pip install reelforge-claude-code",ci);
+/* live stats, honest fallback */
+fetch("https://api.github.com/repos/rogerpimenteladv/reelforge-claude-code").then(r=>r.json()).then(d=>{
+ if(d.stargazers_count!==undefined){$("#stStars").textContent=d.stargazers_count;$("#stForks").textContent=d.forks_count;$("#stIssues").textContent=d.open_issues_count;}
+}).catch(()=>{});
+fetch("https://pypi.org/pypi/reelforge-claude-code/json").then(r=>r.json()).then(d=>{if(d.info&&d.info.version)$("#stPypi").textContent=d.info.version;}).catch(()=>{});
+/* 24 styles chips */
+const STYLES=["autoridade-ouro", "clean-os", "neon-hud", "kinetic-doc", "papel-tatil", "karaoke-pop", "tribunal", "financas-vivas", "seoul-list", "data-story", "news-package", "holograma", "whiteboard", "produto-hero", "depoimento-suave", "urgencia-vermelha", "explicador", "pov-montage", "dossie", "step-deck", "caption-news", "resultado", "noite-criador", "legado"];
+const sc=$("#styleChips"); if(sc){STYLES.forEach(s=>{const el=document.createElement("span");el.textContent=s;el.title="Copiar comando";el.style.cursor="pointer";el.onclick=()=>copyTxt("reelforge render --style "+s);sc.appendChild(el);});}
+/* command palette */
+const DEST=[["Construtor de comandos","#builder"],["Studio e camadas","#studio"],["Banco de prompts (100)","#prompts"],["Galeria de cenas (768)","#scenes"],["Galeria de legendas","#captions"],["Benchmark 20/20","#benchmark"],["v3 + PyPI","#v3"],["FAQ","#faq"],["GitHub","https://github.com/rogerpimenteladv/reelforge-claude-code"],["PyPI","https://pypi.org/project/reelforge-claude-code/"]];
+const pal=$("#palette"),pq=$("#paletteQ"),pl=$("#paletteList");
+function renderPal(q){pl.innerHTML="";DEST.filter(d=>d[0].toLowerCase().includes(q.toLowerCase())).forEach(d=>{const el=document.createElement("div");el.className="item";el.textContent=d[0];el.onclick=()=>{pal.classList.remove("open");if(d[1].startsWith("#"))document.querySelector(d[1]).scrollIntoView({behavior:"smooth"});else location.href=d[1];};pl.appendChild(el);});}
+function openPal(){pal.classList.add("open");pq.value="";renderPal("");pq.focus();}
+$("#paletteBtn").onclick=openPal;
+pq.oninput=()=>renderPal(pq.value);
+pal.onclick=e=>{if(e.target===pal)pal.classList.remove("open")};
+document.addEventListener("keydown",e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPal();}
+ else if(e.key==="Escape")pal.classList.remove("open");
+ else if(e.key==="/"&&!/input|textarea|select/i.test(document.activeElement.tagName)){e.preventDefault();const q=$("#q");q.scrollIntoView({behavior:"smooth"});q.focus();}
+});
+/* back to top + reveal */
+const tb=$("#topBtn");
+addEventListener("scroll",()=>{tb.style.display=scrollY>700?"block":"none";},{passive:true});
+tb.onclick=()=>scrollTo({top:0,behavior:"smooth"});
+if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&"IntersectionObserver" in window){
+ const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target)}}),{threshold:.08});
+ document.querySelectorAll("section").forEach(s=>{s.classList.add("reveal");io.observe(s);});
+}
+})();
 </script>
 </body>
 </html>
