@@ -1,0 +1,125 @@
+# ReelForge for Claude Code
+
+**Edit video 100% through code, from Claude Code Desktop on Windows.**
+No timeline GUI, no dragging clips: you describe the edit, Claude runs a
+deterministic pipeline, and every decision lands in files you can read,
+diff and version in Git.
+
+[![CI](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml/badge.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
+[![Windows-first](https://img.shields.io/badge/Windows-first-0078D6.svg)](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
+
+[Leia em português](README.pt-BR.md)
+
+## Why
+
+Talking-head creators lose hours to the same mechanical work: cutting
+pauses, captioning word by word, reframing for vertical, normalizing
+loudness, re-exporting. ReelForge turns that work into a reviewable
+pipeline an AI coding agent can operate end to end:
+
+```text
+source.mp4
+  -> probe            (what do we actually have?)
+  -> transcript.json  (word-level timings)
+  -> edl.json         (pause cuts, never inside a word)
+  -> captions.ass     (word-highlighted, remapped after cuts)
+  -> final.mp4        (FFmpeg render, verified with ffprobe)
+```
+
+The edit decision list is plain JSON. If Claude proposes a cut you do
+not like, you edit one number and re-render. That is the whole point:
+**the timeline is code.**
+
+## Features
+
+- **Pause removal from word timings** — keep speech, drop silences
+  longer than a threshold, keep breathing room around every cut.
+- **Word-highlighted captions** — ASS styles (`cinematic-gold`,
+  `clean-white`, `bold-yellow`) with the spoken word lit up, plus SRT
+  export. Captions are remapped onto the edited timeline, so they stay
+  in sync after cuts.
+- **Platform presets** — Reels, TikTok and Shorts (1080×1920), YouTube
+  (1920×1080), square and portrait, with cover / contain / blur-fill
+  framing.
+- **Loudness normalization** to −14 LUFS and an optional gold progress
+  bar, burned in by FFmpeg.
+- **Claude Code native** — ships `CLAUDE.md`, a `video-editing` skill
+  and `/edit-video`, `/captions`, `/doctor` slash commands, so Claude
+  Code Desktop knows the workflow and the guardrails.
+- **Windows-first setup** — one PowerShell script checks or installs
+  Python and FFmpeg via winget and creates the virtualenv.
+- **Zero Python dependencies** — standard library only; FFmpeg does the
+  heavy lifting. Every render can be printed with `--dry-run`.
+
+## Quick start (Windows)
+
+```powershell
+git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
+cd reelforge-claude-code
+powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
+```
+
+Then reopen **Claude Code Desktop**, open this folder, drop a video in
+`input\`, and ask:
+
+> /edit-video reels — cinematic gold captions, keep my face uncovered,
+> show me the pause-cut plan before rendering.
+
+Prefer the terminal? The same pipeline by hand:
+
+```powershell
+.venv\Scripts\reelforge.exe doctor
+.venv\Scripts\reelforge.exe probe input\source.mp4
+.venv\Scripts\reelforge.exe extract-audio input\source.mp4 work\audio.wav
+# transcribe work\audio.wav with word timestamps -> work\transcript.json
+.venv\Scripts\reelforge.exe plan work\transcript.json --source input\source.mp4 -o work\edl.json
+.venv\Scripts\reelforge.exe captions work\transcript.json --edl work\edl.json -o work\captions.ass
+.venv\Scripts\reelforge.exe render input\source.mp4 output\final.mp4 --preset reels --edl work\edl.json --captions work\captions.ass --progress-bar
+```
+
+No footage handy? `scripts\windows\Render-Example.ps1` synthesizes a
+test clip and runs the full pipeline on the bundled example transcript.
+
+## Transcription
+
+ReelForge consumes word-timing JSON in the shapes produced by
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) and similar
+tools (`segments[].words[]` with `word`/`start`/`end`), a flat `words`
+list, or segment-level transcripts as a fallback. Transcription itself
+stays pluggable on purpose: local Whisper for privacy, a cloud API for
+speed — the edit pipeline does not care.
+
+## Project layout
+
+```text
+src/reelforge/        CLI, edit planning, captions, FFmpeg graphs
+.claude/              Claude Code skill + slash commands
+scripts/windows/      PowerShell setup and example render
+examples/             Example transcript and project file
+docs/                 Windows guide, architecture, roadmap
+tests/                Unit tests (python -m unittest)
+```
+
+## Honest status
+
+ReelForge is at **v0.1.0**. The core pipeline — probe, plan, captions,
+render, verify — works and is tested. Motion graphics, B-roll,
+multi-clip timelines and automatic transcription are on the
+[roadmap](docs/ROADMAP.md), not in the feature list. Editing quality is
+controllable; views and virality are not, and this project will never
+promise them.
+
+## Contributing
+
+Issues and pull requests are welcome — see
+[CONTRIBUTING.md](CONTRIBUTING.md). Good first contributions: caption
+styles, presets, Windows edge cases (paths with spaces and accents),
+and transcription adapters.
+
+## License
+
+MIT © 2026 Roger Pimentel. ReelForge is an independent open-source
+project and is not affiliated with or endorsed by Anthropic. Claude
+and Claude Code are trademarks of Anthropic.
