@@ -40,6 +40,7 @@ from . import audio_mix as mix_mod
 from . import benchmark as bench_mod
 from . import retakes as retake_mod
 from . import scenes as scenes_mod
+from . import cinema as cinema_mod
 from . import tracking as tracking_mod
 from . import distribute as dist_mod
 from . import mcp_server as mcp_mod
@@ -723,6 +724,24 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return mcp_mod.serve()
 
 
+def cmd_cinema(args: argparse.Namespace) -> int:
+    if args.action == "templates":
+        for name, (desc, easing, camera, palette) in cinema_mod.TEMPLATES.items():
+            print(f"{name:22} {camera:10} {easing:18} {desc}")
+        return 0
+    templates = args.templates.split(",") if args.templates else None
+    plan = cinema_mod.build_plan(args.title, templates, args.seconds)
+    if args.action == "plan":
+        print(json.dumps(plan, indent=2, ensure_ascii=False)); return 0
+    if args.action == "player":
+        Path(args.output).write_text(cinema_mod.html_player(plan), encoding="utf-8")
+        print(args.output); return 0
+    cmd = cinema_mod.render_command(plan, args.output)
+    if args.dry_run:
+        print(" ".join(cmd)); return 0
+    subprocess.run(cmd, check=True); print(args.output); return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reelforge",
@@ -991,6 +1010,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp = sub.add_parser("mcp", help="MCP server over stdio for any agent")
     mcp.set_defaults(func=cmd_mcp)
+
+    cinema = sub.add_parser("cinema", help="Cinematic product-film scenes (12 templates)")
+    cinema.add_argument("action", choices=["templates", "plan", "player", "render"])
+    cinema.add_argument("--title", default="REELFORGE")
+    cinema.add_argument("--templates", default="", help="comma-separated template names")
+    cinema.add_argument("--seconds", type=float, default=3.0)
+    cinema.add_argument("-o", "--output", default="cinema.mp4")
+    cinema.add_argument("--dry-run", action="store_true")
+    cinema.set_defaults(func=cmd_cinema)
 
     return parser
 

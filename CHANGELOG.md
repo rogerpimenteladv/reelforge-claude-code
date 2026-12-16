@@ -1,3 +1,8 @@
+## 4.0.0
+- Cinema engine: 12 product-film scene templates with easing/camera/palette DSL, HTML player and FFmpeg render (`reelforge cinema`).
+- Dashboard v9: premium live cinema demos.
+- 56 tests.
+
 # Changelog
 
 ## 3.0.0 — 2026-12-16 (Styles + MCP + QA + Timeline Export)

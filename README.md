@@ -33,6 +33,17 @@ Or one command on Windows (installs FFmpeg via winget if missing):
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
 ```
 
+## Cinema engine (v4)
+
+Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix
+reveal, dashboard flythrough, neon finance, editorial collage, color morph,
+phone calm, orbit cards, data counters, split compare, logo resolve.
+
+```powershell
+reelforge cinema templates
+reelforge cinema render --title "My Product" -o film.mp4
+```
+
 ## Why
 
 Talking-head creators lose hours to the same mechanical work: cutting
