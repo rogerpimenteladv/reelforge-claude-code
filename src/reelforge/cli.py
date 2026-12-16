@@ -1011,7 +1011,7 @@ def build_parser() -> argparse.ArgumentParser:
     mcp = sub.add_parser("mcp", help="MCP server over stdio for any agent")
     mcp.set_defaults(func=cmd_mcp)
 
-    cinema = sub.add_parser("cinema", help="Cinematic product-film scenes (12 templates)")
+    cinema = sub.add_parser("cinema", help="Cinematic product-film scenes (52 templates)")
     cinema.add_argument("action", choices=["templates", "plan", "player", "render"])
     cinema.add_argument("--title", default="REELFORGE")
     cinema.add_argument("--templates", default="", help="comma-separated template names")

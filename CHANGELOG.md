@@ -1,3 +1,6 @@
+## 4.5.1
+- Audit fix: dashboard sections 03/04/11 refreshed to v4.5 (builder now emits cinema/tracking/retakes/mix/approval/qa/cover/seo with verified flags; studio grid gained cinema/tracking/mix/MCP cards); CLI cinema help corrected 12 -> 52 templates.
+
 ## 4.5.0
 - Cinema batch 6 (final reference batch): 8 new templates (file-rain, invoice-card, orbit-avatars, emoji-rain-free, fear-greed, coin-stacks, meditate-glow, neon-shapes-kinetic) — 52 total.
 - Dashboard v14: 28 live cinema demos.
