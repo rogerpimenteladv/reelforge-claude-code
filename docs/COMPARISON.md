@@ -1,0 +1,48 @@
+# ReelForge vs. the field — an honest comparison
+
+Checked on GitHub on 2026-12-16. Star counts move; the point is the
+shape of each project, not a trophy table. ReelForge does **not** claim
+to have surpassed these projects overall — several are years ahead in
+community and motion graphics. It claims a specific niche and tries to
+be the best tool *for that niche*: **Windows + Claude Code Desktop +
+talking-head video + Portuguese-first + reviewable JSON + zero Python
+dependencies + fully local.**
+
+| Project | Stars (2026-12-16) | What it is great at | Where ReelForge differs |
+| --- | ---: | --- | --- |
+| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | ~107,900 | HTML-to-video motion graphics, huge ecosystem, Studio app | ReelForge is not a motion-graphics engine; it is a deterministic talking-head pipeline (EDL JSON, word captions, pause cuts) with no Node/browser render stack |
+| [Vincentwei1021/video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) | ~27,400 | Cinematic product promos with Remotion shot recipes | ReelForge edits *your recorded footage*; no Remotion license/runtime, FFmpeg only |
+| [nexu-io/openmotion](https://github.com/nexu-io/openmotion) | ~20,000 | Full-stack agentic motion studio, 300+ guides | ReelForge is deliberately small: stdlib Python + FFmpeg, auditable in an afternoon |
+| [0xsline/OpenChatCut](https://github.com/0xsline/OpenChatCut) | ~3,600 | Conversational editor with multi-track timeline UI | ReelForge has no timeline GUI to learn; the timeline is JSON in Git |
+| [nateherkai/herk-edit-kit](https://github.com/nateherkai/herk-edit-kit) | ~3,600 | 15 editing skills for Codex/Claude Code | ReelForge ships the executable pipeline under the skill, with tests and CI on Windows |
+| [Vincentwei1021/video-talkcraft](https://github.com/Vincentwei1021/video-talkcraft) | ~2,900 | Voiceover explainer motion design | ReelForge targets recorded speech, captions remapped after cuts, PT-BR first |
+| [haidrrrry/claude-remotion-skill](https://github.com/haidrrrry/claude-remotion-skill) | ~1,800 | Teaching Claude to drive Remotion | ReelForge needs no Remotion; Windows PowerShell setup via winget |
+| [Vibha-Ramprakash/claude-video-effects](https://github.com/Vibha-Ramprakash/claude-video-effects) | ~1,600 | 56 face-tracking effects | Effects are roadmap here; correctness of cuts/captions/sync comes first |
+| [cartesiancs/cartcut](https://github.com/cartesiancs/cartcut) | ~850 | Agent-first editor bet | ReelForge is Claude Code Desktop / Windows specific, with prompt bank and dashboard |
+| [barefootford/buttercut](https://github.com/barefootford/buttercut) | ~640 | Editing video with Claude Code | ReelForge adds EDL review, analyze, preview safe zones, batch, bilingual docs |
+
+## Where ReelForge is ahead today
+
+- **Reviewability:** every cut is a number in `edl.json`; every caption
+  is text; every render prints its exact FFmpeg command with `--dry-run`.
+- **Caption sync after cuts** is a tested invariant, not a hope.
+- **Windows-first:** winget setup, PowerShell scripts, PATH guidance,
+  CI on `windows-latest`, paths with spaces/accents treated as normal.
+- **Portuguese-first** prompt bank (34 briefs), docs and examples, with
+  English alongside — most competitors are English- or Chinese-first.
+- **Privacy:** local transcription option, no uploads, media excluded
+  from Git by default.
+- **Zero Python dependencies** in the core; optional faster-whisper
+  only for transcription.
+
+## Where ReelForge is behind — openly
+
+- Motion graphics, 3D, face tracking and effect libraries.
+- Multi-track timelines, B-roll management and a visual editor UI
+  (the dashboard guides and builds commands; it is not a timeline).
+- Community size, downloads, contributors and battle-testing.
+- Automatic transcription quality depends on the optional Whisper model.
+
+The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
+[BRAINSTORM.md](BRAINSTORM.md) exist to close these gaps in the open,
+one tested feature at a time.
