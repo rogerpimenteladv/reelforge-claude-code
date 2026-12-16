@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install ReelForge
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: CLI smoke test
+        run: |
+          reelforge --version
+          reelforge plan examples/transcript.json -o work-edl.json
+          reelforge captions examples/transcript.json --edl work-edl.json -o work-captions.ass
+
+  render-smoke:
+    name: FFmpeg render smoke test (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg and ReelForge
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          python -m pip install -e .
+      - name: Synthesize, plan, caption, render, verify
+        run: |
+          mkdir -p input work output
+          ffmpeg -hide_banner -y \
+            -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" \
+            -f lavfi -i "sine=frequency=220:duration=8" \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest input/example.mp4
+          reelforge doctor
+          reelforge probe input/example.mp4
+          reelforge plan examples/transcript.json --source input/example.mp4 -o work/edl.json
+          reelforge captions examples/transcript.json --edl work/edl.json -o work/captions.ass
+          reelforge render input/example.mp4 output/final.mp4 --preset reels \
+            --edl work/edl.json --captions work/captions.ass --progress-bar
+          reelforge probe output/final.mp4
