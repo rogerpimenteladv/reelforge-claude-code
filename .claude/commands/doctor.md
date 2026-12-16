@@ -1,4 +1,5 @@
 ---
+allowed-tools: Bash(reelforge:*), Read, Write
 description: Check that Python, FFmpeg and FFprobe are ready on this Windows machine
 ---
 

@@ -33,6 +33,19 @@ Or one command on Windows (installs FFmpeg via winget if missing):
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
 ```
 
+## Install inside Claude Code Desktop (Windows or Mac)
+
+ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
+
+1. Add this repository as a plugin marketplace in Claude Code Desktop
+   (`.claude-plugin/marketplace.json` ships in the repo), then install
+   the `reelforge-claude-code` plugin: 12 slash commands, 4 skills,
+   3 agents and a QA hook.
+2. Install the engine the plugin drives: `pip install reelforge-claude-code`
+   (provides the `reelforge` CLI and the MCP server, 8 tools).
+3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
+   reopen Claude Code Desktop, and run `/doctor`.
+
 ## Cinema engine (v4.5) — 52 templates, 28 live demos
 
 Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix

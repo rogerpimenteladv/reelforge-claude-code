@@ -1,5 +1,6 @@
 ---
 description: Face tracking auto-reframe + retake detection
+allowed-tools: Bash(reelforge:*), Read, Write
 argument-hint: [details]
 ---
 

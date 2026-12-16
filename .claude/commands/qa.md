@@ -1,5 +1,6 @@
 ---
 description: Run ReelForge self-check QA + approval sheet before delivery
+allowed-tools: Bash(reelforge:*), Read, Write
 argument-hint: [details]
 ---
 

@@ -8,7 +8,7 @@
       "name": "reelforge-claude-code",
       "source": "./",
       "description": "Code-only video editing inside Claude Code Desktop (Windows and Mac): pause cuts, captions, studio, kinetic type, motion graphics, B-roll, voice-clone workflow, 3D, face tracking, retakes, ducked mix, 24 styles, 52 cinema templates, MCP server, 12 slash commands, 4 skills, 3 agents and 868 prompts/scenes.",
-      "version": "5.0.0"
+      "version": "5.1.0"
     }
   ]
 }

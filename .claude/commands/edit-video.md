@@ -1,5 +1,6 @@
 ---
 description: Edit the video in input/ end to end (probe, pause cuts, captions, render, verify)
+allowed-tools: Bash(reelforge:*), Read, Write
 argument-hint: [preset: reels|tiktok|shorts|youtube|square] [style notes]
 ---
 

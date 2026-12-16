@@ -1,5 +1,6 @@
 ---
 description: Voice-clone workflow with consent, QA and provider plan
+allowed-tools: Bash(reelforge:*), Read, Write
 argument-hint: [details]
 ---
 

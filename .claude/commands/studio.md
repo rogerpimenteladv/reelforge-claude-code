@@ -1,4 +1,5 @@
 ---
+allowed-tools: Bash(reelforge:*), Read, Write
 description: Full studio edit — storyboard, kinetic type, motion, B-roll, voice/3D plan
 ---
 

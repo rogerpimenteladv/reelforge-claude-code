@@ -1,3 +1,6 @@
+## 5.1.0
+- Exhaustive plugin hardening: PostToolUse QA hook after renders, allowed-tools on all 12 commands, tools on all 3 agents, plugin manifest tests, README install-inside-Claude-Code-Desktop section (Windows + Mac).
+
 ## 5.0.0
 - Claude Code Desktop plugin complete (Windows + Mac): plugin.json v5.0.0, marketplace.json, 12 slash commands, 4 skills, 3 agents, MCP server with 8 tools (cinema templates + plan added). CLAUDE.md refreshed.
 
