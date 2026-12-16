@@ -80,6 +80,7 @@ def build_filter_graph(
     fps: int = 30,
     segments: list[Segment] | None = None,
     captions: str | Path | None = None,
+    overlay_ass: str | Path | None = None,
     progress_bar: bool = False,
     edited_duration: float | None = None,
     has_audio: bool = True,
@@ -102,9 +103,22 @@ def build_filter_graph(
             parts.append(f"[0:a]asplit={count}{split_a}")
         concat_inputs = []
         for index, segment in enumerate(segments):
+            zoom = segment.zoom if segment.zoom and segment.zoom > 1.0 else 1.0
+            zw, zh = int(width * zoom), int(height * zoom)
+            if fit == "contain" and zoom == 1.0:
+                seg_framing = (
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
+                )
+            else:
+                seg_framing = (
+                    f"scale={zw}:{zh}:force_original_aspect_ratio=increase,"
+                    f"crop={width}:{height}"
+                )
             parts.append(
                 f"[v{index}]trim=start={segment.start:.3f}:end={segment.end:.3f},"
-                f"setpts=PTS-STARTPTS[vt{index}]"
+                f"setpts=PTS-STARTPTS,{seg_framing},fps={fps},setsar=1,"
+                f"format=yuv420p[vt{index}]"
             )
             concat_inputs.append(f"[vt{index}]")
             if has_audio:
@@ -142,7 +156,13 @@ def build_filter_graph(
             f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2"
         )
 
-    video_chain = f"{video_in}{framing},fps={fps},setsar=1,format=yuv420p"
+    if segments:
+        # Segments were already framed (with punch-in zoom) before concat.
+        video_chain = f"{video_in}null"
+    else:
+        video_chain = f"{video_in}{framing},fps={fps},setsar=1,format=yuv420p"
+    if overlay_ass:
+        video_chain += f",subtitles='{_escape_filter_path(overlay_ass)}'"
     if captions:
         video_chain += f",subtitles='{_escape_filter_path(captions)}'"
     if progress_bar and edited_duration:
@@ -171,6 +191,7 @@ def build_render_command(
     fps: int = 30,
     segments: list[Segment] | None = None,
     captions: str | Path | None = None,
+    overlay_ass: str | Path | None = None,
     progress_bar: bool = False,
     edited_duration: float | None = None,
     has_audio: bool = True,
@@ -184,6 +205,7 @@ def build_render_command(
         fps=fps,
         segments=segments,
         captions=captions,
+        overlay_ass=overlay_ass,
         progress_bar=progress_bar,
         edited_duration=edited_duration,
         has_audio=has_audio,
@@ -237,3 +259,32 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
         "16000",
         str(output),
     ]
+
+
+def preview_command(
+    source: str | Path,
+    output: str | Path,
+    *,
+    at_seconds: float,
+    safe_zones: bool = True,
+) -> list[str]:
+    """Extract one frame, optionally painting platform safe zones.
+
+    Top ~12% and bottom ~22% are where Reels/TikTok/Shorts interfaces
+    cover the video; captions and titles must live between them.
+    """
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    command = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-ss", f"{at_seconds:.3f}", "-i", str(source), "-frames:v", "1",
+    ]
+    if safe_zones:
+        command += [
+            "-vf",
+            "drawbox=x=0:y=0:w=iw:h=ih*0.12:color=red@0.35:t=fill,"
+            "drawbox=x=0:y=ih*0.78:w=iw:h=ih*0.22:color=red@0.35:t=fill,"
+            "drawbox=x=0:y=ih*0.12:w=iw:h=4:color=yellow@0.9:t=fill,"
+            "drawbox=x=0:y=ih*0.78:w=iw:h=4:color=yellow@0.9:t=fill",
+        ]
+    command.append(str(output))
+    return command
