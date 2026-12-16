@@ -1,7 +1,7 @@
 # ReelForge — instructions for Claude Code
 
-You are working in ReelForge, a Windows-first, code-only video editor
-driven from Claude Code Desktop. Read this before changing or running
+You are working in ReelForge, a code-only video editor driven from inside
+Claude Code Desktop on Windows and Mac (plugin + MCP + CLI). Read this before changing or running
 anything.
 
 ## What this project is
@@ -47,3 +47,15 @@ anything.
   keep working with spaces and accents in folder names.
 - Keep the CLI honest: a flag that exists must work; a feature that
   does not exist belongs in `docs/ROADMAP.md`, not in the README.
+
+## Cinema, commands, skills, agents (v5)
+
+- 52 cinema templates: `reelforge cinema templates|plan|player|render`.
+  One idea per scene, easing on every movement, original assets only.
+- Slash commands in `.claude/commands/` (12), skills in
+  `.claude/skills/` (video-editing, cinema-films, caption-qa,
+  distribution), agents in `.claude/agents/` (editor, QA, cinema
+  director). MCP server: `reelforge mcp` (8 tools, incl. cinema).
+- Install inside Claude Code Desktop: add this repo as a plugin
+  marketplace, or `pip install reelforge-claude-code` for the CLI/MCP.
+  FFmpeg must be on PATH on Windows and Mac alike.

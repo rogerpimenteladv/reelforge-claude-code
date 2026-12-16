@@ -1,3 +1,6 @@
+## 5.0.0
+- Claude Code Desktop plugin complete (Windows + Mac): plugin.json v5.0.0, marketplace.json, 12 slash commands, 4 skills, 3 agents, MCP server with 8 tools (cinema templates + plan added). CLAUDE.md refreshed.
+
 ## 4.5.2
 - Dashboard v16 visual fix: caption gallery burned-in background text no longer collides (strong overlay + title pill); simulator phone rebuilt (cinematic gradient scene, presenter silhouette, caption fully above safe zone); responsive breakpoints for phone/tablet/desktop, grids can no longer overflow small screens.
 

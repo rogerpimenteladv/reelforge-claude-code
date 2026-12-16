@@ -1,10 +1,21 @@
 {
   "name": "reelforge-claude-code",
-  "version": "3.0.0",
-  "description": "Code-only video editing for Claude Code Desktop on Windows: pause cuts, captions, studio, kinetic type, motion graphics, B-roll, voice-clone workflow, 3D, face tracking, retakes, ducked mix, 24 styles, MCP server and 868 prompts/scenes.",
-  "author": {"name": "Roger Pimentel"},
+  "version": "5.0.0",
+  "description": "Code-only video editing inside Claude Code Desktop (Windows and Mac): pause cuts, captions, studio, kinetic type, motion graphics, B-roll, voice-clone workflow, 3D, face tracking, retakes, ducked mix, 24 styles, 52 cinema templates, MCP server, 12 slash commands, 4 skills, 3 agents and 868 prompts/scenes.",
+  "author": {
+    "name": "Roger Pimentel"
+  },
   "homepage": "https://rogerpimenteladv.github.io/reelforge-claude-code/",
   "repository": "https://github.com/rogerpimenteladv/reelforge-claude-code",
   "license": "MIT",
-  "keywords": ["video-editing", "reels", "captions", "ffmpeg", "windows", "portuguese"]
+  "keywords": [
+    "video-editing",
+    "reels",
+    "captions",
+    "ffmpeg",
+    "claude-code",
+    "windows",
+    "macos",
+    "portuguese"
+  ]
 }

@@ -17,6 +17,7 @@ from .prompts import PROMPTS as all_prompts_list
 def all_prompts():
     return all_prompts_list
 from .scenes import get_scene, library_stats, search_scenes
+from .cinema import TEMPLATES as CINEMA_TEMPLATES, build_plan as cinema_plan
 from .styles import STYLES
 
 TOOLS = [
@@ -35,6 +36,14 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "reelforge_stats", "description": "Library counts",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "reelforge_cinema_templates",
+     "description": "52 cinema product-film templates",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "reelforge_cinema_plan",
+     "description": "Build a cinema scene plan from template names",
+     "inputSchema": {"type": "object", "properties": {
+         "templates": {"type": "array", "items": {"type": "string"}},
+         "title": {"type": "string"}}, "required": ["templates"]}},
 ]
 
 
@@ -53,7 +62,15 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         return list(STYLES.values())
     if name == "reelforge_stats":
         return {"prompts": len(all_prompts()), **library_stats(),
-                "counted_total": len(all_prompts()) + library_stats()["scenes"]}
+                "counted_total": len(all_prompts()) + library_stats()["scenes"],
+                "cinema_templates": len(CINEMA_TEMPLATES)}
+    if name == "reelforge_cinema_templates":
+        return [{"name": n, "description": d, "easing": e, "camera": c,
+                 "palette": pal}
+                for n, (d, e, c, pal) in CINEMA_TEMPLATES.items()]
+    if name == "reelforge_cinema_plan":
+        return cinema_plan(list(arguments.get("templates", [])),
+                           str(arguments.get("title", "REELFORGE")))
     raise ValueError(f"unknown tool {name}")
 
 

@@ -1,0 +1,15 @@
+---
+name: caption-qa
+description: Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.
+---
+
+# Caption QA
+
+1. Captions MUST be remapped after cuts: `reelforge captions
+   work/transcript.json --edl work/edl.json`.
+2. Safe zones: top ~12%, bottom ~22% on Reels/TikTok/Shorts. Never cover
+   the face. Extract preview frames and look at them.
+3. `reelforge approval --source output/final.mp4 --edl work/edl.json
+   -o work/approval.html` — frame at every cut for human approval.
+4. `reelforge qa --edl work/edl.json --studio work/studio.json` —
+   self-check before delivery. Report pass/fail item by item.

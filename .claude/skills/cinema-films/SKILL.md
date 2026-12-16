@@ -1,0 +1,20 @@
+---
+name: cinema-films
+description: Create cinematic product films with the 52 ReelForge cinema templates distilled from 18 reference films. Use for product launches, app promos, kinetic manifestos, dashboards, logo resolves and any scene-first motion film.
+---
+
+# Cinema films with ReelForge
+
+1. `reelforge cinema templates` — 52 original templates (morph-blob-hero,
+   prompt-to-product, kinetic-manifesto, chat-to-calendar, clock-spiral,
+   fear-greed, file-rain, mono-collage-story, ...).
+2. Pick 3-6 templates that tell one story: hook scene, proof scene,
+   product scene, logo-resolve. One idea per scene.
+3. `reelforge cinema plan --templates a,b,c --title "X" -o work/cinema.json`
+   — review easing, camera and palette per scene.
+4. `reelforge cinema player --templates a,b,c -o work/cinema.html` for a
+   playable preview; `reelforge cinema render ... -o output/cinema.mp4`
+   for the MP4. Verify with `reelforge probe`.
+5. Rules: original assets only, easing on every movement, text in safe
+   zones, match cut or morph between scenes. Never import third-party
+   footage and present it as ReelForge output.
