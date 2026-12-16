@@ -91,7 +91,7 @@ details p{color:var(--muted);line-height:1.6}
 <body>
 <a class="skip" href="#builder">Pular para o construtor de comandos</a>
 <nav class="top" aria-label="Seções do dashboard">
-<a href="#builder">Comandos</a><a href="#studio">Studio</a><a href="#prompts">Prompts</a><a href="#scenes">Cenas 768</a><a href="#captions">Legendas</a><a href="#benchmark">Benchmark</a><a href="#v3">v3 + PyPI</a><a href="#faq">FAQ</a>
+<a href="#builder">Comandos</a><a href="#studio">Studio</a><a href="#demos">Demos</a><a href="#prompts">Prompts</a><a href="#scenes">Cenas 768</a><a href="#captions">Legendas</a><a href="#benchmark">Benchmark</a><a href="#v3">v3 + PyPI</a><a href="#faq">FAQ</a>
 <button class="chip" id="paletteBtn" aria-label="Abrir busca rápida">⌘K Buscar</button>
 <button class="chip" id="langBtn" aria-label="Switch language / Trocar idioma">EN</button>
 <button class="chip" id="shareBtn" aria-label="Compartilhar dashboard">Compartilhar</button>
@@ -190,6 +190,12 @@ details p{color:var(--muted);line-height:1.6}
   </div>
 </section>
 
+<section id="demos">
+  <h2><span class="n">04b</span> Demos ao vivo — cada comando em ação</h2>
+  <p class="lead">Nada de vídeo de terceiros: cada demo abaixo roda no seu navegador simulando exatamente a saída do comando,
+  com o comando real embaixo para copiar. Toque num card para pausar/retomar.</p>
+  <div class="grid g4" id="demoGrid"></div>
+</section>
 <section id="prompts">
   <h2><span class="n">05</span> Banco de prompts</h2>
   <p class="lead">100 briefs prontos para colar no Claude Code Desktop — edição, voz, motion, B-roll, kinetic, 3D, IA generativa e distribuição. Busque, clique num card e o prompt é copiado.</p>
@@ -496,6 +502,87 @@ function applyLang(){
 }
 $("#langBtn").onclick=()=>{lang=lang==="en"?"pt":"en";applyLang();};
 applyLang();
+
+/* live command demos (canvas, original, no third-party video) */
+(function(){
+const DEMOS=[
+ ["Legenda palavra por palavra","reelforge captions transcript.json --style cinematic-gold","captions"],
+ ["Punch-in automático","reelforge plan transcript.json --punch-in","punch"],
+ ["Kinetic typography","reelforge kinetic transcript.json --style impact","kinetic"],
+ ["Motion: contador + barras","reelforge motion counter --to 40000","motion"],
+ ["B-roll PiP com licença","reelforge broll render --plan broll.json","broll"],
+ ["Face tracking / reframe","reelforge track detections.json","track"],
+ ["Retakes: mantém a última","reelforge retakes transcript.json","retakes"],
+ ["Mix com ducking","reelforge mix --music trilha.mp3 --duck","mix"]];
+const grid=document.querySelector("#demoGrid"); if(!grid)return;
+const cards=DEMOS.map(([title,cmd,kind])=>{
+ const el=document.createElement("div");el.className="card";el.style.cursor="pointer";
+ el.innerHTML='<h3>'+title+'</h3><canvas width="360" height="640" style="width:100%;border-radius:12px;background:#05070d" aria-label="Demo: '+title+'"></canvas><p style="margin-top:10px"><code>'+cmd+'</code></p><p class="demoState" style="color:var(--cyan);font-size:12px">▶ rodando · toque para pausar · clique no comando copia</p>';
+ grid.appendChild(el);
+ const state={el,cv:el.querySelector("canvas"),kind,playing:true,t:Math.random()*4};
+ el.onclick=e=>{if(e.target.tagName==="CODE"){copyTxt(cmd);}else{state.playing=!state.playing;el.querySelector(".demoState").textContent=state.playing?"▶ rodando · toque para pausar":"⏸ pausado · toque para retomar";}};
+ return state;});
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r);}
+function draw(s,dt){
+ const c=s.cv.getContext("2d"),W=360,H=640; if(s.playing)s.t+=dt; const t=s.t%6;
+ const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,"#101831");g.addColorStop(1,"#05070d");c.fillStyle=g;c.fillRect(0,0,W,H);
+ c.fillStyle="#ffd700";c.font="bold 20px Arial";c.textAlign="center";c.fillText("REELFORGE",W/2,44);
+ // speaker silhouette
+ const zoom=s.kind==="punch"?(Math.floor(t/1.5)%2?1.35:1):1;
+ c.save();c.translate(W/2,300);c.scale(zoom,zoom);
+ c.fillStyle="#22335c";c.beginPath();c.arc(0,-70,62,0,7);c.fill();
+ c.fillStyle="#101831";rr(c,-95,10,190,150,60);c.fill();
+ c.fillStyle="#00e5ff";c.font="44px Arial";c.fillText("🎙️",0,95);c.restore();
+ const words=["VOCÊ","NÃO","PRECISA","DE","UM","TIMELINE"];
+ if(s.kind==="captions"||s.kind==="punch"){
+   const idx=Math.floor(t/0.8)%words.length;c.font="bold 34px Arial";
+   let line1=words.slice(0,3),line2=words.slice(3);
+   [[line1,500,0],[line2,548,3]].forEach(([line,y,off])=>{
+     const widths=line.map(w=>c.measureText(w).width+14);let x=(W-widths.reduce((a,b)=>a+b,0))/2;
+     line.forEach((w,i)=>{c.fillStyle=(off+i)===idx?"#ffd700":"#fff";c.textAlign="left";c.fillText(w,x,y);x+=widths[i];});});
+ }
+ if(s.kind==="kinetic"){
+   const w=["ISSO","CUSTA","R$ 40","MIL"][Math.floor(t/1.2)%4];
+   const sc=1+0.25*Math.max(0,1-(t%1.2)*3);c.save();c.translate(W/2,520);c.scale(sc,sc);
+   c.font="bold 64px Arial";c.fillStyle="#ffd700";c.textAlign="center";c.fillText(w,0,0);c.restore();
+ }
+ if(s.kind==="motion"){
+   const v=Math.floor(40000*Math.min(1,t/4));c.font="bold 44px Arial";c.fillStyle="#ffd700";c.textAlign="center";
+   c.fillText("R$ "+v.toLocaleString("pt-BR"),W/2,500);
+   [0.4,0.65,1].forEach((f,i)=>{const h=90*f*Math.min(1,t/3);c.fillStyle=["#00e5ff","#7ee787","#ffd700"][i];rr(c,80+i*75,610-h,48,h,8);c.fill();});
+ }
+ if(s.kind==="broll"){
+   c.fillStyle="#0b3b2e";rr(c,190,360,150,200,14);c.fill();c.strokeStyle="#ffd700";c.lineWidth=3;c.stroke();
+   c.font="54px Arial";c.textAlign="center";c.fillText("📄",265,455);
+   c.font="bold 15px Arial";c.fillStyle="#fff";c.fillText("B-ROLL",265,500);c.font="12px Arial";c.fillStyle="#7ee787";c.fillText("licença ✓ manifesto",265,524);
+ }
+ if(s.kind==="track"){
+   const fx=W/2+Math.sin(t*1.4)*70,fy=230+Math.cos(t*1.1)*22;
+   c.strokeStyle="#00e5ff";c.lineWidth=4;rr(c,fx-78,fy-88,156,176,16);c.stroke();
+   c.fillStyle="#00e5ff";c.font="bold 14px Arial";c.textAlign="left";c.fillText("rosto 98%",fx-74,fy-98);
+   c.fillStyle="#ffd700";rr(c,fx+88,fy-30,120,54,10);c.fill();c.fillStyle="#111";c.font="bold 14px Arial";c.fillText("callout →",fx+100,fy+4);
+ }
+ if(s.kind==="retakes"){
+   c.textAlign="left";c.font="bold 16px Arial";
+   [["tomada 1","#ff6b6b","✕ repetida",470],["tomada 2","#ff6b6b","✕ repetida",515],["tomada 3","#7ee787","✓ mantida",560]].forEach(([a,col,b,y],i)=>{
+     const on=t>i*1.4;c.globalAlpha=on?1:0.25;c.fillStyle="#101831";rr(c,36,y-28,288,38,10);c.fill();
+     c.fillStyle="#fff";c.fillText(a,52,y);c.fillStyle=col;c.fillText(b,205,y);c.globalAlpha=1;});
+ }
+ if(s.kind==="mix"){
+   for(let i=0;i<36;i++){const x=24+i*9;const voice=Math.abs(Math.sin(i*0.7+t*4))*70+14;
+     const duck=(i>12&&i<26)?0.35:1;const music=(Math.abs(Math.sin(i*0.35+t*2))*46+10)*duck;
+     c.fillStyle="#ffd700";c.fillRect(x,545-voice,5,voice);c.fillStyle="#00e5ff";c.fillRect(x,560,5,music);}
+   c.font="bold 14px Arial";c.textAlign="left";c.fillStyle="#ffd700";c.fillText("voz",24,455);
+   c.fillStyle="#00e5ff";c.fillText("música abaixa sozinha (ducking)",24,610);
+ }
+ c.fillStyle="#ffffff33";c.fillRect(0,H-8,W,8);c.fillStyle="#ffd700";c.fillRect(0,H-8,W*(t/6),8);
+}
+let last=performance.now(),visible=true;
+new IntersectionObserver(es=>{visible=es[0].isIntersecting;}).observe(grid);
+(function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+ if(visible&&!document.hidden)cards.forEach(s=>draw(s,dt));
+ requestAnimationFrame(loop);})(last);
+})();
 
 })();
 </script>
