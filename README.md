@@ -11,6 +11,7 @@ diff and version in Git.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
 [![Windows-first](https://img.shields.io/badge/Windows-first-0078D6.svg)](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
+[![PyPI](https://img.shields.io/pypi/v/reelforge-claude-code.svg)](https://pypi.org/project/reelforge-claude-code/)
 
 [Leia em português](README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
@@ -18,6 +19,19 @@ diff and version in Git.
 [Brainstorm](docs/BRAINSTORM.md)
 
 <p align="center"><img src="assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
+
+## Install
+
+```powershell
+pip install reelforge-claude-code
+reelforge doctor
+```
+
+Or one command on Windows (installs FFmpeg via winget if missing):
+
+```powershell
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
+```
 
 ## Why
 
