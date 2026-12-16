@@ -1,3 +1,6 @@
+## 4.5.2
+- Dashboard v16 visual fix: caption gallery burned-in background text no longer collides (strong overlay + title pill); simulator phone rebuilt (cinematic gradient scene, presenter silhouette, caption fully above safe zone); responsive breakpoints for phone/tablet/desktop, grids can no longer overflow small screens.
+
 ## 4.5.1
 - Audit fix: dashboard sections 03/04/11 refreshed to v4.5 (builder now emits cinema/tracking/retakes/mix/approval/qa/cover/seo with verified flags; studio grid gained cinema/tracking/mix/MCP cards); CLI cinema help corrected 12 -> 52 templates.
 
