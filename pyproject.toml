@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reelforge-claude-code"
+version = "0.1.0"
+description = "Code-only video editing for Claude Code Desktop on Windows: pause cuts, word-highlighted captions and FFmpeg renders driven by reviewable JSON."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Roger Pimentel" }]
+keywords = ["claude-code", "video-editing", "ffmpeg", "captions", "reels", "windows", "ai-agents"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Video :: Capture",
+]
+
+[project.scripts]
+reelforge = "reelforge.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/rogerpimenteladv/reelforge-claude-code"
+Issues = "https://github.com/rogerpimenteladv/reelforge-claude-code/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
