@@ -10,6 +10,8 @@ same library on every machine, searchable from CLI and dashboard.
 
 from __future__ import annotations
 
+import html
+
 import hashlib
 import json
 from typing import Any
@@ -127,24 +129,29 @@ def library_stats() -> dict[str, Any]:
 
 def scene_preview_html(scene: dict[str, Any]) -> str:
     """Executable canvas preview for any library scene (seeded, original)."""
+    title = html.escape(str(scene["title"]))
+    palette = html.escape(str(scene["palette"]))
+    camera = html.escape(str(scene["camera"]))
+    seed = int(str(scene["seed"]), 16)
+    duration = float(scene["duration"])
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<title>{scene['title']} — ReelForge scene preview</title>
+<title>{title} — ReelForge scene preview</title>
 <style>html,body{{margin:0;height:100%;background:#05070d;overflow:hidden}}
 #hud{{position:fixed;inset:auto 0 5% 0;text-align:center;color:#fff;
 font-family:Arial,sans-serif}}#hud b{{color:#ffd700;font-size:30px}}
 #hud p{{color:#9fb0d0}}</style></head><body>
 <canvas id="c"></canvas>
-<div id="hud"><b>{scene['title']}</b><p>{scene['palette']} · {scene['camera']} · {scene['duration']}s · seed {scene['seed']}</p></div>
+<div id="hud"><b>{title}</b><p>{palette} · {camera} · {duration}s · seed {seed:x}</p></div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H;function rs(){{W=cv.width=innerWidth;H=cv.height=innerHeight}}rs();addEventListener('resize',rs);
-let seed=parseInt('{scene['seed']}',16);
+let seed={seed};
 const rnd=()=>{{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}};
 const pts=Array.from({{length:140}},()=>({{x:rnd(),y:rnd(),r:1+rnd()*3,s:.2+rnd()}}));
 const t0=performance.now();
 function frame(now){{
-  const t=(now-t0)/1000,p=Math.min(t/{scene['duration']},1);
+  const t=(now-t0)/1000,p=Math.min(t/{duration},1);
   ctx.fillStyle='#05070d';ctx.fillRect(0,0,W,H);
   const cx=W/2,cy=H*0.42,R=Math.min(W,H)*(0.10+0.20*(1-Math.pow(1-p,3)));
   const g=ctx.createRadialGradient(cx,cy,0,cx,cy,R*2.2);

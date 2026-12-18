@@ -101,9 +101,9 @@ def blender_script(title: str, *, model_path: str = "", hdri_path: str = "",
                    frames: int = 180, fps: int = 30,
                    width: int = 1080, height: int = 1920) -> str:
     """Blender Python: Cycles product/hero shot with cinematic camera."""
-    return f'''"""ReelForge Blender hero shot — {title}
+    return f'''"""ReelForge Blender hero shot.
 
-Run headless on Windows:
+Run headless (Windows or Mac):
   blender -b -P blender_scene.py -- --render
 Photoreal tier: supply a real model (GLTF/FBX/OBJ), PBR textures and an
 HDRI for reflections. Without them you get the gold placeholder hero.
@@ -111,6 +111,7 @@ HDRI for reflections. Without them you get the gold placeholder hero.
 import bpy, math, sys
 from mathutils import Vector
 
+TITLE = {title!r}
 MODEL = {model_path!r}      # e.g. "assets/product.glb"
 HDRI = {hdri_path!r}        # e.g. "assets/studio.exr"
 FRAMES, FPS = {frames}, {fps}

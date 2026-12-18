@@ -1,13 +1,14 @@
 """FFmpeg / FFprobe integration.
 
 ReelForge never hides the render: every command is built as an argument
-list, printed with ``--dry-run``, and safe to paste into PowerShell.
+list, printed with ``--dry-run``, and safe to paste into PowerShell (Windows) or Terminal (Mac).
 """
 
 from __future__ import annotations
 
 import json
 import shutil
+import sys
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -22,11 +23,18 @@ class ToolMissing(RuntimeError):
 def require_tool(name: str) -> str:
     path = shutil.which(name)
     if not path:
-        raise ToolMissing(
-            f"{name} was not found on PATH. On Windows run "
-            "scripts\\windows\\Setup-ReelForge.ps1 -Install, then reopen "
-            "Claude Code Desktop so it inherits the updated PATH."
-        )
+        if sys.platform == "darwin":
+            hint = ("On Mac run ./install.sh (installs FFmpeg via brew), "
+                    "then reopen Claude Code Desktop / Codex Desktop so "
+                    "it inherits the updated PATH.")
+        elif sys.platform.startswith("win"):
+            hint = ("On Windows run "
+                    "scripts/windows/Setup-ReelForge.ps1 -Install, then "
+                    "reopen Claude Code Desktop / Codex Desktop so it "
+                    "inherits the updated PATH.")
+        else:
+            hint = "Install FFmpeg with your package manager and retry."
+        raise ToolMissing(f"{name} was not found on PATH. {hint}")
     return path
 
 

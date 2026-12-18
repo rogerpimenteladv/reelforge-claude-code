@@ -29,7 +29,7 @@ class Consistency(unittest.TestCase):
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
         self.assertIn('74 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('74 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('75 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -280,4 +280,29 @@ class Consistency(unittest.TestCase):
                      three_scene_html(evil, evil)]:
             self.assertNotIn(evil, page)
             self.assertIn('&lt;/title&gt;', page)
+    def test_generated_scripts_and_previews_escape_user_text(self):
+        # Found 2026-12-18 (v6.4.14): blender_script interpolated the
+        # user title raw into the generated script's docstring, so a
+        # title containing triple quotes injected arbitrary Python
+        # into a file the user runs in Blender; scene_preview_html
+        # interpolated title/palette/camera raw; require_tool told Mac
+        # users to run the Windows PowerShell setup.
+        import sys
+        sys.path.insert(0, str(ROOT / 'src'))
+        from reelforge.three_d import blender_script
+        from reelforge.scenes import scene_library, scene_preview_html
+        evil = 'x"""\nimport os; os.system("id")\n"""'
+        script = blender_script(evil)
+        compile(script, 'blender_scene.py', 'exec')
+        self.assertNotIn('os.system("id")\n"""\nimport bpy', script)
+        self.assertIn('TITLE = ' + repr(evil), script)
+        self.assertIn('Windows or Mac', script)
+        scene = dict(scene_library()[0])
+        scene['title'] = '</title><script>alert(1)</script>'
+        page = scene_preview_html(scene)
+        self.assertNotIn('</title><script>', page)
+        self.assertIn('&lt;/title&gt;', page)
+        src = (ROOT / 'src/reelforge/ffmpeg_tools.py').read_text()
+        self.assertIn('darwin', src)
+        self.assertIn('./install.sh', src)
 if __name__ == '__main__': unittest.main()

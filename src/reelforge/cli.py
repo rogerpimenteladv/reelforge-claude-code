@@ -1,6 +1,7 @@
 """ReelForge command line interface.
 
-Designed to be driven by a human in PowerShell or by Claude Code Desktop:
+Designed to be driven by a human in PowerShell (Windows) or Terminal
+(Mac), or by Claude Code Desktop / Codex Desktop:
 every step reads and writes plain JSON/text files inside the project folder,
 so the whole edit is reviewable in Git.
 """

@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.4.14
+
+- Audit loop: `blender_script` interpolated the user title raw into the
+  generated Blender script's docstring, so a title containing triple
+  quotes injected arbitrary Python into a file the user runs in Blender;
+  the scene preview HTML interpolated title/palette/camera raw; and the
+  missing-FFmpeg error told Mac users to run the Windows PowerShell
+  setup. Titles now travel as `repr()` data, preview fields are
+  HTML-escaped with numeric seed/duration, and the FFmpeg hint is
+  platform-aware (install.sh/brew on Mac). Consistency guard added.
+  Dashboard v37, 75 tests.
+
 ## 6.4.13
 
 - Audit loop: the cinema engine interpolated the user title raw into the
