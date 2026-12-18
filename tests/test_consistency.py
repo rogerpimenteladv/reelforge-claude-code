@@ -28,8 +28,8 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('68 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('68 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('69 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('69 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -144,6 +144,28 @@ class Consistency(unittest.TestCase):
         self.assertIn('#ecosystem',dest); self.assertIn('#flow',dest)
         self.assertNotIn('CI Windows</td>',dash)
         self.assertIn('reelforge-editor, voice-clone, cinema-director, reelforge-qa',dash)
+    def test_cross_platform_docs_have_no_windows_only_examples(self):
+        # Found 2026-12-18 (v6.4.8): the v6.4.5 forward-slash fix covered
+        # the dashboard builder, but the cross-platform layer docs still
+        # showed Windows-only examples - STUDIO.md ran
+        # .venv\Scripts\reelforge.exe with backslash paths, VOICE/
+        # TRACKING-AUDIO/CINEMA/SCENE-LIBRARY/MOTION-BROLL-3D used
+        # powershell fences and backslash paths a Mac user cannot paste.
+        # README Install offered the Windows one-command but no Mac one;
+        # README.pt-BR said install.sh only installs FFmpeg (it also
+        # checks/installs Python 3.11+ and pip-installs ReelForge) and
+        # had no Mac quick start.
+        import re
+        for name in ['docs/STUDIO.md','docs/VOICE.md','docs/TRACKING-AUDIO.md',
+                     'docs/CINEMA.md','docs/SCENE-LIBRARY.md','docs/MOTION-BROLL-3D.md']:
+            s=(ROOT/name).read_text()
+            self.assertNotIn('```powershell',s,name)
+            self.assertIsNone(re.search(r'\w\\\\\w',s),name)
+        readme=(ROOT/'README.md').read_text()
+        self.assertIn('install.sh | bash',readme)
+        ptbr=(ROOT/'README.pt-BR.md').read_text()
+        self.assertIn('Python 3.11+ e FFmpeg via brew',ptbr)
+        self.assertIn('Começo rápido (Mac)',ptbr)
     def test_modes_and_codex_everywhere(self):
         for name in ['README.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()

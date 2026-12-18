@@ -19,7 +19,7 @@ emoji-rain-free · fear-greed · coin-stacks · meditate-glow ·
 neon-shapes-kinetic
 
 ## Commands
-```powershell
+```text
 reelforge cinema templates
 reelforge cinema plan --title "Meu Produto"
 reelforge cinema player --title "Meu Produto" -o cinema.html

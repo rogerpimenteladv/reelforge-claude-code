@@ -9,10 +9,10 @@ auto-reframe crop keeping the face at headroom height, and renders with
 a piecewise-linear FFmpeg crop expression. Boxes only — no identity
 recognition, nothing leaves the machine.
 
-```powershell
-reelforge tracking detect --source input\wide.mp4 -o work\detections.json
-reelforge tracking plan --source input\wide.mp4 --detections work\detections.json -o work\crop.json
-reelforge tracking render --source input\wide.mp4 --detections work\detections.json -o output\vertical.mp4
+```text
+reelforge tracking detect --source input/wide.mp4 -o work/detections.json
+reelforge tracking plan --source input/wide.mp4 --detections work/detections.json -o work/crop.json
+reelforge tracking render --source input/wide.mp4 --detections work/detections.json -o output/vertical.mp4
 ```
 
 ## Retakes (`reelforge retakes`)
@@ -28,6 +28,6 @@ SFX cues come from the studio cue sheet; whoosh/pop/hit/tick/riser/
 chime can be synthesized with FFmpeg, no sample pack needed. Final
 loudnorm -14 LUFS.
 
-```powershell
-reelforge mix render --video work\base.mp4 --music assets\music.mp3 --studio work\studio.json -o output\final.mp4
+```text
+reelforge mix render --video work/base.mp4 --music assets/music.mp3 --studio work/studio.json -o output/final.mp4
 ```

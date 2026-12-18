@@ -14,12 +14,12 @@ journey, assembly, versus duel, perfect loop.
 Techniques: Canvas, SVG+GSAP, Three.js, GLSL, CSS, ASS+FFmpeg,
 Blender Cycles, Canvas+Web Audio.
 
-```powershell
+```text
 reelforge scenes stats
 reelforge scenes search legal
 reelforge scenes show legal-authority-versus-ass-ffmpeg
-reelforge scenes preview 3d-scene-loop-threejs -o work\preview.html
-reelforge scenes export -o docs\scenes.json
+reelforge scenes preview 3d-scene-loop-threejs -o work/preview.html
+reelforge scenes export -o docs/scenes.json
 ```
 
 With the 100 curated briefs, the counted library is **868

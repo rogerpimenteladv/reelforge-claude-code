@@ -12,7 +12,7 @@ arquivo que você lê, compara e versiona no Git.
 
 ## Instalação
 
-```powershell
+```text
 pip install reelforge-claude-code
 reelforge doctor
 ```
@@ -71,7 +71,7 @@ ponto: **a timeline é código.**
   consentimento do usuário e licenças conferidas.
 - **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
   motor/MCP; no Windows, `install.ps1` verifica ou instala Python e
-  FFmpeg via winget; no Mac, `./install.sh` instala o FFmpeg via brew.
+  FFmpeg via winget; no Mac, `./install.sh` verifica ou instala Python 3.11+ e FFmpeg via brew e instala o ReelForge via pip.
 - **Zero dependências Python** — só biblioteca padrão; o FFmpeg faz o
   trabalho pesado. Todo render pode ser exibido com `--dry-run`.
 
@@ -89,6 +89,16 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 > /edit-video reels — legendas douradas cinematográficas, sem cobrir meu
 > rosto, me mostre o plano de cortes antes de renderizar.
 
+## Começo rápido (Mac)
+
+```bash
+./install.sh   # brew instala Python 3.11+/FFmpeg se faltarem, depois pip + doctor
+reelforge doctor
+```
+
+Reabra o **Claude Code Desktop** ou o **Codex Desktop**, abra esta
+pasta, coloque um vídeo em `input/` e peça `/edit-video` como acima.
+
 ## Fluxo completo (passo a passo)
 Instalar dentro do app (Claude Code Desktop ou Codex Desktop, Windows
 ou Mac) -> primeira interação oferece os 13 repositórios companheiros
@@ -100,7 +110,7 @@ rodam o loop de QA até passar. Sequência completa: docs/FLOW.md.
 
 ## Status honesto
 
-O ReelForge está na **v6.4.7**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 68 testes passando.
+O ReelForge está na **v6.4.8**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 69 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 A qualidade da edição é controlável; views e viralização não são, e este

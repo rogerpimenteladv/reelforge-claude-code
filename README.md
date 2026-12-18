@@ -22,7 +22,7 @@ diff and version in Git.
 
 ## Install
 
-```powershell
+```text
 pip install reelforge-claude-code
 reelforge doctor
 ```
@@ -31,6 +31,12 @@ Or one command on Windows (installs FFmpeg via winget if missing):
 
 ```powershell
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
+```
+
+Or one command on Mac (installs FFmpeg/Python 3.11+ via brew if missing):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash
 ```
 
 ## Codex Desktop (Windows or Mac)
@@ -80,7 +86,7 @@ Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix
 reveal, dashboard flythrough, neon finance, editorial collage, color morph,
 phone calm, orbit cards, data counters, split compare, logo resolve.
 
-```powershell
+```text
 reelforge cinema templates
 reelforge cinema render --title "My Product" -o film.mp4
 ```
@@ -244,10 +250,10 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.7 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.8 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (68 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (69 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and

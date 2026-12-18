@@ -27,15 +27,15 @@ before a single frame is rendered.
 
 ## Full studio render
 
-```powershell
-.venv\Scripts\reelforge.exe studio work\transcript.json --edl work\edl.json -o work\studio.json
-.venv\Scripts\reelforge.exe kinetic work\transcript.json --edl work\edl.json -o work\kinetic.ass
-.venv\Scripts\reelforge.exe motion lower-third "Seu Nome" --subtitle "Sua área" -o work\lower.ass
-.venv\Scripts\reelforge.exe motion counter "risco no contrato" --value 50000 --prefix "R$ " -o work\counter.ass
-.venv\Scripts\reelforge.exe render input\source.mp4 work\base.mp4 --preset reels --edl work\edl.json --captions work\captions.ass --overlay-ass work\kinetic.ass --overlay-ass work\lower.ass --overlay-ass work\counter.ass --progress-bar
-.venv\Scripts\reelforge.exe broll plan --folder assets\broll --transcript work\transcript.json --edl work\edl.json -o work\broll.json
-.venv\Scripts\reelforge.exe broll render --base work\base.mp4 --plan work\broll.json -o output\final.mp4
-.venv\Scripts\reelforge.exe probe output\final.mp4
+```text
+reelforge studio work/transcript.json --edl work/edl.json -o work/studio.json
+reelforge kinetic work/transcript.json --edl work/edl.json -o work/kinetic.ass
+reelforge motion lower-third "Seu Nome" --subtitle "Sua área" -o work/lower.ass
+reelforge motion counter "risco no contrato" --value 50000 --prefix "R$ " -o work/counter.ass
+reelforge render input/source.mp4 work/base.mp4 --preset reels --edl work/edl.json --captions work/captions.ass --overlay-ass work/kinetic.ass --overlay-ass work/lower.ass --overlay-ass work/counter.ass --progress-bar
+reelforge broll plan --folder assets/broll --transcript work/transcript.json --edl work/edl.json -o work/broll.json
+reelforge broll render --base work/base.mp4 --plan work/broll.json -o output/final.mp4
+reelforge probe output/final.mp4
 ```
 
 ## Design rules the planner enforces

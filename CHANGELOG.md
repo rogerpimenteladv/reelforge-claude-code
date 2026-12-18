@@ -1,5 +1,8 @@
 # Changelog
 
+## 6.4.8
+- Audit loop: cross-platform docs no longer show Windows-only examples — STUDIO.md full-render block ran `.venv\Scripts\reelforge.exe` with backslash paths; VOICE/TRACKING-AUDIO/CINEMA/SCENE-LIBRARY/MOTION-BROLL-3D used PowerShell fences and backslash paths a Mac user cannot paste (the v6.4.5 fix had covered only the dashboard builder). Now plain `reelforge` + forward slashes, valid in PowerShell and the Mac terminal. README Install gains the Mac one-command (`install.sh` via curl) next to the Windows one; README.pt-BR install.sh bullet corrected (Python 3.11+ + FFmpeg via brew + pip install, not FFmpeg only) and Mac quick start added. Consistency guard for cross-platform doc examples. Dashboard v31, 69 tests.
+
 ## 6.4.7
 - Audit loop: plugin manifest now actually loads the components — `plugin.json` declares `commands`/`skills`/`agents` paths into `.claude/` (Claude Code only auto-discovers those at the plugin root, so a plugin install previously loaded none of the 15 commands / 6 skills / 6 agents) and no longer re-declares `hooks/hooks.json` (loaded together with the auto-discovered file, the QA hook fired twice). Fresh-machine installers skip the Microsoft Store python stub and require Python 3.11+ (install.ps1, Setup-ReelForge.ps1); install.sh checks the python3 version (macOS ships 3.9) and calls brew's python3 by path. Dashboard v30: search finds Ecossistema/Fluxo, comparison CI Windows/Mac/Linux, exact agent names. 68 tests.
 

@@ -20,10 +20,10 @@ Stack layers with repeatable `--overlay-ass` on `reelforge render`.
 Drop media in `assets/broll/`; add `<file>.json` sidecars with
 `title`, `tags`, `license`, `source`, `credit`. Then:
 
-```powershell
-reelforge broll scan --folder assets\broll -o work\catalog.json
-reelforge broll plan --catalog work\catalog.json --transcript work\transcript.json --edl work\edl.json -o work\broll.json
-reelforge broll render --base work\base.mp4 --plan work\broll.json -o output\final.mp4
+```text
+reelforge broll scan --folder assets/broll -o work/catalog.json
+reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json --edl work/edl.json -o work/broll.json
+reelforge broll render --base work/base.mp4 --plan work/broll.json -o output/final.mp4
 ```
 
 Modes: `pip` (gold-bordered inset, face stays anchor), `fullscreen`,
