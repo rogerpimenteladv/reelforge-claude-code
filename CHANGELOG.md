@@ -1,3 +1,6 @@
+## 6.3.0
+- Complete user flow explained everywhere: docs/FLOW.md (install -> ecosystem choice -> 3 modes step by step -> QA loop -> delivery), README flow section, dashboard v20 section 14.
+
 ## 6.2.0
 - Loop audit: consistency test suite (counts/version/no-stale/Codex on every surface, 62 tests), docs/WORKFLOWS.md (dynamic workflows, subagent fan-out, loop engineering, connectors/MCP/plugins), build artifacts removed.
 

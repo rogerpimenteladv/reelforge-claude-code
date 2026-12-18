@@ -1,0 +1,50 @@
+# The complete flow — how you use ReelForge, step by step
+
+ReelForge lives **inside Claude Code Desktop or Codex Desktop, on
+Windows or Mac**. It is not a standalone Windows program.
+
+## Step 0 — Install (once, ~2 minutes)
+Claude Code Desktop: `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
+then `/plugin install reelforge-claude-code@reelforge`.
+Codex Desktop: clone the repo and open it — `AGENTS.md` + `.codex/config.toml` load everything.
+Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, `/doctor`.
+
+## Step 1 — First interaction: ecosystem + mode
+The orchestrator agent offers the 13 companion repositories
+(rea-video, hypit, openmotion, OpenMontage, popost, reelmimic,
+MotionClone, capsule-cinema, BlendClone, video-remake-kit,
+VoiceStudio, HyperFrames, video-shotcraft) with stars, license and
+role. You pick which to install; nothing installs without your yes.
+AGPL/unclear-license tools run externally, never copied in.
+Then you choose 1 of 3 modes:
+
+## Mode 1 — Reference + narration (you send 3 things only)
+1. You send: reference video(s) + narration text + voice sample.
+2. reference-analyst subagents analyze each reference shot by shot
+   (hook, kinetic type, camera, B-roll, SFX, transitions) and build
+   the superiority matrix: every technique to beat, original scenes.
+3. voice-clone subagent: consent manifest, sample QA, clone
+   (VoiceStudio/Qwen-class engine), word-by-word intelligibility check.
+4. editor + cinema-director: storyboard, motion graphics, kinetic
+   captions, B-roll, music/SFX mix ducked under your cloned voice.
+5. Render -> QA loop (approval sheet, safe zones, caption sync,
+   loudness, reference-match) -> fix -> re-render until pass.
+6. You receive the final video + caption pack. AI label reminder.
+
+## Mode 2 — Edit with reference (you send 2 things only)
+1. You send: reference video(s) + your raw video.
+2. Same reference analysis + superiority matrix.
+3. Raw video: probe, transcribe, cut pauses/retakes, plan punch-ins,
+   captions in the chosen style, motion/B-roll surpassing references.
+4. Render -> QA loop until pass -> final video + caption pack.
+
+## Mode 3 — Edit from scratch (raw video + your choice)
+1. You send the raw video; the agent lists every possibility:
+   24 styles, 52 cinema templates, 768 scenes, 100 prompts,
+   kinetic type, motion graphics, B-roll, 3D, tracking, voice, mix.
+2. You pick; full pipeline runs; QA loop; final video + caption pack.
+
+## Under the hood, always
+15 slash commands, 6 skills, 6 agents, dynamic workflow fan-out
+(parallel subagents per reference/layer), loop engineering QA,
+MCP 9 tools, PostToolUse QA hook, every decision in Git-diffable files.

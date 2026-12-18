@@ -39,6 +39,13 @@ Clone the repo, open it in Codex Desktop: `AGENTS.md` carries the same
 3 modes and rules, `.codex/config.toml` registers the ReelForge MCP
 server. `pip install reelforge-claude-code` provides the engine.
 
+## The complete flow (step by step)
+
+Install inside the app -> first interaction offers the 13 companion
+repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
+what the mode asks -> agents analyze, surpass, render and QA-loop ->
+final video + caption pack. Full sequence: [docs/FLOW.md](docs/FLOW.md).
+
 ## First interaction: choose 1 of 3 modes
 
 1. **Reference + narration** — send reference video(s), narration text
