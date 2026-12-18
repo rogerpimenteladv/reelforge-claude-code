@@ -1,3 +1,14 @@
+# Changelog
+
+## 6.4.4
+- Audit loop: slash commands fixed to the real CLI (/distribute pointed at a nonexistent subcommand; /captions listed 3 of 6 styles; /edit-video missed portrait; /doctor gave only the Windows FFmpeg fix), CLAUDE.md/CONTRIBUTING/bug template Windows+Mac, README Mac quick start + six caption styles, README.pt-BR flow moved before the license with truncated sentence fixed, dashboard v27 sections 12/13 in PT-BR, EN-toggle keys repaired, and the Trusted Publishing auto-release claim removed (no publish workflow in the repo; PyPI lag stated honestly). 65 tests.
+
+## 6.4.3
+- Audit loop: ROADMAP/COMPARISON/BRAINSTORM no longer list shipped features (tracking, retakes, mix, MCP, PyPI) as future; ARCHITECTURE/STUDIO refreshed to the full layer stack; pyproject/PyPI metadata now Claude Code + Codex Desktop (Windows and Mac) with macOS classifier; CI matrix gains macos-latest; dashboard v26 section order 12/13/14, README.pt-BR hero + install section; consistency guard for shipped-vs-roadmap/metadata/CI. 64 tests.
+
+## 6.4.2
+- Audit loop: README.pt-BR test count 58 -> 63, dashboard PyPI stat corrected (PyPI serves 6.4.0, repo 6.4.2), stale README native/layout bullets refreshed, consistency guard for false PyPI claims. Dashboard v25.
+
 ## 6.4.1
 - Dashboard v22: v4.5/v3.0 titles updated to v6.4; README cinema heading de-versioned.
 
@@ -56,7 +67,6 @@
 - Dashboard v9: premium live cinema demos.
 - 56 tests.
 
-# Changelog
 
 ## 3.0.0 — 2026-12-16 (Styles + MCP + QA + Timeline Export)
 
