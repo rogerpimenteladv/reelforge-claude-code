@@ -28,8 +28,6 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('74 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('75 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -305,4 +303,16 @@ class Consistency(unittest.TestCase):
         src = (ROOT / 'src/reelforge/ffmpeg_tools.py').read_text()
         self.assertIn('darwin', src)
         self.assertIn('./install.sh', src)
+    def test_test_count_matches_suite_on_every_surface(self):
+        # Found 2026-12-18 (v6.4.15): dashboard badge + README said 74
+        # tests, README.pt-BR said 75, suite ran 75 -- the old guard
+        # hard-coded the stale 74, so it passed while surfaces lied.
+        # Derive the real count and check every mention against it.
+        n = unittest.TestLoader().discover(str(ROOT/'tests')).countTestCases()
+        pats = [r'(\d+) unit tests', r'(\d+) testes', r'<b>(\d+)</b> testes']
+        for name in ['README.md','README.pt-BR.md','docs/index.html']:
+            t = (ROOT/name).read_text()
+            found = [int(m) for pat in pats for m in re.findall(pat, t)]
+            self.assertTrue(found, f'no test count in {name}')
+            self.assertEqual(set(found), {n}, f'{name} claims {found}, suite={n}')
 if __name__ == '__main__': unittest.main()

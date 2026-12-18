@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.4.15
+
+- Audit loop: test counts disagreed across surfaces (dashboard badge
+  and README said 74, README.pt-BR said 75, suite runs 76) because the
+  consistency guard hard-coded the stale README figure. Counts synced
+  and the guard now derives the real suite size via the unittest
+  loader and checks every surface against it. Dashboard v38, 76 tests.
+
 ## 6.4.14
 
 - Audit loop: `blender_script` interpolated the user title raw into the
