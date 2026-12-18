@@ -28,8 +28,8 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('73 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('73 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('74 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('74 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -261,4 +261,23 @@ class Consistency(unittest.TestCase):
         bank = (ROOT / 'docs/PROMPT-BANK.md').read_text()
         self.assertIn('Windows, Mac e apps desktop', bank)
         self.assertNotIn('## Windows e apps desktop', bank)
+    def test_user_titles_escaped_in_filtergraph_and_players(self):
+        # Found 2026-12-18 (v6.4.13): cinema drawtext interpolated the
+        # user title raw, so an apostrophe (L'Oréal) or colon (Produto:
+        # lançamento) made FFmpeg reject the whole graph (exit 234),
+        # and the cinema/3D HTML players interpolated the title raw
+        # into <title> and the inline JSON, so </title><script> in a
+        # title broke out of both.
+        import sys
+        sys.path.insert(0, str(ROOT / 'src'))
+        from reelforge.cinema import build_plan, ffmpeg_filtergraph, html_player
+        from reelforge.three_d import three_scene_html
+        title = "L'Oréal: 50% off"
+        graph = ffmpeg_filtergraph(build_plan(title, ['morph-blob-hero'], 1.0))
+        self.assertIn(r"text='L'\''Oréal\: 50\% off'", graph)
+        evil = '</title><script>alert(1)</script>'
+        for page in [html_player(build_plan(evil, ['morph-blob-hero'], 1.0)),
+                     three_scene_html(evil, evil)]:
+            self.assertNotIn(evil, page)
+            self.assertIn('&lt;/title&gt;', page)
 if __name__ == '__main__': unittest.main()

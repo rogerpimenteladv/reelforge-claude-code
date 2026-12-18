@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.4.13
+
+- Audit loop: the cinema engine interpolated the user title raw into the
+  FFmpeg drawtext filter, so a title with an apostrophe (L'Oréal) or a
+  colon (Produto: lançamento) made FFmpeg reject the whole graph; the
+  cinema and 3D HTML players also interpolated the title raw into
+  `<title>` and the inline JSON. Titles are now escaped for drawtext
+  (`\`, `'`, `:`, `%`), HTML and inline script, and the 3D accent color
+  is validated as a hex value. Consistency guard added. Dashboard v36,
+  74 tests.
+
 ## 6.4.12
 
 - Audit loop: the 100-brief prompt bank is marketed for Windows and Mac but

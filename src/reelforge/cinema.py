@@ -8,7 +8,7 @@ a self-contained HTML5 canvas player and an FFmpeg filtergraph render.
 No third-party footage, text or assets are used.
 """
 from __future__ import annotations
-import json, math
+import html, json, math
 from dataclasses import dataclass, asdict
 
 EASINGS = {
@@ -103,6 +103,16 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
                       "one idea per scene", "text inside safe zones",
                       "match cut or morph between scenes, never hard cut on a beat"]}
 
+def _escape_drawtext(text: str) -> str:
+    """Escape a user title for drawtext text='...' in a filtergraph.
+
+    Unescaped, an apostrophe (L'Oréal) or colon (Produto: lançamento)
+    makes FFmpeg reject the whole graph; % starts drawtext expansion.
+    """
+    return (text.replace("\\", "\\\\").replace("'", "'\\''")
+            .replace(":", "\\:").replace("%", "\\%"))
+
+
 def ffmpeg_filtergraph(plan: dict) -> str:
     """Deterministic FFmpeg graph: animated gradient + kinetic title per scene."""
     parts = []
@@ -111,7 +121,7 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         parts.append(
             f"gradients=s=1080x1920:c0=0x{s['palette'][0].lstrip('#')}:c1=0x{c}:"
             f"c2=0x{s['palette'][2].lstrip('#')}:d={s['duration']}:r=30:speed=0.02,"
-            f"drawtext=text='{s['title']}':fontsize=92:fontcolor=white:"
+            f"drawtext=text='{_escape_drawtext(s['title'])}':fontsize=92:fontcolor=white:"
             f"x=(w-text_w)/2:y=h*0.42:borderw=3:bordercolor=black@0.6[v{i}]")
     if len(parts) == 1:
         return parts[0].replace("[v0]", "[out]")
@@ -129,8 +139,8 @@ def render_command(plan: dict, output: str) -> list[str]:
             "-r", "30", output]
 
 def html_player(plan: dict) -> str:
-    data = json.dumps(plan)
-    return ("<!doctype html><meta charset=utf-8><title>" + plan["title"] +
+    data = json.dumps(plan).replace("</", "<\\/")
+    return ("<!doctype html><meta charset=utf-8><title>" + html.escape(plan["title"]) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"
             "<canvas id=c width=540 height=960 style='display:block;margin:auto;height:100vh'></canvas>"
             "<script>const PLAN=" + data + ";"
