@@ -118,11 +118,11 @@ not like, you edit one number and re-render. That is the whole point:
   framing.
 - **Loudness normalization** to −14 LUFS and an optional gold progress
   bar, burned in by FFmpeg.
-- **Claude Code native** — ships `CLAUDE.md`, a `video-editing` skill
-  and `/edit-video`, `/captions`, `/doctor` slash commands, so Claude
-  Code Desktop knows the workflow and the guardrails.
-- **Desktop setup (Windows + Mac)** — scripts check or install
-  Python and FFmpeg via winget and creates the virtualenv.
+- **Claude Code + Codex native** — ships `CLAUDE.md`/`AGENTS.md`, 15
+  slash commands, 6 skills, 6 agents and a QA hook, so both desktop
+  apps know the workflow and the guardrails.
+- **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
+  Windows, `install.sh` (brew) on Mac; both check Python/FFmpeg.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. Every render can be printed with `--dry-run`.
 - **Studio planner** — `reelforge studio` turns a transcript into a
@@ -164,7 +164,7 @@ not like, you edit one number and re-render. That is the whole point:
   typography ASS; hook line, keywords, exactly 5 hashtags, chapters.
 - **MCP server + plugin manifest** (`reelforge mcp`, `.claude-plugin/`,
   `.mcp.json`): any agent can search prompts/scenes/styles/benchmark.
-- **Windows installer** (`install.ps1`): winget Python/FFmpeg + pip.
+- **Installers** (`install.ps1`/`install.sh`): Windows winget / Mac brew Python/FFmpeg + pip.
 - **Public benchmark** — feature checklist vs. adoption kept separate
   (`reelforge benchmark`, [docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
@@ -218,19 +218,21 @@ speed — the edit pipeline does not care.
 
 ```text
 src/reelforge/        CLI, edit planning, captions, FFmpeg graphs
-.claude/              Claude Code skill + slash commands
+.claude/              15 commands, 6 skills, 6 agents, QA hook
+.claude-plugin/       Plugin + marketplace manifests
+.codex/               Codex Desktop MCP config (AGENTS.md rules)
 scripts/windows/      PowerShell setup and example render
 examples/             Example transcript and project file
-docs/                 Windows guide, architecture, roadmap
+docs/                 Dashboard, FLOW, ECOSYSTEM, architecture, roadmap
 tests/                Unit tests (python -m unittest)
 ```
 
 ## Honest status
 
-ReelForge is at **v6.4.1 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.3 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (62 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (64 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
