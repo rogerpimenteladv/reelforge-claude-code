@@ -63,7 +63,7 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
    the `reelforge-claude-code` plugin: 15 slash commands, 6 skills,
    6 agents and a QA hook.
 2. Install the engine the plugin drives: `pip install reelforge-claude-code`
-   (provides the `reelforge` CLI and the MCP server, 8 tools).
+   (provides the `reelforge` CLI and the MCP server, 9 tools).
 3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
    reopen Claude Code Desktop, and run `/doctor`.
 
@@ -220,17 +220,17 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v3.0.0 (Styles + MCP + QA + Timeline Export)**. The full stack — probe, transcribe,
+ReelForge is at **v6.1.1 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (50 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (58 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
 render pipeline are what ReelForge guarantees. See the
 [honest comparison](docs/COMPARISON.md) against HyperFrames,
 OpenMotion, video-shotcraft and friends: we do not claim to have
-surpassed them overall — we claim the Windows + Claude Code Desktop +
+surpassed them overall — we claim the Claude Code + Codex Desktop (Windows and Mac) +
 talking-head + Portuguese-first niche. Editing quality is
 controllable; views and virality are not, and this project will never
 promise them.

@@ -54,10 +54,13 @@ First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-
 
 - 52 cinema templates: `reelforge cinema templates|plan|player|render`.
   One idea per scene, easing on every movement, original assets only.
-- Slash commands in `.claude/commands/` (12), skills in
-  `.claude/skills/` (video-editing, cinema-films, caption-qa,
-  distribution), agents in `.claude/agents/` (editor, QA, cinema
-  director). MCP server: `reelforge mcp` (8 tools, incl. cinema).
+- Slash commands in `.claude/commands/` (15, incl. `/onboard`,
+  `/reference`, `/remake`), skills in `.claude/skills/` (6:
+  video-editing, cinema-films, caption-qa, distribution,
+  reference-superiority, voice-cloning), agents in `.claude/agents/`
+  (6: orchestrator, reference-analyst, reelforge-editor, voice-clone,
+  cinema-director, reelforge-qa). MCP server: `reelforge mcp`
+  (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
   marketplace, or `pip install reelforge-claude-code` for the CLI/MCP.
   FFmpeg must be on PATH on Windows and Mac alike.

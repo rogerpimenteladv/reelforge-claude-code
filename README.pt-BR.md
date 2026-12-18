@@ -2,8 +2,7 @@
 
 # ReelForge para Claude Code
 
-**Edite vídeo 100% por código, a partir do Claude Code Desktop no
-Windows.** Sem timeline gráfica, sem arrastar clipes: você descreve a
+**Edite vídeo 100% por código, a partir do Claude Code Desktop e do Codex Desktop, no Windows ou no Mac.** Sem timeline gráfica, sem arrastar clipes: você descreve a
 edição, o Claude roda um pipeline determinístico e cada decisão vira um
 arquivo que você lê, compara e versiona no Git.
 
@@ -44,10 +43,20 @@ ponto: **a timeline é código.**
   contain ou blur.
 - **Normalização de loudness** para −14 LUFS e barra de progresso
   dourada opcional, queimada pelo FFmpeg.
-- **Nativo para Claude Code** — traz `CLAUDE.md`, a skill
-  `video-editing` e os comandos `/edit-video`, `/captions` e `/doctor`.
-- **Setup pensado para Windows** — um script PowerShell verifica ou
-  instala Python e FFmpeg via winget e cria o ambiente virtual.
+- **Nativo para Claude Code e Codex Desktop** — 15 comandos, 6 skills,
+  6 agentes, servidor MCP com 9 ferramentas e loop de QA.
+- **Primeira interação em 3 modos** — (1) referência + narração + clone
+  de voz com consentimento (`/onboard 1`), (2) editar com referência
+  (`/remake`), (3) editar do zero (`/edit-video`: 24 estilos, 52
+  templates cinema, 768 cenas).
+- **Ecossistema companheiro** — rea-video, hypit, openmotion,
+  OpenMontage, popost, reelmimic, MotionClone, capsule-cinema,
+  BlendClone, video-remake-kit, VoiceStudio, HyperFrames e
+  video-shotcraft (`reelforge ecosystem catalog`), instalados só com
+  consentimento do usuário e licenças conferidas.
+- **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
+  motor/MCP; no Windows, script PowerShell verifica ou instala Python
+  e FFmpeg via winget.
 - **Zero dependências Python** — só biblioteca padrão; o FFmpeg faz o
   trabalho pesado. Todo render pode ser exibido com `--dry-run`.
 
@@ -67,12 +76,7 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 
 ## Status honesto
 
-O ReelForge está na **v1.0.0 (Studio)**: probe, transcrição local, analyze,
-EDL com punch-in, legendas remapeadas, storyboard do studio, kinetic
-typography, motion graphics, B-roll com manifesto de licenças, estúdio de
-clone de voz com consentimento e QA, cenas 3D Three.js/Blender, preview
-com zonas seguras, títulos, batch, banco de 100 prompts em 17 categorias e
-dashboard interativo — 35 testes e smoke test real de render no CI.
+O ReelForge está na **v6.1.1**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 58 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 edição é controlável; views e viralização não são, e este projeto nunca

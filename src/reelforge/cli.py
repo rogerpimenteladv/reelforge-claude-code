@@ -754,7 +754,7 @@ def cmd_cinema(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reelforge",
-        description="Code-only video editing for Claude Code Desktop (Windows-first).",
+        description="Code-only video editing for Claude Code Desktop and Codex Desktop (Windows and Mac).",
     )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)

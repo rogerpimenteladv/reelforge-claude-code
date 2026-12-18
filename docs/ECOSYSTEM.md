@@ -33,4 +33,4 @@ into this MIT repository. Nothing auto-installs.
   in parallel where independent, then the QA loop (render -> approval
   sheet, safe zones, caption sync, loudness, reference-match -> fix ->
   re-render) until pass or user stop. Hook reminds QA after renders.
-- MCP: 8 tools for Claude Code and Codex alike.
+- MCP: 9 tools for Claude Code and Codex alike.
