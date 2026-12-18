@@ -12,3 +12,4 @@ Standing honest limits: no auto-install without user consent; AGPL code
 never copied into this MIT repo; surpassing references and voice
 similarity are measured in the QA loop / by the user listening, never
 guaranteed; community/adoption cannot be decreed.
+- v6.4.1/dashboard v24: hero version/tests, install cards Claude+Codex, README status sync; scheduled 2h audit loop active.
