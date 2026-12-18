@@ -1,6 +1,6 @@
 {
   "name": "reelforge-claude-code",
-  "version": "6.4.1",
+  "version": "6.4.7",
   "description": "Code-only video editing inside Claude Code Desktop and Codex Desktop (Windows and Mac): 3 onboarding modes (reference+narration with voice cloning, edit-with-reference, from scratch), companion ecosystem catalog, 15 commands, 6 skills, 6 agents, QA loop, 52 cinema templates, 24 styles, MCP 9 tools, 868 prompts/scenes.",
   "author": {
     "name": "Roger Pimentel"
@@ -18,5 +18,18 @@
     "macos",
     "portuguese"
   ],
-  "hooks": "./hooks/hooks.json"
+  "commands": [
+    "./.claude/commands/"
+  ],
+  "skills": [
+    "./.claude/skills/"
+  ],
+  "agents": [
+    "./.claude/agents/orchestrator.md",
+    "./.claude/agents/reference-analyst.md",
+    "./.claude/agents/reelforge-editor.md",
+    "./.claude/agents/voice-clone.md",
+    "./.claude/agents/cinema-director.md",
+    "./.claude/agents/reelforge-qa.md"
+  ]
 }

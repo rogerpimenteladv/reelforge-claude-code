@@ -1,8 +1,9 @@
-# ReelForge Studio (v1.0)
+# ReelForge Studio
 
 One transcript in, a full production plan out — then deterministic renders
-for every layer. Everything is JSON/ASS/text first, so Claude Code Desktop
-on Windows can review each decision before a single frame is rendered.
+for every layer. Everything is JSON/ASS/text first, so Claude Code
+Desktop or Codex Desktop (Windows or Mac) can review each decision
+before a single frame is rendered.
 
 ## The layers
 
@@ -17,6 +18,12 @@ on Windows can review each decision before a single frame is rendered.
 | Voice clone | `reelforge voice consent\|qa\|plan\|providers` | consent manifest, sample QA, provider commands/payloads |
 | 3D | `reelforge 3d three\|blender\|shotlist` | Three.js scene, Blender Cycles script, shot list |
 | Prompt OS | `reelforge prompts list\|show\|search`, `reelforge prompts-export` | 100 briefs in 17 categories |
+| Cinema | `reelforge cinema templates\|plan\|player\|render` | 52 product-film templates, eased scenes |
+| Tracking + retakes | `reelforge tracking`, `reelforge retakes` | auto-reframe crop path; repeated takes removed from the EDL |
+| Music/SFX mix | `reelforge mix` | sidechain ducking, synthesized SFX, -14 LUFS |
+| Styles | `reelforge styles`, `render --style` | 24 one-command caption/grade/SFX recipes |
+| QA + delivery | `reelforge approval`, `reelforge qa`, `reelforge cover`, `reelforge seo`, `reelforge export` | approval sheet, self-check, cover, SEO pack, CMX3600/FCPXML |
+| Ecosystem + MCP | `reelforge ecosystem catalog`, `reelforge mcp` | 13 companion repos (consent-gated), 9 MCP tools |
 
 ## Full studio render
 

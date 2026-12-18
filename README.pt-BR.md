@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/hero.svg" alt="ReelForge para Claude Code" width="100%"></p>
+<p align="center"><img src="assets/hero.webp" alt="ReelForge para Claude Code" width="100%"></p>
 
 # ReelForge para Claude Code
 
@@ -9,6 +9,20 @@ arquivo que você lê, compara e versiona no Git.
 [Read in English](README.md) ·
 **[Dashboard interativo](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
 [Banco de prompts](docs/PROMPT-BANK.md) · [Comparação honesta](docs/COMPARISON.md)
+
+## Instalação
+
+```powershell
+pip install reelforge-claude-code
+reelforge doctor
+```
+
+Dentro do Claude Code Desktop (Windows ou Mac): `/plugin marketplace add
+rogerpimenteladv/reelforge-claude-code` e depois `/plugin install
+reelforge-claude-code@reelforge`. No Codex Desktop (Windows ou Mac):
+clone o repositório e abra — `AGENTS.md` + `.codex/config.toml` carregam
+modos, agentes e MCP. Windows completo: `install.ps1` (winget); Mac:
+`./install.sh` (brew). Precisa de Python 3.11+ e FFmpeg no PATH.
 
 ## Por quê
 
@@ -35,8 +49,9 @@ ponto: **a timeline é código.**
 
 - **Remoção de pausas pelos tempos das palavras** — mantém a fala,
   descarta silêncios longos e preserva respiro em cada corte.
-- **Legendas com palavra em destaque** — estilos ASS
-  (`cinematic-gold`, `clean-white`, `bold-yellow`) e exportação SRT,
+- **Legendas com palavra em destaque** — seis estilos ASS
+  (`cinematic-gold`, `clean-white`, `bold-yellow`, `neon-cyan`,
+  `minimal-mono`, `karaoke-box`) e exportação SRT,
   remapeadas para a timeline editada para nunca dessincronizar.
 - **Presets de plataforma** — Reels, TikTok e Shorts (1080×1920),
   YouTube (1920×1080), quadrado e retrato, com enquadramento cover,
@@ -55,8 +70,8 @@ ponto: **a timeline é código.**
   video-shotcraft (`reelforge ecosystem catalog`), instalados só com
   consentimento do usuário e licenças conferidas.
 - **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
-  motor/MCP; no Windows, script PowerShell verifica ou instala Python
-  e FFmpeg via winget.
+  motor/MCP; no Windows, `install.ps1` verifica ou instala Python e
+  FFmpeg via winget; no Mac, `./install.sh` instala o FFmpeg via brew.
 - **Zero dependências Python** — só biblioteca padrão; o FFmpeg faz o
   trabalho pesado. Todo render pode ser exibido com `--dry-run`.
 
@@ -74,21 +89,6 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 > /edit-video reels — legendas douradas cinematográficas, sem cobrir meu
 > rosto, me mostre o plano de cortes antes de renderizar.
 
-## Status honesto
-
-O ReelForge está na **v6.4.1**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 58 testes passando.
-Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
-o ReelForge garante workflow, consentimento, QA e pipeline de render.
-edição é controlável; views e viralização não são, e este projeto nunca
-vai prometê-las.
-
-## Licença
-
-MIT © 2026 Roger Pimentel. Projeto open-source independente, sem
-afiliação ou endosso da Anthropic. Claude e Claude Code são marcas da
-Anthropic.
-
-
 ## Fluxo completo (passo a passo)
 Instalar dentro do app (Claude Code Desktop ou Codex Desktop, Windows
 ou Mac) -> primeira interação oferece os 13 repositórios companheiros
@@ -97,3 +97,17 @@ ou Mac) -> primeira interação oferece os 13 repositórios companheiros
 3) Editar do zero (24 estilos, 52 templates cinema, 768 cenas).
 Envie só o que o modo pede; agentes analisam, superam, renderizam e
 rodam o loop de QA até passar. Sequência completa: docs/FLOW.md.
+
+## Status honesto
+
+O ReelForge está na **v6.4.7**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 68 testes passando.
+Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
+o ReelForge garante workflow, consentimento, QA e pipeline de render.
+A qualidade da edição é controlável; views e viralização não são, e este
+projeto nunca vai prometê-las.
+
+## Licença
+
+MIT © 2026 Roger Pimentel. Projeto open-source independente, sem
+afiliação ou endosso da Anthropic. Claude e Claude Code são marcas da
+Anthropic.

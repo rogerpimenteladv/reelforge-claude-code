@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.4.7
+- Audit loop: plugin manifest now actually loads the components — `plugin.json` declares `commands`/`skills`/`agents` paths into `.claude/` (Claude Code only auto-discovers those at the plugin root, so a plugin install previously loaded none of the 15 commands / 6 skills / 6 agents) and no longer re-declares `hooks/hooks.json` (loaded together with the auto-discovered file, the QA hook fired twice). Fresh-machine installers skip the Microsoft Store python stub and require Python 3.11+ (install.ps1, Setup-ReelForge.ps1); install.sh checks the python3 version (macOS ships 3.9) and calls brew's python3 by path. Dashboard v30: search finds Ecossistema/Fluxo, comparison CI Windows/Mac/Linux, exact agent names. 68 tests.
+
+## 6.4.6
+- Audit loop: fresh-machine installers fixed to match the one-command claim — install.ps1 now accepts winget agreements and refreshes PATH after winget (plus the pip --user Scripts dir) like Setup-ReelForge.ps1 already did; install.sh checks brew and python3 and uses PEP 668-safe pip (plain pip3 fails on Homebrew Python). QA hook falls back python3 -> python (python3 is often a Microsoft Store stub on Windows). FLOW.md no longer tells Codex users to run the Claude-only /doctor; CLAUDE.md doc-path rule updated to forward slashes. Consistency guard for installers/hook. Dashboard v29, 67 tests.
+
+## 6.4.5
+- Audit loop: dashboard command builder and pipeline steps emitted Windows backslash paths while section 03 promised the sequence for PowerShell or the Mac terminal (backslash is a literal filename character on macOS); now forward slashes, valid in both shells. FAQ no longer lists the shipped caption gallery (section 06b) as an open issue — only the community gallery remains. Consistency guard for builder paths. Dashboard v28, 66 tests.
+
 ## 6.4.4
 - Audit loop: slash commands fixed to the real CLI (/distribute pointed at a nonexistent subcommand; /captions listed 3 of 6 styles; /edit-video missed portrait; /doctor gave only the Windows FFmpeg fix), CLAUDE.md/CONTRIBUTING/bug template Windows+Mac, README Mac quick start + six caption styles, README.pt-BR flow moved before the license with truncated sentence fixed, dashboard v27 sections 12/13 in PT-BR, EN-toggle keys repaired, and the Trusted Publishing auto-release claim removed (no publish workflow in the repo; PyPI lag stated honestly). 65 tests.
 

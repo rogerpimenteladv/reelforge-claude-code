@@ -1,12 +1,17 @@
-# Brainstorm — making ReelForge the best Windows/Claude Code video editor
+# Brainstorm — making ReelForge the best Claude Code + Codex Desktop video editor (Windows and Mac)
 
 A living, prioritized brainstorm. Items marked ✅ shipped; the rest are
 candidates, ordered by user value per unit of complexity. Nothing here
 is promised until it lands with tests.
 
-## Shipped in v0.2.0 ✅
+## Shipped ✅
 
-- ✅ Prompt bank: 34 copy-paste briefs in 9 categories, in the CLI
+- ✅ Retake detection, music ducking + synthesized SFX, B-roll slots
+  with license manifest, face-aware reframing, MCP server (9 tools),
+  PyPI publication, 52 cinema templates, 24 styles, approval sheet +
+  self-check QA, timeline export, cover + SEO pack, 3-mode onboarding
+  with a consent-gated companion ecosystem (v6.x)
+- ✅ Prompt bank: 100 copy-paste briefs in 17 categories (34 in v0.2.0), in the CLI
   (`reelforge prompts`), in `docs/PROMPT-BANK.md` and in the dashboard
 - ✅ `reelforge analyze`: WPM, pauses, filler words, hook audit,
   estimated edited duration — before cutting anything
@@ -25,8 +30,6 @@ is promised until it lands with tests.
 
 ## Next — high value, feasible
 
-- **Retake detection:** repeated phrases in the transcript → propose
-  keeping the last clean take of each line
 - **Silence + loudness report:** integrated LUFS before/after,
   clipping detection, background-noise estimate
 - **Caption QA:** reading-speed (chars/sec) warnings, line-length and
@@ -37,20 +40,14 @@ is promised until it lands with tests.
   from preview extracts
 - **Chapter markers** for YouTube from long pauses and topic shifts
 - **SRT/VTT/ASS round-trip** and caption translation track (PT→EN)
-- **Music ducking:** optional background track with sidechain ducking
-  under speech, loudness-matched
-- **B-roll slots in the EDL:** insert images/clips at timestamps with
-  Ken Burns moves, still pure JSON
 - **Project templates:** lawyer authority, sales VSL, podcast clip,
   course lesson — preset + style + prompts bundled
 
 ## Later — bigger bets
 
-- Face-aware reframing (keep the speaker centered in 9:16 crops)
 - Word-level emphasis effects: scale/color pop on power words
 - HyperFrames export for motion-graphics scenes inside a ReelForge edit
-- MCP server so any agent (not only Claude Code) can drive the pipeline
-- Windows installer + signed releases; PyPI publication
+- Signed Windows installer (PyPI publication already ships)
 - Community caption-style gallery with rendered previews
 - Metrics diary: optional local CSV of post performance vs. edit choices
 
@@ -58,6 +55,6 @@ is promised until it lands with tests.
 
 1. The timeline is code: JSON in, MP4 out, everything diffable.
 2. Local-first and private: media never leaves the machine by default.
-3. Windows is a first-class platform, tested in CI.
+3. Windows and Mac are first-class platforms, tested in CI (with Ubuntu).
 4. Portuguese-first, English always alongside.
 5. Honest docs: roadmap items are not features; no virality promises.

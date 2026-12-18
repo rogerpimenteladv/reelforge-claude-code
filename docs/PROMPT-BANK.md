@@ -1,6 +1,6 @@
 # ReelForge prompt bank
 
-100 copy-paste briefs for Claude Code Desktop.
+100 copy-paste briefs for Claude Code Desktop and Codex Desktop (Windows and Mac).
 
 ## Começo rápido
 

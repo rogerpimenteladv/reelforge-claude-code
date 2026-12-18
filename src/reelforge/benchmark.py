@@ -23,7 +23,7 @@ CHECKLIST = [
     "music ducking + SFX cue mix",
     "prompt/scene library (counted)",
     "interactive dashboard",
-    "Windows-first Claude Code Desktop workflow",
+    "Claude Code + Codex Desktop workflow (Windows and Mac)",
     "zero-dependency core + tests/CI",
     "Portuguese-first",
     "MCP server for any agent",

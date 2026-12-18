@@ -1,7 +1,7 @@
 """Core edit-planning logic for ReelForge.
 
 Everything in this module is deterministic and dependency-free so that an
-agent (for example Claude Code Desktop on Windows) can inspect, diff and
+agent (Claude Code Desktop or Codex Desktop, Windows or Mac) can inspect, diff and
 re-run every decision before a single frame is rendered.
 """
 

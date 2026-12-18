@@ -14,9 +14,10 @@ anything.
 
 ## Non-negotiable editing rules
 
-1. Run `reelforge doctor` first. If FFmpeg is missing on Windows, point
-   the user to `scripts\windows\Setup-ReelForge.ps1 -Install` and tell
-   them to reopen Claude Code Desktop afterwards (PATH inheritance).
+1. Run `reelforge doctor` first. If FFmpeg is missing: on Windows point
+   the user to `scripts\windows\Setup-ReelForge.ps1 -Install`, on Mac to
+   `./install.sh` (brew); tell them to reopen Claude Code Desktop /
+   Codex Desktop afterwards (PATH inheritance).
 2. Probe the source (`reelforge probe`) before promising anything
    about resolution, duration or audio.
 3. Never cut inside a word. Pause removal comes from word timings via
@@ -43,7 +44,8 @@ anything.
 
 - Python 3.11+, standard library only in `src/reelforge/`.
 - New behavior needs a test in `tests/` (`python -m unittest`).
-- Windows paths in docs use backslashes; code uses `pathlib` and must
+- Doc paths use forward slashes (valid in PowerShell and the Mac
+  terminal alike); code uses `pathlib` and must
   keep working with spaces and accents in folder names.
 - Keep the CLI honest: a flag that exists must work; a feature that
   does not exist belongs in `docs/ROADMAP.md`, not in the README.

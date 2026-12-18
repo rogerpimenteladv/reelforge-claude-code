@@ -1,8 +1,10 @@
 # ReelForge on Windows with Claude Code Desktop
 
-This is the exact path ReelForge is built for: a Windows machine,
-Claude Code Desktop open on this folder, and edits driven by prompts
-instead of a timeline GUI.
+This is the Windows path: Claude Code Desktop open on this folder,
+edits driven by prompts instead of a timeline GUI. ReelForge also
+runs on Mac (`./install.sh`, brew) and inside Codex Desktop on both
+systems — see [FLOW.md](FLOW.md) for the complete sequence and the
+3 first-interaction modes.
 
 ## 1. Install the prerequisites
 
@@ -25,8 +27,10 @@ install will not see FFmpeg.
 ## 2. Open the project in Claude Code Desktop
 
 Open this repository folder. Claude Code reads `CLAUDE.md`, the
-`video-editing` skill in `.claude/skills/` and the slash commands in
-`.claude/commands/` automatically.
+6 skills in `.claude/skills/`, the 15 slash commands in
+`.claude/commands/` and the 6 agents in `.claude/agents/`
+automatically (or install the plugin: `/plugin marketplace add
+rogerpimenteladv/reelforge-claude-code`).
 
 ## 3. Edit a video by prompt
 

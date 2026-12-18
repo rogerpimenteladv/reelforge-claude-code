@@ -8,8 +8,8 @@ welcome.
 
 - Python 3.11+, standard library only in `src/reelforge/`.
 - Every behavior change ships with a test in `tests/`.
-- Windows is a first-class platform: paths with spaces and accents,
-  PowerShell examples, and PATH behavior all matter.
+- Windows and macOS are first-class platforms: paths with spaces and
+  accents, PowerShell/shell examples, and PATH behavior all matter.
 - Honest docs: if a feature does not work yet, it goes in
   `docs/ROADMAP.md`, not the README.
 - Never commit media files, transcripts with personal data, or secrets.
@@ -30,11 +30,11 @@ with FFmpeg installed from your package manager.
 
 - New caption styles or platform presets
 - Transcription adapters (faster-whisper, whisper.cpp, cloud APIs)
-- Windows edge cases and PowerShell improvements
+- Windows/macOS edge cases and installer (PowerShell/shell) improvements
 - Docs, examples and translations
 
 ## Pull requests
 
 Keep them focused, describe the user-visible change, and make sure CI
-is green on Windows and Ubuntu. By contributing you agree your work is
+is green on Windows, macOS and Ubuntu. By contributing you agree your work is
 licensed under the MIT License.

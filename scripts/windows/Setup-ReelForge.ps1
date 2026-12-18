@@ -22,8 +22,28 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
+function Get-RealPython {
+    # Skip the Microsoft Store stub (...\Microsoft\WindowsApps\python.exe):
+    # Get-Command finds it on a fresh Windows, but it is not Python.
+    foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
+        if ($cmd.Source -like "*\Microsoft\WindowsApps\*") { continue }
+        & $cmd.Source -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
+        if ($LASTEXITCODE -eq 0) { return $cmd.Source }
+    }
+    return $null
+}
+
 function Test-Tool {
     param([string]$Name)
+    if ($Name -eq "python") {
+        $real = Get-RealPython
+        if ($real) {
+            Write-Host "[ok]      python -> $real" -ForegroundColor Green
+            return $true
+        }
+        Write-Host "[missing] python (only the Microsoft Store stub, or older than 3.11)" -ForegroundColor Yellow
+        return $false
+    }
     $cmd = Get-Command $Name -ErrorAction SilentlyContinue
     if ($cmd) {
         Write-Host "[ok]      $Name -> $($cmd.Source)" -ForegroundColor Green
@@ -69,7 +89,11 @@ Push-Location $RepoRoot
 try {
     if (-not (Test-Path ".venv\Scripts\python.exe")) {
         Write-Host "Creating .venv..."
-        python -m venv .venv
+        $pythonExe = Get-RealPython
+        if (-not $pythonExe) {
+            throw "Python 3.11+ was installed but is not on PATH yet. Close and reopen PowerShell, then rerun with -Install."
+        }
+        & $pythonExe -m venv .venv
     }
     & ".venv\Scripts\python.exe" -m pip install --upgrade pip
     & ".venv\Scripts\python.exe" -m pip install -e .

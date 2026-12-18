@@ -2,7 +2,8 @@
 
 ReelForge is deliberately small: a dependency-free Python package that
 turns word timings into an edit, and FFmpeg that turns the edit into a
-video. An AI agent (Claude Code Desktop) is the operator; files are the
+video. An AI agent (Claude Code Desktop or Codex Desktop, Windows or
+Mac) is the operator; files are the
 interface.
 
 ## Pipeline
@@ -26,8 +27,23 @@ source ─────────────► metadata ───────
 - `reelforge.ffmpeg_tools` — ffprobe inspection and filter-graph
   construction (trim/concat, framing, subtitles, progress bar,
   loudnorm). Commands are argument lists, printable with `--dry-run`.
-- `reelforge.cli` — the `reelforge` command: `doctor`, `init`,
-  `probe`, `extract-audio`, `plan`, `captions`, `render`.
+- `reelforge.cli` — the `reelforge` command (34 subcommands):
+  `doctor`, `init`, `probe`, `extract-audio`, `plan`, `captions`,
+  `render`, `analyze`, `prompts`, `title`, `preview`, `transcribe`,
+  `batch`, `studio`, `motion`, `kinetic`, `broll`, `voice`, `3d`,
+  `prompts-export`, `tracking`, `retakes`, `mix`, `scenes`,
+  `benchmark`, `styles`, `qa`, `approval`, `export`, `cover`, `seo`,
+  `mcp`, `cinema`, `ecosystem`.
+- Layer modules, each emitting reviewable JSON/ASS/text before any
+  render: `studio` (storyboard + cue sheet), `motion`/`kinetic`
+  (ASS layers), `broll` (catalog, license manifest, composite),
+  `voice` (consent, sample QA, provider plans), `three_d`
+  (Three.js/Blender), `tracking`/`retakes`/`audio_mix`,
+  `cinema` (52 product-film templates), `styles` (24 recipes),
+  `qa` (approval sheet + self-check), `distribute` (cover/SEO/export),
+  `prompts`/`prompts_extra`/`scenes` (868 counted prompts/scenes),
+  `benchmark`, `ecosystem` (13 companion repos, 3 modes) and
+  `mcp_server` (9 tools over stdio).
 
 ## Design decisions
 

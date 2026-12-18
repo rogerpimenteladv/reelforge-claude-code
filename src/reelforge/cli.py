@@ -828,7 +828,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--max-gap", type=float, default=0.45)
     analyze.set_defaults(func=cmd_analyze)
 
-    prompts = sub.add_parser("prompts", help="Prompt bank for Claude Code Desktop")
+    prompts = sub.add_parser("prompts", help="Prompt bank for Claude Code + Codex Desktop")
     prompts.add_argument("action", choices=["list", "show", "search"])
     prompts.add_argument("value", nargs="?", default=None,
                          help="Category (list), prompt id (show) or term (search)")

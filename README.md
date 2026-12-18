@@ -109,8 +109,9 @@ not like, you edit one number and re-render. That is the whole point:
 
 - **Pause removal from word timings** — keep speech, drop silences
   longer than a threshold, keep breathing room around every cut.
-- **Word-highlighted captions** — ASS styles (`cinematic-gold`,
-  `clean-white`, `bold-yellow`) with the spoken word lit up, plus SRT
+- **Word-highlighted captions** — six ASS styles (`cinematic-gold`,
+  `clean-white`, `bold-yellow`, `neon-cyan`, `minimal-mono`,
+  `karaoke-box`) with the spoken word lit up, plus SRT
   export. Captions are remapped onto the edited timeline, so they stay
   in sync after cuts.
 - **Platform presets** — Reels, TikTok and Shorts (1080×1920), YouTube
@@ -122,7 +123,7 @@ not like, you edit one number and re-render. That is the whole point:
   slash commands, 6 skills, 6 agents and a QA hook, so both desktop
   apps know the workflow and the guardrails.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
-  Windows, `install.sh` (brew) on Mac; both check Python/FFmpeg.
+  Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew); the Windows one also refreshes PATH.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. Every render can be printed with `--dry-run`.
 - **Studio planner** — `reelforge studio` turns a transcript into a
@@ -205,6 +206,19 @@ Prefer the terminal? The same pipeline by hand:
 No footage handy? `scripts\windows\Render-Example.ps1` synthesizes a
 test clip and runs the full pipeline on the bundled example transcript.
 
+## Quick start (Mac)
+
+```bash
+./install.sh   # brew installs FFmpeg if missing, then pip + doctor
+pip install reelforge-claude-code
+reelforge doctor
+```
+
+Then reopen **Claude Code Desktop** or **Codex Desktop**, open this
+folder, drop a video in `input/`, and ask for `/edit-video` as above.
+The by-hand pipeline is identical, with `.venv/bin/reelforge` and
+forward-slash paths.
+
 ## Transcription
 
 ReelForge consumes word-timing JSON in the shapes produced by
@@ -222,6 +236,7 @@ src/reelforge/        CLI, edit planning, captions, FFmpeg graphs
 .claude-plugin/       Plugin + marketplace manifests
 .codex/               Codex Desktop MCP config (AGENTS.md rules)
 scripts/windows/      PowerShell setup and example render
+install.ps1 / .sh      Windows (winget) / Mac (brew) one-command setup
 examples/             Example transcript and project file
 docs/                 Dashboard, FLOW, ECOSYSTEM, architecture, roadmap
 tests/                Unit tests (python -m unittest)
@@ -229,10 +244,10 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.3 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.7 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (64 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (68 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
@@ -248,7 +263,7 @@ promise them.
 
 Issues and pull requests are welcome — see
 [CONTRIBUTING.md](CONTRIBUTING.md). Good first contributions: caption
-styles, presets, Windows edge cases (paths with spaces and accents),
+styles, presets, Windows/macOS edge cases (paths with spaces and accents),
 and transcription adapters.
 
 ## License

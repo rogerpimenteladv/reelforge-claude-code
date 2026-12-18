@@ -1,24 +1,38 @@
 # Roadmap
 
-ReelForge v1.0.0 (Studio) ships: probe, local transcription, editorial
-analytics, pause-cut EDL with punch-in, six caption styles, studio
-storyboard planner, kinetic typography (4 styles), motion graphics
-(lower-third/counter/chart/callout/progress), B-roll catalog + semantic
-plan + license manifest + PiP/fullscreen/split compositing, voice-clone
-studio (consent, sample QA, XTTS/F5/OpenVoice/ElevenLabs plans), 3D
-scene generation (Three.js + Blender Cycles + shot lists), a 100-prompt
-bank in 17 categories, safe-zone previews, batch renders and an
-interactive dashboard — operated from Claude Code/Codex Desktop on Windows and Mac.
+ReelForge v6.4.7 ships, operated from Claude Code Desktop and Codex
+Desktop on Windows and Mac (3 onboarding modes, companion ecosystem
+with consent-gated installs, 15 commands / 6 skills / 6 agents, MCP
+server with 9 tools, QA loop): probe, local transcription, editorial
+analytics, pause-cut EDL with punch-in, retake detection, six caption
+styles, studio storyboard planner, kinetic typography (4 styles),
+motion graphics (lower-third/counter/chart/callout/progress), B-roll
+catalog + semantic plan + license manifest + PiP/fullscreen/split
+compositing, voice-clone studio (consent, sample QA,
+XTTS/F5/OpenVoice/ElevenLabs plans), face tracking / auto-reframe,
+music/SFX mix with sidechain ducking, 52 cinema templates, 24
+one-command styles, approval sheet + self-check QA, timeline export
+(CMX3600/FCPXML), cover + SEO pack, a 100-prompt bank in 17
+categories plus 768 generated scene prompts (868 counted),
+safe-zone previews, batch renders, an interactive dashboard and a
+PyPI release (`pip install reelforge-claude-code`).
 
 Next, in rough order:
 
-- [ ] Face/body tracking for auto-reframe and callout anchoring
-- [ ] Retake detection (repeated phrases -> keep the clean take)
-- [ ] Caption QA: reading speed + safe-zone validation in CI
-- [ ] Music/SFX mixing layer with ducking from the studio cue sheet
+- [ ] Gallery with a real edit by the author (before/after)
+- [ ] Render-quality benchmark vs. comparable projects (not just the
+      feature checklist)
+- [ ] English dashboard (PT-BR first today)
+- [ ] Signed Windows installer (no SmartScreen warning)
+- [ ] Silence + loudness report (integrated LUFS before/after,
+      clipping detection, background-noise estimate)
+- [ ] Hook variants and cover/thumbnail frame picker (sharpest,
+      eyes-open frame scoring)
+- [ ] SRT/VTT/ASS round-trip and caption translation track (PT->EN)
+- [ ] Project templates (lawyer authority, sales VSL, podcast clip,
+      course lesson)
 - [ ] HyperFrames/Remotion composition export for heavy motion design
-- [ ] MCP server so any agent can drive the pipeline
-- [ ] PyPI release and a signed Windows installer path
-- [ ] Public benchmark renders vs. comparable projects
+- [ ] Metrics diary: optional local CSV of post performance vs. edit
+      choices
 
 Contributions welcome; open an issue first so the design stays coherent.

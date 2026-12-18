@@ -17,6 +17,133 @@ class Consistency(unittest.TestCase):
         for name in ['README.md','README.pt-BR.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()
             for s in stale: self.assertNotIn(s, t, f'{s} in {name}')
+    def test_no_false_pypi_or_stale_readme_claims(self):
+        # PyPI lags the repo until a release publishes: dashboard must not
+        # claim the repo version is already on PyPI (found 2026-12-18:
+        # dashboard said 6.4.1 on PyPI while PyPI served 6.4.0).
+        dash=(ROOT/'docs/index.html').read_text()
+        v=re.search(r'version = "([\d.]+)"',(ROOT/'pyproject.toml').read_text()).group(1)
+        self.assertNotIn(f'id="stPypi">{v}<',dash)
+        for name in ['README.md','README.pt-BR.md']:
+            t=(ROOT/name).read_text()
+            for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
+                self.assertNotIn(s,t,f'{s} in {name}')
+        self.assertIn('68 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('68 testes',(ROOT/'README.pt-BR.md').read_text())
+    def test_shipped_not_roadmap_and_metadata(self):
+        # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
+        # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
+        # pyproject (PyPI summary) was Windows-only with no Codex/Mac,
+        # CI never tested macOS, dashboard sections ran 13/14 before 12.
+        for name in ['docs/ROADMAP.md','docs/COMPARISON.md','docs/BRAINSTORM.md',
+                     'docs/ARCHITECTURE.md','docs/STUDIO.md','pyproject.toml']:
+            t=(ROOT/name).read_text()
+            for s in ['34 briefs','Effects are roadmap','v1.0.0 (Studio) ships',
+                      'Studio (v1.0)','Desktop on Windows:','- [ ] Face/body tracking',
+                      '- [ ] MCP server','- [ ] PyPI release']:
+                self.assertNotIn(s,t,f'{s} in {name}')
+        py=(ROOT/'pyproject.toml').read_text()
+        self.assertIn('Codex Desktop (Windows and Mac)',py)
+        self.assertIn('Operating System :: MacOS',py)
+        self.assertIn('macos-latest',(ROOT/'.github/workflows/ci.yml').read_text())
+        dash=(ROOT/'docs/index.html').read_text()
+        self.assertLess(dash.index('12 · 3 modos'),dash.index('13 · O fluxo completo'))
+        self.assertLess(dash.index('13 · O fluxo completo'),dash.index('>14</span> Perguntas'))
+        self.assertIn('assets/hero.webp',(ROOT/'README.pt-BR.md').read_text())
+    def test_commands_reference_real_cli_and_both_os(self):
+        # Found 2026-12-18 (v6.4.4): /distribute told the agent to run the
+        # nonexistent `reelforge distribute`; /captions listed 3 of 6 styles;
+        # /doctor and CLAUDE.md only gave the Windows FFmpeg fix; dashboard
+        # claimed Trusted Publishing auto-release with no publish workflow in
+        # the repo; sections 12/13 were English on the PT page and the EN
+        # toggle key for the caption gallery no longer matched its heading;
+        # README.pt-BR flow sat after the license with a truncated sentence.
+        real={'doctor','init','probe','extract-audio','plan','captions','render','analyze','prompts','title','preview','transcribe','batch','studio','motion','kinetic','broll','voice','3d','prompts-export','tracking','retakes','mix','scenes','benchmark','styles','qa','approval','export','cover','seo','mcp','cinema','ecosystem'}
+        for f in ROOT.glob('.claude/commands/*.md'):
+            for m in re.finditer(r'reelforge ([a-z0-9-]+)',f.read_text()):
+                self.assertIn(m.group(1),real,f'{m.group(1)} in {f.name}')
+        cap=(ROOT/'.claude/commands/captions.md').read_text()
+        for s in ['cinematic-gold','clean-white','bold-yellow','neon-cyan','minimal-mono','karaoke-box']:
+            self.assertIn(s,cap)
+        self.assertIn('install.sh',(ROOT/'.claude/commands/doctor.md').read_text())
+        self.assertIn('install.sh',(ROOT/'CLAUDE.md').read_text())
+        dash=(ROOT/'docs/index.html').read_text()
+        if not list((ROOT/'.github/workflows').glob('*publish*')) and not list((ROOT/'.github/workflows').glob('*release*')):
+            self.assertNotIn('Trusted Publishing',dash)
+            self.assertNotIn('publica sozinha',dash)
+        self.assertIn('12 · 3 modos',dash); self.assertIn('13 · O fluxo completo',dash)
+        self.assertIn('"Galeria de legendas — demos animadas"',dash)
+        pt=(ROOT/'README.pt-BR.md').read_text()
+        self.assertLess(pt.index('## Fluxo completo'),pt.index('## Licença'))
+        self.assertIn('A qualidade da edição é controlável',pt)
+        self.assertIn('Quick start (Mac)',(ROOT/'README.md').read_text())
+    def test_dashboard_builder_paths_work_on_mac_and_windows(self):
+        # Found 2026-12-18 (v6.4.5): section 03 promised the exact command
+        # sequence for PowerShell (Windows) OR the Mac terminal, but the
+        # builder and pipeline steps emitted backslash paths
+        # (work\\transcript.json) that are literal filenames on macOS.
+        # Forward slashes work in both shells. FAQ also listed the caption
+        # gallery as an open issue after section 06b shipped it; only the
+        # community gallery remains open (docs/BRAINSTORM.md).
+        dash=(ROOT/'docs/index.html').read_text()
+        region=dash[dash.index('/* command builder */'):]
+        region=region[:region.index('/* prompt bank */')]
+        self.assertNotIn('\\\\',region)
+        self.assertIn('reelforge probe input/source.mp4',region)
+        steps=dash[dash.index('const STEPS'):dash.index('/* caption simulator */')]
+        self.assertNotIn('\\\\',steps)
+        self.assertIn('galeria comunitária de legendas',dash)
+    def test_installers_and_hook_work_on_fresh_machines(self):
+        # Found 2026-12-18 (v6.4.6): install.ps1 never refreshed PATH after
+        # winget (Setup-ReelForge.ps1 did) nor accepted winget agreements,
+        # so the one-command Windows install could fail on a fresh machine;
+        # install.sh never checked brew/python3 and plain pip3 fails on
+        # Homebrew Python (PEP 668); the QA hook called only python3, often
+        # a Microsoft Store stub/missing on Windows; FLOW.md told Codex
+        # users to run the Claude-only /doctor slash command; CLAUDE.md
+        # still mandated backslash doc paths after the v6.4.5 fix.
+        ps=(ROOT/'install.ps1').read_text()
+        self.assertIn('GetEnvironmentVariable("Path", "Machine")',ps)
+        self.assertIn('--accept-package-agreements',ps)
+        sh=(ROOT/'install.sh').read_text()
+        self.assertIn('command -v brew',sh); self.assertIn('command -v python3',sh)
+        self.assertIn('--break-system-packages',sh)
+        hook=(ROOT/'hooks/hooks.json').read_text()
+        self.assertIn('|| python -c',hook)
+        self.assertIn('ask Codex Desktop to run `reelforge doctor`',(ROOT/'docs/FLOW.md').read_text())
+        self.assertNotIn('Windows paths in docs use backslashes',(ROOT/'CLAUDE.md').read_text())
+    def test_plugin_manifest_loads_components_and_installers_skip_stubs(self):
+        # Found 2026-12-18 (v6.4.7): plugin.json declared no component
+        # paths, but Claude Code only auto-discovers commands/skills/agents
+        # at the plugin ROOT - ours live in .claude/, so a plugin install
+        # loaded none of the 15/6/6 the docs promise (only hooks + MCP).
+        # The manifest also re-declared hooks/hooks.json, which loads
+        # TOGETHER with the auto-discovered file: the QA hook fired twice.
+        # install.ps1/Setup-ReelForge.ps1 trusted Get-Command python, which
+        # finds the Microsoft Store stub on a fresh Windows; install.sh
+        # trusted any python3, but macOS ships 3.9 (< 3.11 required).
+        # Dashboard search (DEST) lacked the ecosystem/flow sections and
+        # the comparison still said "CI Windows" after macOS CI shipped.
+        plugin=json.loads((ROOT/'.claude-plugin/plugin.json').read_text())
+        self.assertEqual(plugin['commands'],['./.claude/commands/'])
+        self.assertEqual(plugin['skills'],['./.claude/skills/'])
+        self.assertEqual(len(plugin['agents']),6)
+        for a in plugin['agents']:
+            self.assertTrue(a.startswith('./.claude/agents/') and a.endswith('.md'),a)
+            self.assertTrue((ROOT/a[2:]).exists(),a)
+        self.assertNotIn('hooks',plugin)
+        for name in ['install.ps1','scripts/windows/Setup-ReelForge.ps1']:
+            s=(ROOT/name).read_text()
+            self.assertIn('WindowsApps',s,name)
+            self.assertIn('version_info >= (3, 11)',s,name)
+        sh=(ROOT/'install.sh').read_text()
+        self.assertIn('version_info >= (3, 11)',sh)
+        self.assertIn('$(brew --prefix)/bin/python3',sh)
+        dash=(ROOT/'docs/index.html').read_text()
+        dest=dash[dash.index('const DEST'):dash.index('];',dash.index('const DEST'))]
+        self.assertIn('#ecosystem',dest); self.assertIn('#flow',dest)
+        self.assertNotIn('CI Windows</td>',dash)
+        self.assertIn('reelforge-editor, voice-clone, cinema-director, reelforge-qa',dash)
     def test_modes_and_codex_everywhere(self):
         for name in ['README.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()

@@ -7,7 +7,8 @@ Windows or Mac**. It is not a standalone Windows program.
 Claude Code Desktop: `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
 then `/plugin install reelforge-claude-code@reelforge`.
 Codex Desktop: clone the repo and open it — `AGENTS.md` + `.codex/config.toml` load everything.
-Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, `/doctor`.
+Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/doctor` in Claude Code Desktop
+(or ask Codex Desktop to run `reelforge doctor`).
 
 ## Step 1 — First interaction: ecosystem + mode
 The orchestrator agent offers the 13 companion repositories
