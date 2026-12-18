@@ -1,6 +1,6 @@
 ---
 description: First-run onboarding: offer the 3 ReelForge modes and companion ecosystem
-allowed-tools: Bash(reelforge:*), Bash(git clone:*), Bash(pip install:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read, Write
 argument-hint: [mode/details]
 ---
 
@@ -12,3 +12,6 @@ ask ONLY for the inputs of the chosen mode, offer companion repos from
 (check licenses; AGPL tools stay external). Then execute the full
 workflow with subagents (orchestrator, reference-analyst, reelforge-editor,
 voice-clone, cinema-director, reelforge-qa) and the QA loop until pass.
+Cloning or pip-installing a companion is deliberately not pre-approved
+in `allowed-tools`: the permission prompt is the user's consent for
+that specific install — never work around it.

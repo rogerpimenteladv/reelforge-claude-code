@@ -115,24 +115,24 @@ class CodeAudit6417(unittest.TestCase):
 
 class SurfaceAudit6417(unittest.TestCase):
     def test_installers_and_namespace(self):
-        ps1 = (ROOT / "install.ps1").read_text()
+        ps1 = (ROOT / "install.ps1").read_text(encoding='utf-8')
         self.assertIn('if (-not $userPath) { $userPath = "" }', ps1)
         self.assertIn("[transcribe]", ps1)
-        sh = (ROOT / "install.sh").read_text()
+        sh = (ROOT / "install.sh").read_text(encoding='utf-8')
         self.assertIn("command -v reelforge", sh)
         self.assertIn("[transcribe]", sh)
         for name in ["README.md", "docs/FLOW.md", "docs/index.html"]:
-            text = (ROOT / name).read_text()
+            text = (ROOT / name).read_text(encoding='utf-8')
             self.assertNotIn("run `/doctor`", text, name)
             self.assertIn("/reelforge-claude-code:doctor", text, name)
 
     def test_readme_absolute_links_for_pypi(self):
-        text = (ROOT / "README.md").read_text()
+        text = (ROOT / "README.md").read_text(encoding='utf-8')
         self.assertNotIn('src="assets/', text)
         self.assertEqual(re.findall(r"\]\((?!https?://|#)[^)]+\)", text), [])
 
     def test_dashboard_claims(self):
-        dash = (ROOT / "docs/index.html").read_text()
+        dash = (ROOT / "docs/index.html").read_text(encoding='utf-8')
         self.assertNotIn("868 prompts/cenas jogáveis", dash)
         self.assertNotIn("mono:1", dash)
         self.assertIn("768 cenas jogáveis + 100 briefs", dash)

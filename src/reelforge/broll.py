@@ -8,6 +8,7 @@ sidecar ``<file>.json`` with title/tags/license/source into the catalog.
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import unicodedata
@@ -27,7 +28,7 @@ STOPWORDS = {
 
 def _safe(path):
     text = str(path)
-    return "./" + text if text.startswith("-") and "/" not in text and chr(92) not in text else text
+    return "./" + text if text.startswith("-") else text
 
 
 def _tokens(text: str) -> set[str]:
@@ -41,6 +42,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
     root = Path(folder)
     if not root.exists():
         raise FileNotFoundError(f"b-roll folder not found: {root}")
+    if not root.is_dir():
+        raise ValueError(f"b-roll folder is not a directory: {root}")
     assets: list[dict[str, Any]] = []
     for path in sorted(root.rglob("*")):
         if path.suffix.lower() not in MEDIA_SUFFIXES or not path.is_file():
@@ -93,6 +96,10 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
     """
     if mode not in {"pip", "fullscreen", "split"}:
         raise ValueError("mode must be pip, fullscreen or split")
+    if not math.isfinite(every_seconds) or every_seconds <= 0:
+        raise ValueError("every_seconds must be finite and > 0")
+    if not math.isfinite(slot_duration) or slot_duration <= 0:
+        raise ValueError("slot_duration must be finite and > 0")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     slots: list[dict[str, Any]] = []
     next_allowed = 3.0
@@ -128,15 +135,30 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
 
 
 def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Path, *,
-                        preset: str = "reels", fps: int = 30) -> list[str]:
+                        preset: str = "reels", fps: int = 30,
+                        mode: str | None = None) -> list[str]:
     """FFmpeg command compositing planned B-roll over an edited base video.
 
     ``pip`` keeps the speaker full-frame with a rounded-corner-look inset;
     ``fullscreen`` covers the frame during the slot; ``split`` stacks B-roll
     on top and speaker below. Audio always comes from the base.
     """
+    if mode is not None and mode not in {"pip", "fullscreen", "split"}:
+        raise ValueError("mode must be pip, fullscreen or split")
     width, height = PRESETS[preset]
     slots = [s for s in plan.get("slots", []) if s.get("asset")]
+    for slot in slots:
+        try:
+            start, end = float(slot["start"]), float(slot["end"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError(f"b-roll slot lacks numeric start/end: {slot!r}") from error
+        if not (math.isfinite(start) and math.isfinite(end)) or start < 0 or end <= start:
+            raise ValueError(
+                f"b-roll slot must satisfy 0 <= start < end (finite): {slot!r}")
+        slot_mode = mode or slot.get("mode", plan.get("mode", "pip"))
+        if slot_mode not in {"pip", "fullscreen", "split"}:
+            raise ValueError(
+                f"unknown b-roll mode {slot_mode!r}; use pip, fullscreen or split")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(base)]
     for slot in slots:
@@ -151,8 +173,8 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         parts: list[str] = [base_chain + "[base]"]
         current = "[base]"
         for i, slot in enumerate(slots, start=1):
-            mode = slot.get("mode", plan.get("mode", "pip"))
-            if mode == "fullscreen":
+            slot_mode = mode or slot.get("mode", plan.get("mode", "pip"))
+            if slot_mode == "fullscreen":
                 parts.append(
                     f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
                     f"crop={width}:{height},fps={fps},setsar=1,"
@@ -160,7 +182,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                     f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB[b{i}]"
                 )
                 x = y = "0"
-            elif mode == "split":
+            elif slot_mode == "split":
                 half = height // 2
                 parts.append(
                     f"[{i}:v]scale={width}:{half}:force_original_aspect_ratio=increase,"

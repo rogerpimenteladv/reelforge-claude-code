@@ -23,7 +23,7 @@ CHECKLIST = [
     "music ducking + SFX cue mix",
     "prompt/scene library (counted)",
     "interactive dashboard",
-    "Claude Code + Codex Desktop workflow (Windows and Mac)",
+    "Claude Code + Codex Desktop workflow (Windows/Mac)",
     "zero-dependency core + tests/CI",
     "Portuguese-first",
     "MCP server for any agent",
@@ -53,7 +53,7 @@ PROJECTS: dict[str, dict[str, Any]] = {
                      False, False, False, False],
     },
     "OpenMotion": {
-        "stars": 20052, "prompt_library": 300,
+        "stars": 20271, "prompt_library": 300,
         "features": [False, False, True, True, True, True, False, True,
                      False, False, True, True, True, False, False, False,
                      True, False, False, False],
@@ -119,7 +119,8 @@ def benchmark_markdown() -> str:
     lines = [
         "# ReelForge benchmark — feature checklist vs. adoption",
         "",
-        f"Checked {report['checked']}. {report['method']}",
+        f"Checked {report['checked']}; star counts refreshed 2026-12-18 "
+        f"to match the ecosystem catalog snapshot. {report['method']}",
         "",
         "| Project | Checklist | Prompt/scene library | Stars (adoption) |",
         "| --- | ---: | ---: | ---: |",

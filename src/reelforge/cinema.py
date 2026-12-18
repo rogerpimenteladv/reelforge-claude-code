@@ -142,7 +142,7 @@ def render_command(plan: dict, output: str) -> list[str]:
     return ["ffmpeg", "-y", "-filter_complex", ffmpeg_filtergraph(plan),
             "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-r", "30",
-            ("./" + output if output.startswith("-") and "/" not in output else output)]
+            ("./" + output if output.startswith("-") else output)]
 
 def html_player(plan: dict) -> str:
     data = json.dumps(plan).replace("</", "<\\/")

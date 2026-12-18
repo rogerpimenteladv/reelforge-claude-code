@@ -170,7 +170,10 @@ not like, you edit one number and re-render. That is the whole point:
   archetypes x 8 techniques) with executable canvas previews:
   **868 counted prompts/scenes** (`reelforge prompts`, `reelforge scenes`).
 - **24 one-command styles** (`reelforge styles`, `render --style`):
-  caption + color grade + punch-in cadence + music/SFX density recipes.
+  `render --style` applies the style's color grade only. The caption
+  style, punch-in cadence and music/SFX density are a recipe listed by
+  `reelforge styles` that you (or the agent) apply in the captions,
+  plan and mix steps — they are not applied by `render --style` itself.
 - **Approval sheet + self-check** (`reelforge approval`, `reelforge qa`):
   a frame at every cut to approve before rendering; pauses, hook, pace,
   fillers, caption size, loudness and B-roll budget as pass/fail evidence.
@@ -225,16 +228,18 @@ the full pipeline on the bundled example transcript.
 ## Quick start (Mac)
 
 ```bash
-./install.sh   # brew installs FFmpeg if missing, then pip + doctor
-pip install reelforge-claude-code
-reelforge doctor
+./install.sh   # brew installs FFmpeg/Python 3.11+ if missing, then pip install + reelforge doctor
 ```
+
+That one command already installs the package and runs the doctor —
+no separate `pip install` or `reelforge doctor` step after it.
 
 Then reopen **Claude Code Desktop** or **Codex Desktop**, open this
 folder, drop a video in `input/`, and ask for the edit as above
 (`/reelforge-claude-code:edit-video` in Claude Code; in Codex, describe the mode in chat).
-The by-hand pipeline is identical, with `.venv/bin/reelforge` and
-forward-slash paths.
+The by-hand pipeline is identical, with the plain `reelforge` command
+and forward-slash paths. (`.venv/bin/reelforge` only applies if you
+created a `.venv` yourself — the Mac flow does not create one.)
 
 ## Transcription
 
@@ -263,10 +268,10 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.17 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.18 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (111 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (144 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and

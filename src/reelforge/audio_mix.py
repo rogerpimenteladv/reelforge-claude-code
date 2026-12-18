@@ -15,7 +15,7 @@ from typing import Any
 
 def _safe(path: str | Path) -> str:
     text = str(path)
-    return "./" + text if text.startswith("-") and "/" not in text and "\\" not in text else text
+    return "./" + text if text.startswith("-") else text
 
 
 SFX_RECIPES = {
@@ -64,6 +64,14 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                       has_audio: bool = True,
                       duration: float | None = None) -> list[str]:
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
+    for name, value, rule in (
+            ("music_volume", music_volume, lambda v: v >= 0),
+            ("duck_threshold", duck_threshold, lambda v: v >= 0),
+            ("duck_ratio", duck_ratio, lambda v: v >= 1)):
+        if not math.isfinite(value) or not rule(value):
+            raise ValueError(f"{name} must be finite and in range: {value!r}")
+    if duration is not None and (not math.isfinite(duration) or duration <= 0):
+        raise ValueError(f"duration must be finite and > 0: {duration!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(video)]
     inputs = 1

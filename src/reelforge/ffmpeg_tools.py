@@ -7,6 +7,7 @@ list, printed with ``--dry-run``, and safe to paste into PowerShell (Windows) or
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import sys
 import subprocess
@@ -82,7 +83,7 @@ def _safe_output_path(path: str | Path) -> str:
 
 def _safe_input_path(path: str | Path) -> str:
     text = str(path)
-    if text.startswith("-") and "/" not in text and "\\" not in text:
+    if text.startswith("-"):
         return "./" + text
     return text
 
@@ -126,6 +127,10 @@ def build_filter_graph(
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if fit not in {"cover", "contain", "blur"}:
         raise ValueError("fit must be cover, contain or blur")
+    if edited_duration is not None and (
+            not math.isfinite(edited_duration) or edited_duration <= 0):
+        raise ValueError(
+            f"edited_duration must be finite and > 0: {edited_duration!r}")
     width, height = PRESETS[preset]
     if segments is not None and len(segments) == 0:
         raise ValueError("EDL has no segments; refusing to render the whole video")

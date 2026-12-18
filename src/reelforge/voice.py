@@ -20,18 +20,22 @@ import wave
 from pathlib import Path
 from typing import Any
 
-def _powershell_quote(command) -> str:
-    """Paste-safe for PowerShell: single quotes, '' escapes an apostrophe.
+_PS_SAFE = re.compile(r"^[A-Za-z0-9_@%+=:,./\\-]+$")
 
-    list2cmdline is cmd.exe quoting: in PowerShell "$(...)" and "$HOME"
-    inside double quotes would execute/expand when pasted.
+
+def _powershell_quote(command) -> str:
+    """Paste-safe for PowerShell: allowlist raw, else single quotes.
+
+    Only inert tokens (paths/flags/numbers) stay unquoted; anything with
+    $, `, ;, &, |, (), {}, quotes, spaces or newlines is single-quoted
+    ('' escapes an apostrophe), so "$(...)", "$HOME" or "; rm ..." in
+    user text can never execute or expand when pasted. list2cmdline is
+    cmd.exe quoting and is NOT safe in PowerShell.
     """
     parts = []
     for arg in command:
         arg = str(arg)
-        if arg and not any(c in arg for c in " \t'\"") and not arg.startswith("-"):
-            parts.append(arg)
-        elif arg.startswith("-") and " " not in arg and "'" not in arg:
+        if _PS_SAFE.match(arg):
             parts.append(arg)
         else:
             parts.append("'" + arg.replace("'", "''") + "'")
@@ -93,23 +97,44 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
 
 def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     """Quality-check a WAV reference sample with the standard library."""
-    with wave.open(str(path), "rb") as handle:
-        channels, width, rate, frames = (
+    count = clipped_n = silent_n = 0
+    peak = sumsq = 0.0
+    try:
+        handle_cm = wave.open(str(path), "rb")
+    except wave.Error as error:
+        raise ValueError(f"invalid WAV sample: {error}") from error
+    with handle_cm as handle:
+        channels, width, rate = (
             handle.getnchannels(), handle.getsampwidth(),
-            handle.getframerate(), handle.getnframes(),
+            handle.getframerate(),
         )
-        raw = handle.readframes(frames)
-    if width != 2:
-        raise ValueError("reference sample must be 16-bit PCM WAV")
-    samples = struct.unpack(f"<{len(raw) // 2}h", raw)
-    mono = samples[::channels] if channels > 1 else samples
-    if not mono:
+        if channels <= 0:
+            raise ValueError("reference sample has no audio channels")
+        if rate <= 0:
+            raise ValueError("reference sample has an invalid sample rate")
+        if width != 2:
+            raise ValueError("reference sample must be 16-bit PCM WAV")
+        # Duration/stats come from samples actually read, in chunks: a
+        # forged header claiming hours over a tiny file must not pass.
+        while True:
+            raw = handle.readframes(65536)
+            if not raw:
+                break
+            samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
+            usable = len(samples) - len(samples) % channels
+            for s in samples[:usable:channels]:
+                count += 1
+                peak = max(peak, abs(s))
+                sumsq += s * s
+                clipped_n += abs(s) >= 32760
+                silent_n += abs(s) < 328
+    if not count:
         raise ValueError("empty audio sample")
-    peak = max(abs(s) for s in mono) / 32768
-    rms = math.sqrt(sum(s * s for s in mono) / len(mono)) / 32768
-    clipped = sum(1 for s in mono if abs(s) >= 32760) / len(mono)
-    silent = sum(1 for s in mono if abs(s) < 328) / len(mono)
-    duration = frames / rate
+    peak /= 32768
+    rms = math.sqrt(sumsq / count) / 32768
+    clipped = clipped_n / count
+    silent = silent_n / count
+    duration = count / rate
     issues = []
     if duration < 6:
         issues.append("sample shorter than 6s; record 30-120s of clean speech")
@@ -197,7 +222,8 @@ def provider_plan(provider: str, *, sample: str, script: str,
     elif provider == "openvoice":
         plan["commands"] = [
             "# 1) synthesize base speech with your TTS of choice, then:",
-            f"# 2) convert tone color with OpenVoice using reference {sample}",
+            "# 2) convert tone color with OpenVoice using reference "
+            + re.sub(r"[\r\n]+", " ", sample),
             "# See docs/VOICE.md for the converter script template.",
         ]
     else:  # elevenlabs
@@ -218,7 +244,8 @@ def provider_plan(provider: str, *, sample: str, script: str,
         f"file 'voice-{chunk['index']:03d}.wav'\n" for chunk in chunks)
     plan["join_command"] = quote(
         ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
-         "-i", "work/voice-list.txt", "-c", "copy", output])
+         "-i", "work/voice-list.txt", "-c", "copy",
+         "./" + output if output.startswith("-") else output])
     return plan
 
 

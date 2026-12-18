@@ -63,7 +63,7 @@ class InitAndCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "CLAUDE.md").write_text("mine", encoding="utf-8")
             self.assertEqual(cli.main(["init", tmp]), 2)
-            self.assertEqual(Path(tmp, "CLAUDE.md").read_text(), "mine")
+            self.assertEqual(Path(tmp, "CLAUDE.md").read_text(encoding='utf-8'), "mine")
             self.assertEqual(cli.main(["init", tmp, "--force"]), 0)
 
     def test_numeric_validation(self):

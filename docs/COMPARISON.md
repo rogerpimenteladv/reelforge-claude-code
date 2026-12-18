@@ -1,6 +1,9 @@
 # ReelForge vs. the field — an honest comparison
 
-Checked on GitHub on 2026-12-16. Star counts move; the point is the
+Checked on GitHub on 2026-12-16; star counts for HyperFrames,
+video-shotcraft and OpenMotion refreshed 2026-12-18 to match the
+[BENCHMARK.md](BENCHMARK.md) / ecosystem catalog snapshot (the other
+counts remain the 2026-12-16 approximations). Star counts move; the point is the
 shape of each project, not a trophy table. ReelForge does **not** claim
 to have surpassed these projects overall — several are years ahead in
 community and motion graphics. It claims a specific niche and tries to
@@ -8,11 +11,11 @@ be the best tool *for that niche*: **Claude Code + Codex Desktop
 (Windows and Mac) + talking-head video + Portuguese-first +
 reviewable JSON + zero Python dependencies + fully local.**
 
-| Project | Stars (2026-12-16) | What it is great at | Where ReelForge differs |
+| Project | Stars (see snapshot note above) | What it is great at | Where ReelForge differs |
 | --- | ---: | --- | --- |
-| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | ~107,900 | HTML-to-video motion graphics, huge ecosystem, Studio app | ReelForge is not a motion-graphics engine; it is a deterministic talking-head pipeline (EDL JSON, word captions, pause cuts) with no Node/browser render stack |
-| [Vincentwei1021/video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) | ~27,400 | Cinematic product promos with Remotion shot recipes | ReelForge edits *your recorded footage*; no Remotion license/runtime, FFmpeg only |
-| [nexu-io/openmotion](https://github.com/nexu-io/openmotion) | ~20,000 | Full-stack agentic motion studio, 300+ guides | ReelForge is deliberately small: stdlib Python + FFmpeg, auditable in an afternoon |
+| [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | 108,040 | HTML-to-video motion graphics, huge ecosystem, Studio app | ReelForge is not a motion-graphics engine; it is a deterministic talking-head pipeline (EDL JSON, word captions, pause cuts) with no Node/browser render stack |
+| [Vincentwei1021/video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) | 27,405 | Cinematic product promos with Remotion shot recipes | ReelForge edits *your recorded footage*; no Remotion license/runtime, FFmpeg only |
+| [nexu-io/openmotion](https://github.com/nexu-io/openmotion) | 20,271 | Full-stack agentic motion studio, 300+ guides | ReelForge is deliberately small: stdlib Python + FFmpeg, auditable in an afternoon |
 | [0xsline/OpenChatCut](https://github.com/0xsline/OpenChatCut) | ~3,600 | Conversational editor with multi-track timeline UI | ReelForge has no timeline GUI to learn; the timeline is JSON in Git |
 | [nateherkai/herk-edit-kit](https://github.com/nateherkai/herk-edit-kit) | ~3,600 | 15 editing skills for Codex/Claude Code | ReelForge ships the executable pipeline under the skill, with tests and CI on Windows, macOS and Ubuntu |
 | [Vincentwei1021/video-talkcraft](https://github.com/Vincentwei1021/video-talkcraft) | ~2,900 | Voiceover explainer motion design | ReelForge targets recorded speech, captions remapped after cuts, PT-BR first |
@@ -50,7 +53,7 @@ The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
 one tested feature at a time.
 
 
-## Studio update (v1.0, 2026-12-16; current v6.4.17)
+## Studio update (v1.0, 2026-12-16; current v6.4.18)
 
 ReelForge ships a studio storyboard planner, kinetic typography, ASS
 motion graphics, a license-aware B-roll engine, a consent-first

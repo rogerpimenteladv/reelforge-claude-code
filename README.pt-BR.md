@@ -106,9 +106,11 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 ## Começo rápido (Mac)
 
 ```bash
-./install.sh   # brew instala Python 3.11+/FFmpeg se faltarem, depois pip + doctor
-reelforge doctor
+./install.sh   # brew instala Python 3.11+/FFmpeg se faltarem, depois pip install + reelforge doctor
 ```
+
+Esse comando já instala o pacote e roda o doctor — não precisa de
+`pip install` nem `reelforge doctor` separados depois dele.
 
 Reabra o **Claude Code Desktop** ou o **Codex Desktop**, abra esta
 pasta, coloque um vídeo em `input/` e peça a edição como acima
@@ -126,7 +128,7 @@ mesmo fluxo via `AGENTS.md` + MCP). Sequência completa: docs/FLOW.md.
 
 ## Status honesto
 
-O ReelForge está na **v6.4.17**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 111 testes passando.
+O ReelForge está na **v6.4.18**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 144 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 A qualidade da edição é controlável; views e viralização não são, e este

@@ -33,29 +33,49 @@ function Install-WithWinget($id, $label) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         throw "winget not found, so $label cannot be installed automatically. Install 'App Installer' from the Microsoft Store (or $label manually), then rerun this installer."
     }
-    winget install -e --id $id --accept-source-agreements --accept-package-agreements
-    # winget returns non-zero when the package is already installed /
-    # no upgrade applies; that is success for our purposes.
-    if ($LASTEXITCODE -ne 0) { Write-Host "$label already present or no upgrade (winget exit $LASTEXITCODE); continuing." }
+    # Out-Host: keep winget's stdout out of this function's return value.
+    winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host
+    $exitCode = $LASTEXITCODE
     Refresh-Path
+    # winget also returns non-zero when the package is already
+    # installed / no upgrade applies, so a non-zero exit is only
+    # tolerated by the caller AFTER it verifies the binary resolves.
+    return $exitCode
 }
 
 $python = Get-RealPython
 if (-not $python) {
     Write-Host "Missing Python 3.11+ - installing via winget..." -ForegroundColor Cyan
-    Install-WithWinget "Python.Python.3.12" "Python 3.12"
+    $wingetExit = Install-WithWinget "Python.Python.3.12" "Python 3.12"
     $python = Get-RealPython
     if (-not $python) {
-        throw "Python 3.11+ was installed but is not on PATH yet. Close and reopen PowerShell, then rerun the installer."
+        throw "Python 3.11+ still does not resolve after winget (exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install Python 3.12 manually and rerun."
     }
+    if ($wingetExit -ne 0) { Write-Host "Python already present (winget exit $wingetExit); continuing because a real Python 3.11+ resolves." }
 }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
     -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
     Write-Host "Missing FFmpeg/FFprobe - installing via winget (once)..." -ForegroundColor Cyan
-    Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
+    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
+    $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    if ($missing.Count -gt 0) {
+        throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
+    }
+    if ($wingetExit -ne 0) { Write-Host "FFmpeg already present (winget exit $wingetExit); continuing because ffmpeg and ffprobe resolve." }
 }
+# Python 3.11-3.12 is the supported range for the [transcribe] extra
+# (faster-whisper wheels). A newer Python is NOT rejected: try the
+# extra, and if it cannot install, fall back to the core package with
+# a clear warning instead of aborting the whole install.
+$pyVersion = (& $python -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))").Trim()
 & $python -m pip install --user --upgrade "reelforge-claude-code[transcribe]"
-Assert-LastExit "pip install reelforge-claude-code"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "WARNING: reelforge-claude-code[transcribe] could not be installed on Python $pyVersion." -ForegroundColor Yellow
+    Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
+    Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
+    & $python -m pip install --user --upgrade reelforge-claude-code
+    Assert-LastExit "pip install reelforge-claude-code (core fallback)"
+}
 # pip --user puts reelforge.exe in the user Scripts folder, which is often
 # NOT on PATH: add it persistently (user scope) and to this session.
 $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))").Trim()

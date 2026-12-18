@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\""
+            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || true"
           }
         ]
       }

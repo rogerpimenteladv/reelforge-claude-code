@@ -1,9 +1,10 @@
 ---
 allowed-tools: Bash(reelforge:*), Read, Write
 description: Full studio edit — storyboard, kinetic type, motion, B-roll, voice/3D plan
+argument-hint: [video/style details]
 ---
 
-Run the ReelForge Studio workflow on the video in `input/`:
+Run the ReelForge Studio workflow on the video in `input/`. Details: $ARGUMENTS
 
 1. `reelforge doctor`, `reelforge probe`, transcribe with word timings.
 2. `reelforge plan work/transcript.json --punch-in -o work/edl.json` for the EDL; show cuts before rendering.

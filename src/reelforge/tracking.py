@@ -20,18 +20,32 @@ from .core import PRESETS
 
 def _safe(path: str | Path) -> str:
     text = str(path)
-    return "./" + text if text.startswith("-") and "/" not in text and "\\" not in text else text
+    return "./" + text if text.startswith("-") else text
+
+
+def _validate_detection(row: Any, index: int = 0) -> dict[str, float]:
+    if not isinstance(row, dict):
+        raise ValueError(f"detection #{index} is not an object: {row!r}")
+    det = {}
+    for key in ("t", "x", "y", "w", "h"):
+        value = row.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"detection #{index} {key} must be a number: {value!r}")
+        if not math.isfinite(value):
+            raise ValueError(f"detection #{index} {key} must be finite: {value!r}")
+        det[key] = float(value)
+    if det["t"] < 0 or det["w"] <= 0 or det["h"] <= 0:
+        raise ValueError(
+            f"detection #{index} must satisfy t >= 0, w > 0, h > 0: {row!r}")
+    return det
 
 
 def load_detections(path: str | Path) -> list[dict[str, float]]:
     data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     rows = data.get("detections", data) if isinstance(data, dict) else data
-    detections = []
-    for row in rows:
-        detections.append({
-            "t": float(row["t"]), "x": float(row["x"]), "y": float(row["y"]),
-            "w": float(row["w"]), "h": float(row["h"]),
-        })
+    if not isinstance(rows, list):
+        raise ValueError("detections must be a JSON list of {t, x, y, w, h}")
+    detections = [_validate_detection(row, i) for i, row in enumerate(rows)]
     detections.sort(key=lambda d: d["t"])
     if not detections:
         raise ValueError("no face detections in file")
@@ -41,9 +55,14 @@ def load_detections(path: str | Path) -> list[dict[str, float]]:
 def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
                 deadband_px: float = 6.0) -> list[dict[str, float]]:
     """Exponential smoothing + deadband so the crop never jitters."""
+    if not math.isfinite(alpha) or not 0 < alpha <= 1:
+        raise ValueError("alpha must be finite and within (0, 1]")
+    if not math.isfinite(deadband_px) or deadband_px < 0:
+        raise ValueError("deadband_px must be finite and >= 0")
     smoothed: list[dict[str, float]] = []
     cx = cy = None
-    for det in detections:
+    for index, det in enumerate(detections):
+        det = _validate_detection(det, index)
         center_x, center_y = det["x"] + det["w"] / 2, det["y"] + det["h"] / 2
         if cx is None:
             cx, cy = center_x, center_y
@@ -136,6 +155,9 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
 def callout_anchor(detection: dict[str, float], *, source_width: int,
                    source_height: int) -> dict[str, float]:
     """Normalized callout position beside the face (never over eyes/mouth)."""
+    if source_width <= 0 or source_height <= 0:
+        raise ValueError("source_width/source_height must be > 0")
+    detection = _validate_detection(detection)
     x = (detection["x"] + detection["w"]) / source_width
     y = (detection["y"] + detection["h"] * 0.4) / source_height
     return {"x": round(min(max(x + 0.06, 0.08), 0.92), 3),
@@ -155,7 +177,9 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
     cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     capture = cv2.VideoCapture(str(source))
-    fps = capture.get(cv2.CAP_PROP_FPS) or 30
+    fps = capture.get(cv2.CAP_PROP_FPS)
+    if not fps or not math.isfinite(fps) or fps <= 0:
+        fps = 30
     step = max(int(fps * every_seconds), 1)
     detections, index = [], 0
     while True:

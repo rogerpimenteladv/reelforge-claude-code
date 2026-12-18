@@ -5,7 +5,10 @@
 .DESCRIPTION
   Default mode only reports what is missing. Pass -Install to install
   Python 3.12 and FFmpeg through winget, create a local .venv, install
-  ReelForge into it and run `reelforge doctor`.
+  ReelForge into it (with the [transcribe] extra when it can install,
+  core-only with a warning otherwise) and run `reelforge doctor`.
+  Run this from a clone of the repo, never from the Claude Code plugin
+  cache (use the plugin-root install.ps1 there instead).
 
   After installing, close and reopen Claude Code Desktop so it inherits
   the updated PATH.
@@ -21,6 +24,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+
+# Refuse to run inside the Claude Code plugin cache: an editable
+# install + .venv there is wiped/replaced on plugin updates and the
+# plugin commands call plain 'reelforge' from PATH, not this venv.
+# The plugin-root install.ps1 is the supported path there.
+$normalizedRoot = ($RepoRoot.Path -replace "/", "\").ToLowerInvariant()
+if ($normalizedRoot -match "\\\.claude\\plugins\\cache(\\|$)") {
+    throw "This copy of ReelForge is inside the Claude Code plugin cache ($($RepoRoot.Path)), so an editable .venv install here would be lost on plugin updates. Run the plugin-root installer instead: powershell -ExecutionPolicy Bypass -File `"$($RepoRoot.Path)\install.ps1`""
+}
 
 function Get-RealPython {
     # Validate by executing (real Store Python passes, the stub does not).
@@ -40,6 +52,21 @@ function Get-RealPython {
 }
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
+}
+function Refresh-Path {
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
+                [System.Environment]::GetEnvironmentVariable("Path", "User")
+}
+function Install-WithWinget($id, $label) {
+    # Same contract as install.ps1: winget also returns non-zero when
+    # the package is already installed / no upgrade applies, so the
+    # caller tolerates a non-zero exit only after verifying the
+    # binary actually resolves on the refreshed PATH.
+    # Out-Host: keep winget's stdout out of this function's return value.
+    winget install --id $id --exact --accept-source-agreements --accept-package-agreements | Out-Host
+    $exitCode = $LASTEXITCODE
+    Refresh-Path
+    return $exitCode
 }
 
 function Test-Tool {
@@ -83,18 +110,21 @@ if ((-not $hasPython -or -not $hasFfmpeg -or -not $hasFfprobe) -and -not $hasWin
 
 if (-not $hasPython) {
     Write-Host "Installing Python 3.12..."
-    winget install --id Python.Python.3.12 --exact --accept-source-agreements --accept-package-agreements
-    Assert-LastExit "winget install Python"
+    $wingetExit = Install-WithWinget "Python.Python.3.12" "Python 3.12"
+    if (-not (Get-RealPython)) {
+        throw "Python 3.11+ still does not resolve after winget (exit $wingetExit). Close and reopen PowerShell, then rerun with -Install; if it persists, install Python 3.12 manually and rerun."
+    }
+    if ($wingetExit -ne 0) { Write-Host "Python already present (winget exit $wingetExit); continuing because a real Python 3.11+ resolves." }
 }
 if (-not $hasFfmpeg -or -not $hasFfprobe) {
     Write-Host "Installing FFmpeg..."
-    winget install --id Gyan.FFmpeg --exact --accept-source-agreements --accept-package-agreements
-    Assert-LastExit "winget install FFmpeg"
+    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
+    $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    if ($missing.Count -gt 0) {
+        throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun with -Install; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
+    }
+    if ($wingetExit -ne 0) { Write-Host "FFmpeg already present (winget exit $wingetExit); continuing because ffmpeg and ffprobe resolve." }
 }
-
-# Refresh PATH for this session so the freshly installed tools resolve.
-$env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
-            [System.Environment]::GetEnvironmentVariable("Path", "User")
 
 Push-Location $RepoRoot
 try {
@@ -118,8 +148,14 @@ try {
     }
     & ".venv\Scripts\python.exe" -m pip install --upgrade pip
     Assert-LastExit "pip upgrade"
-    & ".venv\Scripts\python.exe" -m pip install -e .
-    Assert-LastExit "pip install -e ."
+    & ".venv\Scripts\python.exe" -m pip install -e ".[transcribe]"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "WARNING: the [transcribe] extra could not be installed in this .venv." -ForegroundColor Yellow
+        Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
+        Write-Host "(faster-whisper) will be UNAVAILABLE until the extra installs (Python 3.11-3.12)." -ForegroundColor Yellow
+        & ".venv\Scripts\python.exe" -m pip install -e .
+        Assert-LastExit "pip install -e . (core fallback)"
+    }
     Write-Host "`nRunning reelforge doctor:"
     & ".venv\Scripts\reelforge.exe" doctor
     Assert-LastExit "reelforge doctor"
@@ -129,6 +165,7 @@ try {
 
 Write-Host "`nDone. The CLI lives in .venv\Scripts\reelforge.exe; the plugin commands call plain 'reelforge',"
 Write-Host "so either add .venv\Scripts to your PATH or also run install.ps1 (pip --user + persistent PATH)."
-Write-Host "Close and reopen Claude Code Desktop, open this folder, and ask Claude to run"
-Write-Host "/doctor then /edit-video (inside this clone), or /reelforge-claude-code:doctor"
-Write-Host "and /reelforge-claude-code:onboard when installed as a plugin."
+Write-Host "Close and reopen Claude Code Desktop and open this folder. Inside this clone the"
+Write-Host "short form works: /edit-video. For the ReelForge check use the namespaced"
+Write-Host "/reelforge-claude-code:doctor (plain /doctor is Claude Code's built-in diagnostic,"
+Write-Host "NOT ReelForge), and /reelforge-claude-code:onboard for first-run onboarding."

@@ -428,6 +428,10 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
     if not words:
         raise ValueError("cannot analyze an empty transcript")
     duration = max(word.end for word in words)
+    if duration <= 0:
+        raise ValueError(
+            "transcript has no positive duration (word timings are all "
+            "0-0); re-transcribe with real word timestamps")
     speaking = sum(word.end - word.start for word in words)
     pauses = [
         {

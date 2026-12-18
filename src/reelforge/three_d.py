@@ -21,7 +21,9 @@ from typing import Any
 
 def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
                      duration: float = 6.0) -> str:
-    """Self-contained Three.js hero scene (import map + module script)."""
+    """Three.js hero scene (import map + module script; loads Three.js
+
+    from the unpkg CDN, so first open needs network — not self-contained)."""
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("3d duration must be finite and > 0")
     safe_title = json.dumps(title).replace("</", "<\\/")

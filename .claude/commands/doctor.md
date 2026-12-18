@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(reelforge:*), Bash(powershell:*), Bash(*install.sh*), Read, Write
+allowed-tools: Bash(reelforge:*), Read, Write
 description: Check that Python, FFmpeg and FFprobe are ready on this machine (Windows or Mac)
 ---
 
@@ -7,9 +7,13 @@ Run `reelforge doctor` and explain the result in plain language.
 
 - If `reelforge` itself is not found (CLI missing, not just FFmpeg):
   install it first — Windows: `powershell -ExecutionPolicy Bypass -File
-  "${CLAUDE_PLUGIN_ROOT}/scripts/windows/Setup-ReelForge.ps1" -Install`;
-  Mac: `"${CLAUDE_PLUGIN_ROOT}/install.sh"`. The pip package alone does
-  not install this plugin's commands/skills/agents.
+  "${CLAUDE_PLUGIN_ROOT}/install.ps1"` (the installer at the plugin
+  root, never an editable install inside the plugin cache);
+  Mac: `sh "${CLAUDE_PLUGIN_ROOT}/install.sh"` (via `sh`, so it does
+  not depend on the exec bit). The pip package alone does not install
+  this plugin's commands/skills/agents. These installers are
+  deliberately not pre-approved in `allowed-tools`: the permission
+  prompt is the user's consent — never work around it.
 - If FFmpeg or FFprobe is missing, same installers above (winget/brew).
 - Either way, reopen Claude Code Desktop / Codex Desktop afterwards so
   it inherits the updated PATH.
@@ -19,8 +23,10 @@ Run `reelforge doctor` and explain the result in plain language.
   built-in diagnostic, NOT ReelForge. (Opening a clone of this repo
   also exposes short forms, except where a built-in shadows them.)
 - Transcription needs the optional extra:
-  `pip install "reelforge-claude-code[transcribe]"` (installers include
-  it; a plain `pip install reelforge-claude-code` does not).
+  `pip install "reelforge-claude-code[transcribe]"` (the installers
+  include it, falling back to the core package with a clear warning if
+  the extra cannot install on that Python; a plain
+  `pip install reelforge-claude-code` does not include it).
 - The QA hook needs a POSIX shell on Windows (Git Bash, bundled with
   Git for Windows); without it the hook may error — install Git or
   ignore/disable the hook, renders are unaffected.

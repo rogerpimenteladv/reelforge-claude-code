@@ -62,7 +62,9 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         return get_scene(str(arguments.get("id", "")))
     if name == "reelforge_ecosystem":
         from . import ecosystem as eco
-        mode = int(arguments.get("mode") or 0)
+        mode = arguments.get("mode") or 0
+        if isinstance(mode, bool) or not isinstance(mode, int) or mode not in (0, 1, 2, 3):
+            raise ValueError(f"mode must be an integer 0-3: {mode!r}")
         return eco.onboard_plan(mode) if mode else {"modes": eco.MODES, "catalog": eco.catalog()}
     if name == "reelforge_benchmark":
         return benchmark_report()
@@ -77,8 +79,12 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
                  "palette": pal}
                 for n, (d, e, c, pal) in CINEMA_TEMPLATES.items()]
     if name == "reelforge_cinema_plan":
-        return cinema_plan(str(arguments.get("title", "REELFORGE")),
-                           list(arguments.get("templates", [])))
+        templates = arguments.get("templates", [])
+        if not isinstance(templates, list) or not all(
+                isinstance(t, str) for t in templates):
+            raise ValueError(
+                f"templates must be a list of template names: {templates!r}")
+        return cinema_plan(str(arguments.get("title", "REELFORGE")), templates)
     raise ValueError(f"unknown tool {name}")
 
 

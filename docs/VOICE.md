@@ -30,6 +30,91 @@ the local providers.
 | OpenVoice | local | Tone-color conversion over a base TTS |
 | ElevenLabs | cloud | Instant/professional cloning; paid; rights + disclosure rules apply |
 
+## OpenVoice converter template
+
+OpenVoice is not a TTS and ReelForge does not bundle it: it converts
+the *tone color* of speech a base TTS already synthesized, using your
+consented reference sample. `reelforge voice plan --provider openvoice`
+therefore emits a two-step plan per chunk — (1) synthesize base speech
+with a TTS of your choice, (2) convert tone color with OpenVoice.
+Step 2 is yours to run; the template below is the converter script
+that plan points to. Adapt paths, and check the upstream OpenVoice
+repo for the current API, checkpoint download and license before use.
+
+What you must provide (none of this ships with ReelForge):
+
+- Python environment with OpenVoice installed from upstream
+  (`pip install openvoice` per the plan's install hint — verify
+  against the upstream repo) plus its dependencies (e.g. PyTorch).
+- OpenVoice checkpoints downloaded from upstream (converter config +
+  weights, e.g. `checkpoints_v2/converter/`).
+- A base TTS that writes one WAV per script chunk (any engine you
+  have rights to use), and the consented reference sample that passed
+  `reelforge voice qa`.
+
+```python
+#!/usr/bin/env python3
+"""Convert base-TTS chunks to the reference tone color with OpenVoice.
+
+Usage:
+  python openvoice_convert.py --reference input/voz.wav \
+      --converter-dir checkpoints_v2/converter \
+      --base-dir work/base --out-dir work/voice
+Expects work/base/voice-000.wav, voice-001.wav, ... (one per chunk,
+as named in work/voice-plan.json) and writes the converted files with
+the same names into --out-dir. Template only: verify class/function
+names against the OpenVoice version you installed.
+"""
+import argparse
+from pathlib import Path
+
+from openvoice import se_extractor
+from openvoice.api import ToneColorConverter
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--reference", required=True, help="consented reference WAV")
+    ap.add_argument("--converter-dir", required=True,
+                    help="folder with config.json + checkpoint.pth")
+    ap.add_argument("--base-dir", default="work/base")
+    ap.add_argument("--out-dir", default="work/voice")
+    ap.add_argument("--device", default="cpu")  # or "cuda" if available
+    args = ap.parse_args()
+
+    converter = ToneColorConverter(
+        f"{args.converter_dir}/config.json", device=args.device)
+    converter.load_ckpt(f"{args.converter_dir}/checkpoint.pth")
+
+    # Speaker embedding of the target (reference) voice, extracted once.
+    target_se, _ = se_extractor.get_se(
+        args.reference, converter, target_dir="work/se", vad=False)
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for base_wav in sorted(Path(args.base_dir).glob("voice-*.wav")):
+        source_se, _ = se_extractor.get_se(
+            str(base_wav), converter, target_dir="work/se", vad=False)
+        converter.convert(
+            audio_src_path=str(base_wav),
+            src_se=source_se,
+            tgt_se=target_se,
+            output_path=str(out_dir / base_wav.name),
+            message="@ReelForge",  # watermark message, per upstream
+        )
+        print("converted", base_wav.name)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Then join the converted chunks in plan order (e.g. FFmpeg concat),
+mix under the edit, re-caption, and label the result as synthetic —
+same consent and disclosure rules as every other provider. If the
+upstream API differs in your installed version, fix the template to
+match upstream; ReelForge does not vendor or patch OpenVoice.
+
 Quality truth: clone fidelity depends on the model, the sample and the
 language. ReelForge guarantees the workflow, consent and QA — not that a
 clone is indistinguishable from the person, and it must never be used to

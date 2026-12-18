@@ -12,6 +12,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shlex
 import wave
 import platform
@@ -100,18 +101,23 @@ def _print_json(data: object) -> None:
     print(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))
 
 
+_PS_SAFE = re.compile(r"^[A-Za-z0-9_@%+=:,./\\-]+$")
+
+
 def _quote_cmd(command: list[str]) -> str:
     """Paste-safe command line for the current platform's shell.
 
-    Windows means PowerShell: single-quoted args ('' = apostrophe), so
-    "$(...)" / "$HOME" in user text can never execute or expand on paste
-    (list2cmdline is cmd.exe quoting and is NOT safe in PowerShell).
+    Windows means PowerShell: only inert allowlist tokens (paths, flags,
+    numbers) stay raw; anything else ($, `, ;, &, |, (), {}, quotes,
+    spaces, newlines) is single-quoted ('' = apostrophe), so "$(...)",
+    "$HOME" or "; rm ..." in user text can never execute or expand on
+    paste (list2cmdline is cmd.exe quoting, NOT safe in PowerShell).
     """
     if os.name == "nt":
         parts = []
         for arg in command:
             arg = str(arg)
-            if arg and not any(c in arg for c in " \t'\""):
+            if _PS_SAFE.match(arg):
                 parts.append(arg)
             else:
                 parts.append("'" + arg.replace("'", "''") + "'")
@@ -219,6 +225,7 @@ def cmd_extract_audio(args: argparse.Namespace) -> int:
 
 def cmd_plan(args: argparse.Namespace) -> int:
     _check_distinct(args.transcript, args.output)
+    _check_distinct(args.source, args.output)
     words = load_words(args.transcript)
     duration = args.duration
     if duration is None and args.source:
@@ -275,13 +282,22 @@ def cmd_captions(args: argparse.Namespace) -> int:
 
 def cmd_render(args: argparse.Namespace) -> int:
     _check_distinct(args.source, args.output)
+    _check_distinct(args.edl, args.output)
+    _check_distinct(args.captions, args.output)
+    _check_distinct(args.title_file, args.output)
+    for overlay in args.overlay_ass or []:
+        _check_distinct(overlay, args.output)
+    if args.style and args.grade != "none":
+        raise ValueError(
+            "--style and --grade cannot be combined (the style already "
+            "carries its grade); pass only one")
     info = probe(args.source)
     segments = None
     edited_duration = info["duration"]
     if args.edl:
         edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
         segments = segments_from_edl(edl)
-        edited_duration = float(edl.get("edited_duration") or edited_duration)
+        edited_duration = sum(s.duration for s in segments)
     command = build_render_command(
         args.source,
         args.output,
@@ -354,15 +370,16 @@ def cmd_title(args: argparse.Namespace) -> int:
 
 def cmd_preview(args: argparse.Namespace) -> int:
     out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    duration = probe(args.source)["duration"]
     for raw in args.times.split(","):
         at = _finite_float(raw)
         if at < 0:
             raise ValueError(f"preview time must be >= 0: {raw!r}")
         output = out_dir / f"frame-{at:07.2f}s.png"
-        duration = probe(args.source)["duration"]
+        _check_distinct(args.source, output)
         if duration and at >= duration:
             raise ValueError(f"preview time {at}s is beyond the video duration {duration}s")
+        out_dir.mkdir(parents=True, exist_ok=True)
         run_render(preview_command(args.source, output, at_seconds=at,
                                    safe_zones=not args.no_safe_zones))
         if not output.exists() or output.stat().st_size == 0:
@@ -376,11 +393,17 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
+        if sys.platform.startswith("win"):
+            venv_hint = ".venv\\Scripts\\python.exe -m pip install faster-whisper"
+        elif sys.platform == "darwin":
+            venv_hint = ".venv/bin/python -m pip install faster-whisper"
+        else:
+            venv_hint = ".venv/bin/python -m pip install faster-whisper"
         raise ToolMissing(
             "faster-whisper is not installed. Install the optional extra: "
             'pip install "reelforge-claude-code[transcribe]" '
-            "(on Windows, inside .venv: .venv\\Scripts\\python.exe -m pip "
-            "install faster-whisper). Transcription then runs 100% locally."
+            f"(inside .venv: {venv_hint}). "
+            "Transcription then runs 100% locally."
         ) from error
     import tempfile
 
@@ -414,14 +437,23 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
 
 def cmd_batch(args: argparse.Namespace) -> int:
     source_dir, output_dir = Path(args.input_dir), Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if not source_dir.is_dir():
+        raise ValueError(f"batch input is not a directory: {source_dir}")
     videos = sorted(
         path for path in source_dir.iterdir()
         if path.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm"}
+        and path.is_file()
     )
     if not videos:
         raise ValueError(f"no videos found in {source_dir}")
-    results, failures, used = [], [], set()
+    if not args.dry_run:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    # Seed with what already lives in the output folder: a batch must
+    # never overwrite an existing file (or a source, same-folder case).
+    used = ({p.name.lower() for p in output_dir.iterdir()}
+            if output_dir.is_dir() else set())
+    source_paths = {p.resolve() for p in videos}
+    results, failures = [], []
     for video in videos:
         output = output_dir / f"{video.stem}-final.mp4"
         if output.name.lower() in used:
@@ -430,6 +462,9 @@ def cmd_batch(args: argparse.Namespace) -> int:
         while output.name.lower() in used:
             output = output_dir / f"{video.stem}-final-{counter}.mp4"
             counter += 1
+        if output.resolve() in source_paths:
+            raise ValueError(
+                f"batch output would overwrite a source video: {output}")
         used.add(output.name.lower())
         try:
             info = probe(video)
@@ -491,9 +526,15 @@ def cmd_motion(args: argparse.Namespace) -> int:
                                          duration=args.duration, prefix=args.prefix,
                                          suffix=args.suffix, width=width, height=height)
     elif args.kind == "chart":
+        if not args.items.strip():
+            raise ValueError(
+                "motion chart needs --items 'label:10,outro:5'")
         items = []
         for raw in args.items.split(","):
-            label, _, value = raw.partition(":")
+            label, sep, value = raw.partition(":")
+            if not sep or not label.strip() or not value.strip():
+                raise ValueError(
+                    f"motion chart item must be 'label:value': {raw!r}")
             items.append((label.strip(), _finite_float(value)))
         content = motion_mod.bar_chart_ass(args.text, items, start=args.start,
                                            duration=args.duration + 2,
@@ -524,6 +565,11 @@ def cmd_kinetic(args: argparse.Namespace) -> int:
 def cmd_broll(args: argparse.Namespace) -> int:
     if args.action == "scan":
         catalog = broll_mod.scan_catalog(args.folder)
+        for asset in catalog:
+            _check_distinct(asset["path"], args.output)
+        if args.dry_run:
+            _print_json(catalog)
+            return 0
         if args.output:
             dump_json(catalog, args.output)
             print(f"{len(catalog)} assets cataloged -> {args.output}")
@@ -539,8 +585,16 @@ def cmd_broll(args: argparse.Namespace) -> int:
             words = remap_words(words, segments_from_edl(edl))
         catalog = (json.loads(Path(args.catalog).read_text(encoding="utf-8-sig"))
                    if args.catalog else broll_mod.scan_catalog(args.folder))
-        plan = broll_mod.plan_broll(words, catalog, mode=args.mode,
+        plan = broll_mod.plan_broll(words, catalog, mode=args.mode or "pip",
                                     every_seconds=args.every)
+        _check_distinct(args.transcript, args.output)
+        _check_distinct(args.edl, args.output)
+        _check_distinct(args.catalog, args.output)
+        for asset in catalog:
+            _check_distinct(asset.get("path"), args.output)
+        if args.dry_run:
+            _print_json(plan)
+            return 0
         if args.output:
             dump_json(plan, args.output)
             print(f"{len(plan['slots'])} b-roll slots "
@@ -552,9 +606,13 @@ def cmd_broll(args: argparse.Namespace) -> int:
              usage="reelforge broll render --plan work/broll.json "
                    "--base output/final.mp4 -o output/final-broll.mp4")
     _check_distinct(args.base, args.output)
+    _check_distinct(args.plan, args.output)
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
+    for slot in plan.get("slots", []):
+        _check_distinct(slot.get("asset"), args.output)
     command = broll_mod.build_broll_command(args.base, plan, args.output,
-                                            preset=args.preset)
+                                            preset=args.preset,
+                                            mode=args.mode)
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
@@ -566,6 +624,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
 
 def cmd_voice(args: argparse.Namespace) -> int:
     if args.action == "consent":
+        _check_distinct(args.sample, args.output)
         manifest = voice_mod.consent_manifest(
             speaker=args.speaker, owner=args.owner, purpose=args.purpose,
             sample=args.sample, commercial=args.commercial)
@@ -576,11 +635,20 @@ def cmd_voice(args: argparse.Namespace) -> int:
             _print_json(manifest)
         return 0
     if args.action == "qa":
+        _require(args, "sample",
+                 usage="reelforge voice qa --sample work/voice-sample.wav")
         _print_json(voice_mod.analyze_wav_sample(args.sample))
         return 0
     if args.action == "providers":
         _print_json(voice_mod.PROVIDERS)
         return 0
+    _require(args, "sample",
+             usage="reelforge voice plan --sample work/voice-sample.wav "
+                   "--text '...'")
+    _check_distinct(args.sample, args.output)
+    _check_distinct(args.script, args.output)
+    _check_distinct(args.sample, args.voice_output)
+    _check_distinct(args.script, args.voice_output)
     script = Path(args.script).read_text(encoding="utf-8-sig") if args.script else args.text
     if not script or not script.strip():
         raise ValueError("voice plan needs non-empty --text or --script")
@@ -638,7 +706,15 @@ def cmd_prompts_export(args: argparse.Namespace) -> int:
 
 def cmd_tracking(args: argparse.Namespace) -> int:
     if args.action == "detect":
+        _require(args, "source",
+                 usage="reelforge tracking detect --source input/source.mp4 "
+                       "-o work/detections.json")
         _check_distinct(args.source, args.output)
+        if args.dry_run:
+            print(f"dry-run: would detect faces in {args.source} "
+                  f"(local OpenCV Haar, boxes only) -> "
+                  f"{args.output or 'stdout'}")
+            return 0
         result = tracking_mod.detect_faces_opencv(args.source)
         if args.output:
             dump_json(result, args.output)
@@ -654,6 +730,8 @@ def cmd_tracking(args: argparse.Namespace) -> int:
                  usage="reelforge tracking render --source input/source.mp4 "
                        "--detections work/detections.json -o output/tracked.mp4")
         _check_distinct(args.source, args.output)
+    _check_distinct(args.detections, args.output)
+    _check_distinct(args.source, args.output)
     detections = tracking_mod.load_detections(args.detections)
     info = probe(args.source) if args.source else {}
     width = args.width or info.get("width")
@@ -663,6 +741,9 @@ def cmd_tracking(args: argparse.Namespace) -> int:
     path = tracking_mod.crop_path(detections, source_width=int(width),
                                   source_height=int(height), preset=args.preset)
     if args.action == "plan":
+        if args.dry_run:
+            _print_json(path)
+            return 0
         if args.output:
             dump_json(path, args.output)
             print(f"{len(path['keyframes'])} crop keyframes -> {args.output}")
@@ -682,6 +763,8 @@ def cmd_tracking(args: argparse.Namespace) -> int:
 
 
 def cmd_retakes(args: argparse.Namespace) -> int:
+    _check_distinct(args.transcript, args.output)
+    _check_distinct(args.edl, args.output)
     words = load_words(args.transcript)
     report = retake_mod.detect_retakes(words, threshold=args.threshold)
     if args.edl:
@@ -715,12 +798,16 @@ def cmd_mix(args: argparse.Namespace) -> int:
              usage="reelforge mix render --video output/final.mp4 "
                    "--music assets/music.mp3 -o output/final-mix.mp4")
     _check_distinct(args.video, args.output)
+    _check_distinct(args.music, args.output)
+    _check_distinct(args.studio, args.output)
     cues = []
     if args.studio:
         plan = json.loads(Path(args.studio).read_text(encoding="utf-8-sig"))
         cues = mix_mod.cue_sheet_from_studio(plan)
         for cue in cues:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
+            _check_distinct(target, args.output)
+            _check_distinct(cue.get("path"), args.output)
             if not target.exists() and not args.dry_run:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 run_render(mix_mod.synth_sfx_command(cue["kind"], target))
@@ -742,6 +829,8 @@ def cmd_scenes(args: argparse.Namespace) -> int:
     if args.action == "stats":
         _print_json(scenes_mod.library_stats())
         return 0
+    if args.action in {"show", "preview", "search"} and not args.value:
+        raise ValueError(f"usage: reelforge scenes {args.action} <id-or-term>")
     if args.action == "show":
         _print_json(scenes_mod.get_scene(args.value))
         return 0
@@ -779,6 +868,8 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
 
 def cmd_styles(args: argparse.Namespace) -> int:
     if args.action == "show":
+        if not args.value:
+            raise ValueError("usage: reelforge styles show <style-id>")
         _print_json(styles_mod.get_style(args.value))
         return 0
     for style in styles_mod.STYLES.values():
@@ -809,15 +900,22 @@ def cmd_qa(args: argparse.Namespace) -> int:
 def cmd_approval(args: argparse.Namespace) -> int:
     _check_distinct(getattr(args,'source',None), args.output); _check_distinct(getattr(args,'edl',None), args.output)
     edl = _load_optional(args.edl)
+    segments = segments_from_edl(edl)  # normalized/validated first
     frames = []
     out = Path(args.output)
     frame_dir = out.parent / (out.stem + "-frames")
+    for position, segment in enumerate(segments):
+        _check_distinct(args.source, frame_dir / f"cut-{position:03d}.jpg")
+        _check_distinct(args.edl, frame_dir / f"cut-{position:03d}.jpg")
+        _check_distinct(out, frame_dir / f"cut-{position:03d}.jpg")
     frame_dir.mkdir(parents=True, exist_ok=True)
-    for position, segment in enumerate(edl.get("segments", [])):
-        at = (float(segment["start"]) + float(segment["end"])) / 2
+    safe = lambda p: "./" + str(p) if str(p).startswith("-") else str(p)
+    for position, segment in enumerate(segments):
+        at = (segment.start + segment.end) / 2
         frame = frame_dir / f"cut-{position:03d}.jpg"
         run_render(["ffmpeg", "-hide_banner", "-y", "-ss", f"{at:.3f}",
-                    "-i", args.source, "-frames:v", "1", "-q:v", "4", str(frame)])
+                    "-i", safe(args.source), "-frames:v", "1", "-q:v", "4",
+                    safe(frame)])
         frames.append(f"{frame_dir.name}/{frame.name}")
     out.write_text(qa_mod.approval_sheet_html(edl, frames), encoding="utf-8")
     print(f"approval sheet ({len(frames)} cuts) -> {out}")
@@ -855,6 +953,11 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 def cmd_ecosystem(args: argparse.Namespace) -> int:
     from . import ecosystem as eco
     if args.action == "onboard":
+        if args.mode not in (1, 2, 3):
+            raise ValueError(
+                "usage: reelforge ecosystem onboard --mode 1|2|3 "
+                "(1 reference+narration, 2 edit with reference, "
+                "3 from scratch)")
         print(json.dumps(eco.onboard_plan(args.mode), indent=2, ensure_ascii=False, allow_nan=False))
     else:
         print(json.dumps(eco.catalog(args.mode or None), indent=2, ensure_ascii=False, allow_nan=False))
@@ -869,6 +972,10 @@ def cmd_cinema(args: argparse.Namespace) -> int:
     templates = args.templates.split(",") if args.templates else None
     plan = cinema_mod.build_plan(args.title, templates, args.seconds)
     if args.action == "plan":
+        if args.dry_run:
+            print(json.dumps(plan, indent=2, ensure_ascii=False,
+                             allow_nan=False))
+            return 0
         if args.output:
             dump_json(plan, args.output)
             print(f"cinema plan ({len(plan['scenes'])} scenes) -> {args.output}")
@@ -878,15 +985,18 @@ def cmd_cinema(args: argparse.Namespace) -> int:
         return 0
     if args.action == "player":
         args.output = args.output or "cinema.html"
+        if args.dry_run:
+            print(f"dry-run: would write cinema player -> {args.output}")
+            return 0
         target = Path(args.output)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(cinema_mod.html_player(plan), encoding="utf-8")
         print(args.output); return 0
     args.output = args.output or "cinema.mp4"
-    require_tool("ffmpeg")
     cmd = cinema_mod.render_command(plan, args.output)
     if args.dry_run:
         print(_quote_cmd(cmd)); return 0
+    require_tool("ffmpeg")
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(cmd, check=True); print(args.output); return 0
 
@@ -1043,7 +1153,8 @@ def build_parser() -> argparse.ArgumentParser:
     broll.add_argument("--catalog")
     broll.add_argument("--transcript")
     broll.add_argument("--edl")
-    broll.add_argument("--mode", choices=["pip", "fullscreen", "split"], default="pip")
+    broll.add_argument("--mode", choices=["pip", "fullscreen", "split"], default=None,
+                       help="plan: slot mode (default pip); render: override the plan mode")
     broll.add_argument("--every", type=_finite_float, default=7.0)
     broll.add_argument("--base")
     broll.add_argument("--plan")
@@ -1220,7 +1331,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: not a valid WAV file: {error}", file=sys.stderr)
         return 2
     except (ToolMissing, ValueError, FileNotFoundError, OSError,
-            RuntimeError, KeyError, TypeError, AttributeError) as error:
+            RuntimeError, KeyError, TypeError, AttributeError,
+            OverflowError, ZeroDivisionError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 

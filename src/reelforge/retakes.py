@@ -89,6 +89,10 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
                 kept.append({"start": round(start, 3), "end": round(end, 3),
                              "duration": round(end - start, 3),
                              "zoom": segment.get("zoom", 1.0)})
+    if not kept:
+        raise ValueError(
+            "retake removals would delete the whole edit; refusing to "
+            "produce an empty EDL (review the removals/threshold)")
     for i, segment in enumerate(kept):
         segment["index"] = i
     edited = sum(s["duration"] for s in kept)

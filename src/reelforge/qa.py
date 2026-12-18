@@ -10,10 +10,14 @@ and DaVinci Resolve.
 from __future__ import annotations
 
 import html
+import math
+import re
 from pathlib import Path
 from urllib.parse import quote
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
+
+from .core import segments_from_edl
 
 
 def self_check(*, edl: dict[str, Any] | None = None,
@@ -27,12 +31,14 @@ def self_check(*, edl: dict[str, Any] | None = None,
         checks.append({"check": name, "pass": bool(ok), "detail": detail})
 
     if edl:
-        kept = edl.get("edited_duration", 0)
-        source = edl.get("source_duration", 0) or 1
+        segments = segments_from_edl(edl)  # normalized; never trust totals
+        kept = sum(s.duration for s in segments)
+        source = edl.get("source_duration", 0) or kept or 1
+        if not math.isfinite(source) or source <= 0:
+            raise ValueError(f"EDL source_duration must be finite and > 0: {source!r}")
         add("pause-cut ratio sane", 0.3 <= kept / source <= 1.0,
             f"kept {kept:.1f}s of {source:.1f}s ({kept / source:.0%})")
-        longest = max((s["end"] - s["start"] for s in edl.get("segments", [])),
-                      default=0)
+        longest = max((s.duration for s in segments), default=0)
         add("no dead segment > 12s", longest <= 12, f"longest segment {longest:.1f}s")
     if analysis:
         hook = analysis.get("hook_first_3s", "")
@@ -65,14 +71,19 @@ def self_check(*, edl: dict[str, Any] | None = None,
 
 
 def _with_timeline(edl):
+    """Normalize via segments_from_edl: validated segments, recomputed
+    edited_duration and timeline — forged totals/indexes never pass."""
     cursor = 0.0
     segments = []
-    for segment in edl.get("segments", []):
-        duration = float(segment["end"]) - float(segment["start"])
-        segments.append({**segment, "timeline_start": cursor,
-                         "timeline_end": cursor + duration})
-        cursor += duration
-    return {**edl, "segments": segments}
+    for index, segment in enumerate(segments_from_edl(edl)):
+        segments.append({
+            "index": index, "start": segment.start, "end": segment.end,
+            "duration": round(segment.duration, 3), "zoom": segment.zoom,
+            "timeline_start": cursor,
+            "timeline_end": cursor + segment.duration})
+        cursor += segment.duration
+    return {**edl, "segments": segments,
+            "edited_duration": round(cursor, 3)}
 
 
 def approval_sheet_html(edl: dict[str, Any], frames: list[str],
@@ -106,14 +117,15 @@ def _tc(seconds: float, fps: int = 30) -> str:
 
 def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
     edl = _with_timeline(edl)
-    lines = [f"TITLE: {title}", "FCM: NON-DROP FRAME", ""]
+    clean = lambda text: re.sub(r"[\r\n]+", " ", str(text))
+    lines = [f"TITLE: {clean(title)}", "FCM: NON-DROP FRAME", ""]
     for segment in edl.get("segments", []):
         n = int(segment.get("index", 0)) + 1
         lines.append(
             f"{n:03d}  AX       V     C        "
             f"{_tc(segment['start'])} {_tc(segment['end'])} "
             f"{_tc(segment['timeline_start'])} {_tc(segment['timeline_end'])}")
-        lines.append(f"* FROM CLIP NAME: {edl.get('source', 'source.mp4')}")
+        lines.append(f"* FROM CLIP NAME: {clean(edl.get('source', 'source.mp4'))}")
     return "\n".join(lines) + "\n"
 
 
@@ -127,7 +139,11 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
             f'          <asset-clip ref="r2" offset="{segment["timeline_start"]:.3f}s" '
             f'name="segment-{xml_escape(str(segment.get("index", "")), {'"': '&quot;'})}" start="{segment["start"]:.3f}s" '
             f'duration="{duration:.3f}s"/>')
-    total = edl.get("edited_duration", 0)
+    total = edl["edited_duration"]
+    source_duration = edl.get("source_duration", total)
+    if not math.isfinite(source_duration) or source_duration <= 0:
+        raise ValueError(
+            f"EDL source_duration must be finite and > 0: {source_duration!r}")
     raw_source = str(edl.get("source", "source.mp4"))
     source = xml_escape(raw_source, {'"': "&quot;"})
     try:
@@ -138,7 +154,7 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
 <fcpxml version="1.10">
   <resources>
     <format id="r1" name="FFVideoFormat{width}x{height}p{fps}" frameDuration="1/{fps}s" width="{width}" height="{height}"/>
-    <asset id="r2" name="{source}" start="0s" duration="{edl.get('source_duration', total):.3f}s" hasVideo="1" hasAudio="1" format="r1">
+    <asset id="r2" name="{source}" start="0s" duration="{source_duration:.3f}s" hasVideo="1" hasAudio="1" format="r1">
       <media-rep kind="original-media" src="{xml_escape(source_uri, {'"': '&quot;'})}"/>
     </asset>
   </resources>

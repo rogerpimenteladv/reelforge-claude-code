@@ -26,20 +26,33 @@ install will not see FFmpeg.
 
 ## 2. Open the project in Claude Code Desktop
 
-Open this repository folder. Claude Code reads `CLAUDE.md`, the
-6 skills in `.claude/skills/`, the 15 slash commands in
-`.claude/commands/` and the 6 agents in `.claude/agents/`
-automatically (or install the plugin: `/plugin marketplace add
-rogerpimenteladv/reelforge-claude-code`).
+Two ways in — pick one:
+
+- **Plugin (recommended):** in Claude Code Desktop, run
+  `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`,
+  then `/plugin install reelforge-claude-code@reelforge`. Plugin
+  commands are namespaced: `/reelforge-claude-code:doctor`,
+  `/reelforge-claude-code:edit-video`, and so on.
+- **Repo clone, no plugin:** open this repository folder. Claude Code
+  reads `CLAUDE.md`, the 6 skills in `.claude/skills/`, the 15 slash
+  commands in `.claude/commands/` and the 6 agents in
+  `.claude/agents/` automatically, and the commands take their short
+  forms (`/edit-video`, `/captions`, …). There is no short `/doctor`
+  for ReelForge in this mode — plain `/doctor` is Claude Code's
+  built-in; run `reelforge doctor` in the terminal instead.
 
 ## 3. Edit a video by prompt
 
 1. Put your recording in `input\` (for example `input\source.mp4`).
-2. Run `/reelforge-claude-code:doctor` once (plain `/doctor` is Claude Code's built-in) to confirm the machine is ready.
-3. Run:
+2. Confirm the machine is ready once: with the plugin,
+   `/reelforge-claude-code:doctor`; in a clone without the plugin,
+   `reelforge doctor` in the terminal (plain `/doctor` is Claude
+   Code's built-in, not ReelForge).
+3. Run (plugin form shown; in a clone without the plugin the short
+   form is `/edit-video`):
 
    ```text
-   /edit-video reels — cinematic gold captions, tight pause cuts,
+   /reelforge-claude-code:edit-video reels — cinematic gold captions, tight pause cuts,
    show me the plan before rendering, never cover my face.
    ```
 

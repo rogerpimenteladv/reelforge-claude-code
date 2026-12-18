@@ -1,5 +1,39 @@
 # Changelog
 
+## 6.4.18
+
+- Audit loop (5 parallel fronts, none clean). Code: PowerShell
+  paste-quoting allowlist (metacharacters `;`/`&`/`$(...)`/backtick
+  executed on paste), every command now refuses output = any of its
+  inputs (mix/render/broll/retakes/voice/tracking/batch collisions),
+  `--dry-run` honored by cinema player, broll scan/plan and tracking
+  (it wrote files), `broll render --mode` honored, `--style` + `--grade`
+  is an error instead of silent precedence, finite/range validation
+  for detections, B-roll slots, mix parameters and EDL durations
+  (NaN/Infinity reached FFmpeg graphs), voice WAV QA measures real
+  samples (forged headers passed), dash-prefixed paths with separators
+  fixed in every builder, EDL normalized in approval/export/QA,
+  clear errors for missing flags, MCP argument types validated,
+  `benchmark_markdown()` identical to docs/BENCHMARK.md. Plugin/
+  installers: `/doctor` no longer sends Windows users to an editable
+  install inside the plugin cache without `[transcribe]`;
+  onboard/doctor `allowed-tools` no longer pre-approve any
+  `git clone`/`pip install`/PowerShell (consent prompt restored);
+  install.sh probes Homebrew prefixes on a clean Mac, pins
+  python@3.12, persists PATH in ~/.zprofile; both installers fall
+  back to the core package with a clear warning when `[transcribe]`
+  cannot install; install.ps1 verifies ffmpeg/ffprobe after winget;
+  QA hook regex matches quoted `reelforge.exe` and
+  `python -m reelforge render`, never errors the Bash chain;
+  `.gitattributes` for Windows/Mac line endings; PEP 639 license.
+  Docs/dashboard: `render --style` honestly applies the color grade
+  only, Windows plugin install steps completed and namespacing
+  qualified, Mac quick start de-duplicated, OpenVoice converter
+  template added to VOICE.md, COMPARISON/dashboard stars aligned to
+  the 2026-12-18 snapshot, QA card no longer promises MP4 checks,
+  builder labels name required assets, share card image added.
+  Dashboard v41, 144 tests.
+
 ## 6.4.17
 
 - Audit loop (5 parallel fronts, none clean): `mix` without music always
