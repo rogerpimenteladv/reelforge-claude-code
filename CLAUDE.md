@@ -64,3 +64,6 @@ First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-
 - Install inside Claude Code Desktop: add this repo as a plugin
   marketplace, or `pip install reelforge-claude-code` for the CLI/MCP.
   FFmpeg must be on PATH on Windows and Mac alike.
+
+
+Full user sequence: docs/FLOW.md (install -> ecosystem choice -> 3 modes -> QA loop -> delivery). Dynamic workflows/loop/connectors: docs/WORKFLOWS.md.

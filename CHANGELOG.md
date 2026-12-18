@@ -1,3 +1,6 @@
+## 6.4.0
+- Self-audit gaps: dashboard v21 nav links to ecosystem/flow, FLOW/WORKFLOWS linked from AGENTS.md and CLAUDE.md, README.pt-BR complete flow, install.sh for macOS.
+
 ## 6.3.0
 - Complete user flow explained everywhere: docs/FLOW.md (install -> ecosystem choice -> 3 modes step by step -> QA loop -> delivery), README flow section, dashboard v20 section 14.
 

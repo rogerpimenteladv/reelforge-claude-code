@@ -87,3 +87,13 @@ vai prometê-las.
 MIT © 2026 Roger Pimentel. Projeto open-source independente, sem
 afiliação ou endosso da Anthropic. Claude e Claude Code são marcas da
 Anthropic.
+
+
+## Fluxo completo (passo a passo)
+Instalar dentro do app (Claude Code Desktop ou Codex Desktop, Windows
+ou Mac) -> primeira interação oferece os 13 repositórios companheiros
+(você escolhe, licenças conferidas) -> escolha 1 de 3 modos:
+1) Referência + narração + clonagem de voz; 2) Editar com referência;
+3) Editar do zero (24 estilos, 52 templates cinema, 768 cenas).
+Envie só o que o modo pede; agentes analisam, superam, renderizam e
+rodam o loop de QA até passar. Sequência completa: docs/FLOW.md.

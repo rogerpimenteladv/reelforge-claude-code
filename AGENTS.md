@@ -31,3 +31,6 @@ Every mode ends in the QA loop: render -> approval sheet + safe zones
 + caption sync + loudness + reference-match -> fix -> re-render, until
 QA passes or the user stops. Show the plan before rendering. Never
 promise virality, followers or perfect cloning.
+
+
+Full user sequence: docs/FLOW.md (install -> ecosystem choice -> 3 modes -> QA loop -> delivery). Dynamic workflows/loop/connectors: docs/WORKFLOWS.md.
