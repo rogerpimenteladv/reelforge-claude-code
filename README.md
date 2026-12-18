@@ -74,7 +74,7 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
    reopen Claude Code Desktop, and run `/doctor`.
 
-## Cinema engine (v4.5) — 52 templates, 28 live demos
+## Cinema engine — 52 templates, 28 live demos
 
 Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix
 reveal, dashboard flythrough, neon finance, editorial collage, color morph,

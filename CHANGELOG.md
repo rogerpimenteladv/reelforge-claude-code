@@ -1,3 +1,6 @@
+## 6.4.1
+- Dashboard v22: v4.5/v3.0 titles updated to v6.4; README cinema heading de-versioned.
+
 ## 6.4.0
 - Self-audit gaps: dashboard v21 nav links to ecosystem/flow, FLOW/WORKFLOWS linked from AGENTS.md and CLAUDE.md, README.pt-BR complete flow, install.sh for macOS.
 
