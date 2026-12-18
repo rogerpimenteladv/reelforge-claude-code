@@ -64,7 +64,7 @@ class McpTests(unittest.TestCase):
         self.assertEqual(init["result"]["serverInfo"]["name"],
                          "reelforge-claude-code")
         listing = handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        self.assertEqual(len(listing["result"]["tools"]), 8)
+        self.assertEqual(len(listing["result"]["tools"]), 9)
         stats = call_tool("reelforge_stats", {})
         self.assertEqual(stats["counted_total"], 868)
         self.assertEqual(len(call_tool("reelforge_styles", {})), 24)

@@ -8,7 +8,7 @@ plan + license manifest + PiP/fullscreen/split compositing, voice-clone
 studio (consent, sample QA, XTTS/F5/OpenVoice/ElevenLabs plans), 3D
 scene generation (Three.js + Blender Cycles + shot lists), a 100-prompt
 bank in 17 categories, safe-zone previews, batch renders and an
-interactive dashboard — operated from Claude Code Desktop on Windows.
+interactive dashboard — operated from Claude Code/Codex Desktop on Windows and Mac.
 
 Next, in rough order:
 

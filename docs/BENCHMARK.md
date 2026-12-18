@@ -28,7 +28,7 @@ Checked 2026-12-16. Feature cells = shipped + verifiable in the public repo/READ
 11. music ducking + SFX cue mix
 12. prompt/scene library (counted)
 13. interactive dashboard
-14. Windows-first Claude Code Desktop workflow
+14. Claude Code + Codex Desktop workflow (Windows/Mac)
 15. zero-dependency core + tests/CI
 16. Portuguese-first
 17. MCP server for any agent

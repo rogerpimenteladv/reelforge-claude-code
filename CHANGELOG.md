@@ -1,3 +1,6 @@
+## 6.1.0
+- Full-surface audit: README/CLAUDE/docs/dashboard aligned to v6 (3 modes, ecosystem, Codex, 15/6/6 counts), dashboard v18 with ecosystem section, MCP 9th tool reelforge_ecosystem.
+
 ## 6.0.0
 - 3-mode onboarding (reference+narration+voice clone / edit-with-reference / from scratch), companion ecosystem catalog with licenses and consent-gated installs, Codex Desktop support (AGENTS.md + .codex MCP config), 15 commands, 6 skills, 6 agents, orchestrator + QA loop engineering, docs/ECOSYSTEM.md.
 

@@ -39,6 +39,10 @@ TOOLS = [
     {"name": "reelforge_cinema_templates",
      "description": "52 cinema product-film templates",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "reelforge_ecosystem",
+     "description": "3 onboarding modes + companion repo catalog (consent-gated)",
+     "inputSchema": {"type": "object", "properties": {
+         "mode": {"type": "integer"}}}},
     {"name": "reelforge_cinema_plan",
      "description": "Build a cinema scene plan from template names",
      "inputSchema": {"type": "object", "properties": {
@@ -56,6 +60,10 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         return search_scenes(str(arguments.get("term", "")))[:20]
     if name == "reelforge_scene_show":
         return get_scene(str(arguments.get("id", "")))
+    if name == "reelforge_ecosystem":
+        from . import ecosystem as eco
+        mode = int(arguments.get("mode") or 0)
+        return eco.onboard_plan(mode) if mode else {"modes": eco.MODES, "catalog": eco.catalog()}
     if name == "reelforge_benchmark":
         return benchmark_report()
     if name == "reelforge_styles":

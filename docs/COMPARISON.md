@@ -26,7 +26,7 @@ dependencies + fully local.**
 - **Reviewability:** every cut is a number in `edl.json`; every caption
   is text; every render prints its exact FFmpeg command with `--dry-run`.
 - **Caption sync after cuts** is a tested invariant, not a hope.
-- **Windows-first:** winget setup, PowerShell scripts, PATH guidance,
+- **Desktop-first:** Claude Code + Codex, Windows/Mac setup, PATH guidance,
   CI on `windows-latest`, paths with spaces/accents treated as normal.
 - **Portuguese-first** prompt bank (34 briefs), docs and examples, with
   English alongside — most competitors are English- or Chinese-first.

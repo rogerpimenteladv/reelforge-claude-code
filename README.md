@@ -2,7 +2,7 @@
 
 # ReelForge for Claude Code
 
-**Edit video 100% through code, from Claude Code Desktop on Windows or Mac.**
+**Edit video 100% through code, from Claude Code Desktop and Codex Desktop, on Windows or Mac.**
 No timeline GUI, no dragging clips: you describe the edit, Claude runs a
 deterministic pipeline, and every decision lands in files you can read,
 diff and version in Git.
@@ -10,7 +10,7 @@ diff and version in Git.
 [![CI](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml/badge.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Windows-first](https://img.shields.io/badge/Windows-first-0078D6.svg)](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
+[![Claude Code + Codex Desktop](https://img.shields.io/badge/Claude_Code_%2B_Codex-Desktop_Windows_%7C_Mac-D4AF37.svg)](docs/ECOSYSTEM.md)
 [![PyPI](https://img.shields.io/pypi/v/reelforge-claude-code.svg)](https://pypi.org/project/reelforge-claude-code/)
 
 [Leia em português](README.pt-BR.md) ·
@@ -33,14 +33,35 @@ Or one command on Windows (installs FFmpeg via winget if missing):
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
 ```
 
+## Codex Desktop (Windows or Mac)
+
+Clone the repo, open it in Codex Desktop: `AGENTS.md` carries the same
+3 modes and rules, `.codex/config.toml` registers the ReelForge MCP
+server. `pip install reelforge-claude-code` provides the engine.
+
+## First interaction: choose 1 of 3 modes
+
+1. **Reference + narration** — send reference video(s), narration text
+   and a voice sample (consent); agents surpass the references and
+   clone the voice. `/onboard 1`
+2. **Edit with reference** — send reference(s) + raw video. `/remake`
+3. **Edit from scratch** — raw video + style choice (24 styles, 52
+   cinema templates, 768 scenes). `/edit-video`
+
+Companion ecosystem (rea-video, hypit, openmotion, OpenMontage, popost,
+reelmimic, MotionClone, capsule-cinema, BlendClone, video-remake-kit,
+VoiceStudio, HyperFrames, video-shotcraft): `reelforge ecosystem
+catalog` — offered at first run, installed only with your consent,
+licenses checked. See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
+
 ## Install inside Claude Code Desktop (Windows or Mac)
 
 ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 
 1. Add this repository as a plugin marketplace in Claude Code Desktop
    (`.claude-plugin/marketplace.json` ships in the repo), then install
-   the `reelforge-claude-code` plugin: 12 slash commands, 4 skills,
-   3 agents and a QA hook.
+   the `reelforge-claude-code` plugin: 15 slash commands, 6 skills,
+   6 agents and a QA hook.
 2. Install the engine the plugin drives: `pip install reelforge-claude-code`
    (provides the `reelforge` CLI and the MCP server, 8 tools).
 3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
@@ -93,7 +114,7 @@ not like, you edit one number and re-render. That is the whole point:
 - **Claude Code native** — ships `CLAUDE.md`, a `video-editing` skill
   and `/edit-video`, `/captions`, `/doctor` slash commands, so Claude
   Code Desktop knows the workflow and the guardrails.
-- **Windows-first setup** — one PowerShell script checks or installs
+- **Desktop setup (Windows + Mac)** — scripts check or install
   Python and FFmpeg via winget and creates the virtualenv.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. Every render can be printed with `--dry-run`.

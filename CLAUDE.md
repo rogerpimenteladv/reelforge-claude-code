@@ -48,7 +48,9 @@ anything.
 - Keep the CLI honest: a flag that exists must work; a feature that
   does not exist belongs in `docs/ROADMAP.md`, not in the README.
 
-## Cinema, commands, skills, agents (v5)
+## Cinema, commands, skills, agents (v6)
+
+First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-with-reference, 3 from scratch) and the companion ecosystem (`reelforge ecosystem catalog`, consent before install, AGPL external only). Orchestrator agent owns fan-out + QA loop. Same rules in Codex Desktop via AGENTS.md.
 
 - 52 cinema templates: `reelforge cinema templates|plan|player|render`.
   One idea per scene, easing on every movement, original assets only.
