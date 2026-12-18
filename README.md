@@ -216,8 +216,9 @@ Prefer the terminal? The same pipeline by hand:
 .venv\Scripts\reelforge.exe render input\source.mp4 output\final.mp4 --preset reels --edl work\edl.json --captions work\captions.ass --progress-bar
 ```
 
-No footage handy? `scripts\windows\Render-Example.ps1` synthesizes a
-test clip and runs the full pipeline on the bundled example transcript.
+No footage handy? `scripts/windows/Render-Example.ps1` (Windows) or
+`scripts/macos/render-example.sh` (Mac) synthesizes a test clip and runs
+the full pipeline on the bundled example transcript.
 
 ## Quick start (Mac)
 
@@ -251,6 +252,7 @@ hooks/                QA hook (Claude Code plugin)
 .claude-plugin/       Plugin + marketplace manifests
 .codex/               Codex Desktop MCP config (AGENTS.md rules)
 scripts/windows/      PowerShell setup and example render
+scripts/macos/        Mac example render (bash)
 install.ps1 / .sh      Windows (winget) / Mac (brew) one-command setup
 examples/             Example transcript and project file
 docs/                 Dashboard, FLOW, ECOSYSTEM, architecture, roadmap
@@ -259,10 +261,10 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.11 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.12 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (72 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (73 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and

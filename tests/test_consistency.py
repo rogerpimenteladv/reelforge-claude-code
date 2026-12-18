@@ -28,7 +28,7 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('72 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('73 unit tests',(ROOT/'README.md').read_text())
         self.assertIn('72 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
@@ -244,4 +244,21 @@ class Consistency(unittest.TestCase):
         for name in ['README.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()
             self.assertIn('Codex', t, name)
+    def test_prompt_bank_covers_mac_and_example_scripts(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'src'))
+        from reelforge.prompts import PROMPTS
+        mac = [pr for pr in PROMPTS if 'Mac' in pr['title'] + pr['prompt']]
+        self.assertGreaterEqual(len(mac), 3, 'prompt bank marketed Windows+Mac needs Mac prompts')
+        for pr in PROMPTS:
+            if pr['category'] == 'Começo rápido':
+                self.assertNotIn('Diagnóstico do Windows', pr['title'], pr['id'])
+                self.assertNotIn('doctor no Windows', pr['prompt'], pr['id'])
+        self.assertTrue((ROOT / 'scripts/windows/Render-Example.ps1').exists())
+        self.assertTrue((ROOT / 'scripts/macos/render-example.sh').exists())
+        readme = (ROOT / 'README.md').read_text()
+        self.assertIn('scripts/macos/render-example.sh', readme)
+        bank = (ROOT / 'docs/PROMPT-BANK.md').read_text()
+        self.assertIn('Windows, Mac e apps desktop', bank)
+        self.assertNotIn('## Windows e apps desktop', bank)
 if __name__ == '__main__': unittest.main()

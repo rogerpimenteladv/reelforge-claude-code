@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.4.12
+
+- Audit loop: the 100-brief prompt bank is marketed for Windows and Mac but
+  contained zero Mac prompts — the quick-start doctor/example briefs and the
+  whole "Windows e apps desktop" category were Windows-only, and the example
+  smoke script existed only as PowerShell. Briefs are now OS-neutral
+  (PowerShell/winget vs Terminal/brew, install.ps1 vs install.sh), the
+  category is "Windows, Mac e apps desktop", and
+  `scripts/macos/render-example.sh` mirrors the PowerShell example.
+  PROMPT-BANK.md and the dashboard prompt data regenerated; consistency
+  guard added. Dashboard v35, 73 tests.
+
 ## 6.4.11
 
 - Audit loop: dashboard sections 12 (ecosystem) and 13 (flow) used a plain

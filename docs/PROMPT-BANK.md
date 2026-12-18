@@ -12,12 +12,12 @@ _Do vídeo bruto ao MP4 final em um pedido_
 Edite em reels o vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto.
 ```
 
-### Diagnóstico do Windows (`doctor-windows`)
+### Diagnóstico do sistema (Windows e Mac) (`doctor-windows`)
 
 _Confirmar Python, FFmpeg e PATH_
 
 ```text
-Rode reelforge doctor no Windows — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o app (Claude Code ou Codex Desktop) depois.
+Rode reelforge doctor — se faltar algo, me diga exatamente o comando para instalar no meu sistema (PowerShell/winget no Windows, Terminal/brew no Mac) e lembre de reabrir o app (Claude Code ou Codex Desktop) depois.
 ```
 
 ### Testar sem gravar nada (`exemplo-sem-camera`)
@@ -25,7 +25,7 @@ Rode reelforge doctor no Windows — se faltar algo, me diga exatamente o comand
 _Rodar o exemplo sintético ponta a ponta_
 
 ```text
-Rode o script de exemplo em scripts/windows/Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work/ e output/.
+Rode o script de exemplo do meu sistema (scripts/windows/Render-Example.ps1 no Windows, scripts/macos/render-example.sh no Mac), confira a saída com reelforge probe e me explique cada arquivo gerado em work/ e output/.
 ```
 
 ### Analisar antes de cortar (`analise-antes-corte`)
@@ -258,22 +258,22 @@ _A/B de corte e legenda_
 Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda), nomeie final-a.mp4 e final-b.mp4 e compare duração, tamanho e frames lado a lado.
 ```
 
-## Windows e apps desktop
+## Windows, Mac e apps desktop
 
-### Instalar do zero no Windows (`instalar-windows`)
+### Instalar do zero (Windows e Mac) (`instalar-windows`)
 
-_Setup guiado com winget_
+_Setup guiado com winget ou brew_
 
 ```text
-Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
+Me guie pela instalação no meu sistema (install.ps1 no Windows, install.sh no Mac): primeiro o check sem instalar, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
 ```
 
 ### Pasta com espaços e acentos (`pasta-com-espacos`)
 
-_Caminhos reais do Windows_
+_Caminhos reais no Windows e no Mac_
 
 ```text
-Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos PowerShell com aspas corretas e confirme com probe antes de editar.
+Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos do meu terminal (PowerShell no Windows, Terminal no Mac) com aspas corretas e confirme com probe antes de editar.
 ```
 
 ### Transcrição local privada (`transcrever-local`)
