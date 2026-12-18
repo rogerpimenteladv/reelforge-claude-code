@@ -28,8 +28,8 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('71 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('71 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('72 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('72 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -47,8 +47,8 @@ class Consistency(unittest.TestCase):
         self.assertIn('Operating System :: MacOS',py)
         self.assertIn('macos-latest',(ROOT/'.github/workflows/ci.yml').read_text())
         dash=(ROOT/'docs/index.html').read_text()
-        self.assertLess(dash.index('12 · 3 modos'),dash.index('13 · O fluxo completo'))
-        self.assertLess(dash.index('13 · O fluxo completo'),dash.index('>14</span> Perguntas'))
+        self.assertLess(dash.index('>12</span> 3 modos'),dash.index('>13</span> O fluxo completo'))
+        self.assertLess(dash.index('>13</span> O fluxo completo'),dash.index('>14</span> Perguntas'))
         self.assertIn('assets/hero.webp',(ROOT/'README.pt-BR.md').read_text())
     def test_commands_reference_real_cli_and_both_os(self):
         # Found 2026-12-18 (v6.4.4): /distribute told the agent to run the
@@ -71,7 +71,7 @@ class Consistency(unittest.TestCase):
         if not list((ROOT/'.github/workflows').glob('*publish*')) and not list((ROOT/'.github/workflows').glob('*release*')):
             self.assertNotIn('Trusted Publishing',dash)
             self.assertNotIn('publica sozinha',dash)
-        self.assertIn('12 · 3 modos',dash); self.assertIn('13 · O fluxo completo',dash)
+        self.assertIn('>12</span> 3 modos',dash); self.assertIn('>13</span> O fluxo completo',dash)
         self.assertIn('"Galeria de legendas — demos animadas"',dash)
         pt=(ROOT/'README.pt-BR.md').read_text()
         self.assertLess(pt.index('## Fluxo completo'),pt.index('## Licença'))
@@ -234,6 +234,12 @@ class Consistency(unittest.TestCase):
         self.assertIn('types: [published]', pub_t)
         self.assertIn('Trusted Publishing', pub_t)
         self.assertIn('Trusted Publishing', dash)
+    def test_dashboard_section_headings_numbered(self):
+        dash = (ROOT/'docs/index.html').read_text()
+        heads = re.findall(r'<h2>(.*?)</h2>', dash)
+        self.assertGreaterEqual(len(heads), 14)
+        for h in heads:
+            self.assertRegex(h, r'^<span class="n">\d+b?</span> ', h)
     def test_modes_and_codex_everywhere(self):
         for name in ['README.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()

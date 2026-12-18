@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.4.11
+
+- Audit loop: dashboard sections 12 (ecosystem) and 13 (flow) used a plain
+  "12 ·" heading instead of the gold number span every other section has,
+  so they rendered unstyled and lost the number in the EN toggle. Fixed +
+  consistency guard (every dashboard h2 carries the numbered span).
+  Dashboard v34, 72 tests.
+
 ## 6.4.10
 
 - Audit loop: the v6.4.9 Codex fix missed variants — README.pt-BR still
