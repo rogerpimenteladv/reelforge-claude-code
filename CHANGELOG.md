@@ -1,3 +1,6 @@
+## 6.2.0
+- Loop audit: consistency test suite (counts/version/no-stale/Codex on every surface, 62 tests), docs/WORKFLOWS.md (dynamic workflows, subagent fan-out, loop engineering, connectors/MCP/plugins), build artifacts removed.
+
 ## 6.1.1
 - Second full-surface sweep: corrected stale counts/status left in README and README.pt-BR (v1.0.0/35 tests/Windows-only -> v6.1.1/58 tests/Windows+Mac) (MCP 9 tools, honest status v6.1.1, 58 tests), CLAUDE.md (15 commands/6 skills/6 agents, MCP 9), ECOSYSTEM.md, plugin/marketplace manifests (MCP 9), dashboard v19 cards/meta/FAQ (6 skills/6 agents, Windows+Mac), CLI description and benchmark label (Claude Code + Codex, Windows and Mac).
 
