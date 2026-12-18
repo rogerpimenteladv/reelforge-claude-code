@@ -88,7 +88,7 @@ def handle(request: dict[str, Any]) -> dict[str, Any] | None:
         result = {"protocolVersion": "2024-11-05",
                   "capabilities": {"tools": {}},
                   "serverInfo": {"name": "reelforge-claude-code",
-                                 "version": "3.0.0"}}
+                                 "version": __import__("reelforge").__version__}}
     elif method == "tools/list":
         result = {"tools": TOOLS}
     elif method == "tools/call":
