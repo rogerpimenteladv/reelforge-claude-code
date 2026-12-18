@@ -67,7 +67,7 @@ ponto: **a timeline é código.**
 - **Primeira interação em 3 modos** — (1) referência + narração + clone
   de voz com consentimento, (2) editar com referência, (3) editar do
   zero (24 estilos, 52 templates cinema, 768 cenas). No Claude Code,
-  `/onboard 1`, `/remake` e `/edit-video`; no Codex, escolha o modo no
+  `/reelforge-claude-code:onboard 1`, `/reelforge-claude-code:remake` e `/reelforge-claude-code:edit-video` (comandos do plugin são namespaced; `/doctor` puro é o built-in do Claude Code); no Codex, escolha o modo no
   chat (`AGENTS.md` + MCP, sem slash commands do ReelForge).
 - **Ecossistema companheiro** — rea-video, hypit, openmotion,
   OpenMontage, popost, reelmimic, MotionClone, capsule-cinema,
@@ -77,6 +77,15 @@ ponto: **a timeline é código.**
 - **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
   motor/MCP; no Windows, `install.ps1` verifica ou instala Python e
   FFmpeg via winget; no Mac, `./install.sh` verifica ou instala Python 3.11+ e FFmpeg via brew e instala o ReelForge via pip.
+- **Studio/motion/kinetic** — plano de cenas, lower thirds, contadores,
+  gráficos, callouts e tipografia cinética palavra a palavra.
+- **B-roll, voz e 3D** — slots de B-roll com manifesto de licença,
+  clone de voz com consentimento/QA, cenas Three.js e script Blender.
+- **Tracking, mix e retakes** — reframe seguindo o rosto, música com
+  ducking sidechain + SFX, remoção de retakes.
+- **Biblioteca contada** — 100 briefs + 768 cenas jogáveis (868),
+  52 templates cinema, 24 estilos, aprovação/exportação (CMX3600/
+  FCPXML), capa/SEO e dashboard interativo.
 - **Zero dependências Python** — só biblioteca padrão; o FFmpeg faz o
   trabalho pesado. Todo render pode ser exibido com `--dry-run`.
 
@@ -91,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -In
 Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 `input\` e peça:
 
-> /edit-video reels — legendas douradas cinematográficas, sem cobrir meu
+> /reelforge-claude-code:edit-video reels — legendas douradas cinematográficas, sem cobrir meu
 > rosto, me mostre o plano de cortes antes de renderizar.
 
 ## Começo rápido (Mac)
@@ -103,7 +112,7 @@ reelforge doctor
 
 Reabra o **Claude Code Desktop** ou o **Codex Desktop**, abra esta
 pasta, coloque um vídeo em `input/` e peça a edição como acima
-(`/edit-video` no Claude Code; no Codex, descreva o modo no chat).
+(`/reelforge-claude-code:edit-video` no Claude Code; no Codex, descreva o modo no chat).
 
 ## Fluxo completo (passo a passo)
 Instalar dentro do app (Claude Code Desktop ou Codex Desktop, Windows
@@ -117,7 +126,7 @@ mesmo fluxo via `AGENTS.md` + MCP). Sequência completa: docs/FLOW.md.
 
 ## Status honesto
 
-O ReelForge está na **v6.4.16**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 93 testes passando.
+O ReelForge está na **v6.4.17**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 111 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 A qualidade da edição é controlável; views e viralização não são, e este

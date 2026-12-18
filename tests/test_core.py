@@ -126,7 +126,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(command[-1], "out.mp4")
 
     def test_slugify(self):
-        self.assertEqual(slugify("Meu Vídeo Final!"), "meu-v-deo-final")
+        self.assertEqual(slugify("Meu Vídeo Final!"), "meu-video-final")
 
 
 if __name__ == "__main__":

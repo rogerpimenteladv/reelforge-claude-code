@@ -32,7 +32,7 @@ generation. Unknown licenses are flagged — verify before publishing.
 
 ## 3D (two honest tiers)
 
-- `3d three` — self-contained Three.js hero scene: gold particles,
+- `3d three` — Three.js hero scene (loads Three.js from CDN; needs network on first open): gold particles,
   orbiting camera, pedestal, ACES tone mapping. Stylized, instant.
 - `3d blender` — Blender Python with Cycles, HDRI-ready world lighting,
   PBR gold/dark materials, keyframed hero + cinematic camera. This is

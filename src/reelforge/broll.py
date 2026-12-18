@@ -24,6 +24,12 @@ STOPWORDS = {
 }
 
 
+
+def _safe(path):
+    text = str(path)
+    return "./" + text if text.startswith("-") and "/" not in text and chr(92) not in text else text
+
+
 def _tokens(text: str) -> set[str]:
     folded = unicodedata.normalize("NFKD", text.lower())
     folded = "".join(c for c in folded if not unicodedata.combining(c))
@@ -43,7 +49,7 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
         sidecar = path.with_suffix(path.suffix + ".json")
         if sidecar.exists():
             try:
-                meta = json.loads(sidecar.read_text(encoding="utf-8"))
+                meta = json.loads(sidecar.read_text(encoding="utf-8-sig"))
                 if not isinstance(meta, dict):
                     raise ValueError("sidecar is not a JSON object")
                 if not isinstance(meta.get("tags", []), list):
@@ -132,16 +138,18 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     width, height = PRESETS[preset]
     slots = [s for s in plan.get("slots", []) if s.get("asset")]
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    command = [ffmpeg, "-hide_banner", "-y", "-i", str(base)]
+    command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(base)]
     for slot in slots:
         if Path(slot["asset"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
             command += ["-loop", "1", "-t", f"{slot['end'] - slot['start']:.3f}"]
-        command += ["-i", str(slot["asset"])]
+        command += ["-i", _safe(slot["asset"])]
+    base_chain = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+                  f"crop={width}:{height},fps={fps},setsar=1,format=yuv420p")
     if not slots:
-        graph = f"[0:v]fps={fps},format=yuv420p[vout]"
+        graph = base_chain + "[vout]"
     else:
-        parts: list[str] = []
-        current = "[0:v]"
+        parts: list[str] = [base_chain + "[base]"]
+        current = "[base]"
         for i, slot in enumerate(slots, start=1):
             mode = slot.get("mode", plan.get("mode", "pip"))
             if mode == "fullscreen":
@@ -183,6 +191,6 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     command += [
         "-filter_complex", graph, "-map", "[vout]", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output),
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", _safe(output),
     ]
     return command

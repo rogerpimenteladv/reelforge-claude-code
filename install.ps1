@@ -34,7 +34,9 @@ function Install-WithWinget($id, $label) {
         throw "winget not found, so $label cannot be installed automatically. Install 'App Installer' from the Microsoft Store (or $label manually), then rerun this installer."
     }
     winget install -e --id $id --accept-source-agreements --accept-package-agreements
-    Assert-LastExit "winget install $label"
+    # winget returns non-zero when the package is already installed /
+    # no upgrade applies; that is success for our purposes.
+    if ($LASTEXITCODE -ne 0) { Write-Host "$label already present or no upgrade (winget exit $LASTEXITCODE); continuing." }
     Refresh-Path
 }
 
@@ -52,13 +54,14 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
     Write-Host "Missing FFmpeg/FFprobe - installing via winget (once)..." -ForegroundColor Cyan
     Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
 }
-& $python -m pip install --user --upgrade reelforge-claude-code
+& $python -m pip install --user --upgrade "reelforge-claude-code[transcribe]"
 Assert-LastExit "pip install reelforge-claude-code"
 # pip --user puts reelforge.exe in the user Scripts folder, which is often
 # NOT on PATH: add it persistently (user scope) and to this session.
-$scripts = (& $python -c "import site; print(site.getusersitepackages().replace('site-packages', 'Scripts'))").Trim()
+$scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))").Trim()
 $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
-if ($userPath -notlike "*$scripts*") {
+if (-not $userPath) { $userPath = "" }
+if (($userPath -split ";") -notcontains $scripts) {
     [System.Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(";") + ";" + $scripts), "User")
     Write-Host "Added $scripts to your user PATH (persistent)." -ForegroundColor Cyan
 }

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/hero.webp" alt="ReelForge for Claude Code" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/hero.webp" alt="ReelForge for Claude Code" width="100%"></p>
 
 # ReelForge for Claude Code
 
@@ -8,17 +8,17 @@ deterministic pipeline, and every decision lands in files you can read,
 diff and version in Git.
 
 [![CI](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml/badge.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Claude Code + Codex Desktop](https://img.shields.io/badge/Claude_Code_%2B_Codex-Desktop_Windows_%7C_Mac-D4AF37.svg)](docs/ECOSYSTEM.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/pyproject.toml)
+[![Claude Code + Codex Desktop](https://img.shields.io/badge/Claude_Code_%2B_Codex-Desktop_Windows_%7C_Mac-D4AF37.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md)
 [![PyPI](https://img.shields.io/pypi/v/reelforge-claude-code.svg)](https://pypi.org/project/reelforge-claude-code/)
 
-[Leia em português](README.pt-BR.md) ·
+[Leia em português](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
-[Studio guide](docs/STUDIO.md) · [Benchmark](docs/BENCHMARK.md) · [Scene library](docs/SCENE-LIBRARY.md) · [Prompt bank](docs/PROMPT-BANK.md) · [Comparison](docs/COMPARISON.md) ·
-[Brainstorm](docs/BRAINSTORM.md)
+[Studio guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/STUDIO.md) · [Benchmark](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md) · [Scene library](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/SCENE-LIBRARY.md) · [Prompt bank](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/PROMPT-BANK.md) · [Comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) ·
+[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md)
 
-<p align="center"><img src="assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
 
 ## Install
 
@@ -50,7 +50,7 @@ server. `pip install reelforge-claude-code` provides the engine.
 Install inside the app -> first interaction offers the 13 companion
 repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
 what the mode asks -> the agent analyzes, surpasses, renders and QA-loops ->
-final video + caption pack. Full sequence: [docs/FLOW.md](docs/FLOW.md).
+final video + caption pack. Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
 
 ## First interaction: choose 1 of 3 modes
 
@@ -61,16 +61,16 @@ and `.codex/config.toml` registers the MCP server.
 
 1. **Reference + narration** — send reference video(s), narration text
    and a voice sample (consent); agents surpass the references and
-   clone the voice. Claude Code: `/onboard 1`
-2. **Edit with reference** — send reference(s) + raw video. Claude Code: `/remake`
+   clone the voice. Claude Code: `/reelforge-claude-code:onboard 1`
+2. **Edit with reference** — send reference(s) + raw video. Claude Code: `/reelforge-claude-code:remake`
 3. **Edit from scratch** — raw video + style choice (24 styles, 52
-   cinema templates, 768 scenes). Claude Code: `/edit-video`
+   cinema templates, 768 scenes). Claude Code: `/reelforge-claude-code:edit-video`
 
 Companion ecosystem (rea-video, hypit, openmotion, OpenMontage, popost,
 reelmimic, MotionClone, capsule-cinema, BlendClone, video-remake-kit,
 VoiceStudio, HyperFrames, video-shotcraft): `reelforge ecosystem
 catalog` — offered at first run, installed only with your consent,
-licenses checked. See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
+licenses checked. See [docs/ECOSYSTEM.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md).
 
 ## Install inside Claude Code Desktop (Windows or Mac)
 
@@ -83,7 +83,9 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 2. Install the engine the plugin drives: `pip install reelforge-claude-code`
    (provides the `reelforge` CLI and the MCP server, 9 tools).
 3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
-   reopen Claude Code Desktop, and run `/doctor`.
+   reopen Claude Code Desktop, and run `/reelforge-claude-code:doctor`
+   (plain `/doctor` is Claude Code's built-in, not ReelForge). Plugin
+   commands are namespaced; short forms only appear inside a repo clone.
 
 ## Cinema engine — 52 templates, 28 live demos
 
@@ -180,7 +182,7 @@ not like, you edit one number and re-render. That is the whole point:
   `.mcp.json`): any agent can search prompts/scenes/styles/benchmark.
 - **Installers** (`install.ps1`/`install.sh`): Windows winget / Mac brew Python/FFmpeg + pip.
 - **Public benchmark** — feature checklist vs. adoption kept separate
-  (`reelforge benchmark`, [docs/BENCHMARK.md](docs/BENCHMARK.md)).
+  (`reelforge benchmark`, [docs/BENCHMARK.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md)).
 - **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
   filler words and your first-3-seconds hook before any cut.
 - **Local transcription** — optional faster-whisper adapter; your media
@@ -230,7 +232,7 @@ reelforge doctor
 
 Then reopen **Claude Code Desktop** or **Codex Desktop**, open this
 folder, drop a video in `input/`, and ask for the edit as above
-(`/edit-video` in Claude Code; in Codex, describe the mode in chat).
+(`/reelforge-claude-code:edit-video` in Claude Code; in Codex, describe the mode in chat).
 The by-hand pipeline is identical, with `.venv/bin/reelforge` and
 forward-slash paths.
 
@@ -261,15 +263,15 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.16 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.17 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (93 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (111 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
 render pipeline are what ReelForge guarantees. See the
-[honest comparison](docs/COMPARISON.md) against HyperFrames,
+[honest comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) against HyperFrames,
 OpenMotion, video-shotcraft and friends: we do not claim to have
 surpassed them overall — we claim the Claude Code + Codex Desktop (Windows and Mac) +
 talking-head + Portuguese-first niche. Editing quality is
@@ -279,7 +281,7 @@ promise them.
 ## Contributing
 
 Issues and pull requests are welcome — see
-[CONTRIBUTING.md](CONTRIBUTING.md). Good first contributions: caption
+[CONTRIBUTING.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/CONTRIBUTING.md). Good first contributions: caption
 styles, presets, Windows/macOS edge cases (paths with spaces and accents),
 and transcription adapters.
 

@@ -35,7 +35,7 @@ rogerpimenteladv/reelforge-claude-code`).
 ## 3. Edit a video by prompt
 
 1. Put your recording in `input\` (for example `input\source.mp4`).
-2. Run `/doctor` once to confirm the machine is ready.
+2. Run `/reelforge-claude-code:doctor` once (plain `/doctor` is Claude Code's built-in) to confirm the machine is ready.
 3. Run:
 
    ```text

@@ -105,7 +105,7 @@ def handle(request: Any) -> dict[str, Any] | None:
         except Exception as exc:  # surfaced to the agent, never swallowed
             result = {"content": [{"type": "text", "text": str(exc)}],
                       "isError": True}
-    elif method and method.startswith("notifications/"):
+    elif isinstance(method, str) and method.startswith("notifications/"):
         return None
     else:
         return {"jsonrpc": "2.0", "id": req_id,
@@ -124,8 +124,12 @@ def serve() -> int:
             response = {"jsonrpc": "2.0", "id": None,
                         "error": {"code": -32700, "message": "parse error"}}
         else:
-            response = handle(request)
+            try:
+                response = handle(request)
+            except Exception as exc:  # one bad line must not kill the server
+                response = {"jsonrpc": "2.0", "id": None,
+                            "error": {"code": -32603, "message": str(exc)}}
         if response is not None:
-            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
+            sys.stdout.write(json.dumps(response, ensure_ascii=True) + "\n")
             sys.stdout.flush()
     return 0

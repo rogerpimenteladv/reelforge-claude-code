@@ -1,6 +1,6 @@
 ---
 description: First-run onboarding: offer the 3 ReelForge modes and companion ecosystem
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Bash(git clone:*), Bash(pip install:*), Read, Write
 argument-hint: [mode/details]
 ---
 

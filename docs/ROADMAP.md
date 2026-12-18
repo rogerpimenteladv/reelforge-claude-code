@@ -1,6 +1,6 @@
 # Roadmap
 
-ReelForge v6.4.16 ships, operated from Claude Code Desktop and Codex
+ReelForge v6.4.17 ships, operated from Claude Code Desktop and Codex
 Desktop on Windows and Mac (3 onboarding modes, companion ecosystem
 with consent-gated installs, MCP server with 9 tools, QA loop; the
 15 commands / 6 skills / 6 agents / QA hook are Claude Code plugin
@@ -23,7 +23,7 @@ Next, in rough order:
 - [ ] Gallery with a real edit by the author (before/after)
 - [ ] Render-quality benchmark vs. comparable projects (not just the
       feature checklist)
-- [ ] English dashboard (PT-BR first today)
+- [ ] Full English dashboard (PT/EN toggle ships today; PT-BR is the complete surface)
 - [ ] Signed Windows installer (no SmartScreen warning)
 - [ ] Silence + loudness report (integrated LUFS before/after,
       clipping detection, background-noise estimate)

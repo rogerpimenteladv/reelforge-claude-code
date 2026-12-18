@@ -332,7 +332,7 @@ class Consistency(unittest.TestCase):
                        'render input/source.mp4 output/final.mp4 --style ',
                        'button:not(#langBtn)', '"Ecossistema":"Ecosystem"',
                        '["Instalação","#install"]', 'sceneCopy',
-                       'PYTHONPATH=src python -m unittest discover']:
+                       'PYTHONPATH=src python3 -m unittest discover']:
             self.assertIn(needle, dash, needle)
         self.assertNotIn('preview jogável · clique copia o prompt</p></div>`).join("")||', dash)
         ps1 = (ROOT/'install.ps1').read_text()

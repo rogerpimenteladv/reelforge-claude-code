@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Iterable
@@ -45,6 +46,14 @@ class Segment:
     end: float
     zoom: float = 1.0
 
+    def __post_init__(self) -> None:
+        if not all(math.isfinite(v) for v in (self.start, self.end, self.zoom)):
+            raise ValueError(f"segment values must be finite: {self!r}")
+        if self.start < 0 or self.end <= self.start:
+            raise ValueError(f"segment must satisfy 0 <= start < end: {self!r}")
+        if not 1.0 <= self.zoom <= 4.0:
+            raise ValueError(f"segment zoom must be within 1-4: {self!r}")
+
     @property
     def duration(self) -> float:
         return max(0.0, self.end - self.start)
@@ -60,7 +69,7 @@ def load_words(path: str | Path) -> list[Word]:
     * segment-level transcripts (``start``/``end``/``text``) as a fallback,
       split evenly across the segment so captioning still works.
     """
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     return words_from_data(data)
 
 
@@ -145,6 +154,8 @@ def plan_keep_segments(
 
     segments: list[Segment] = []
     for group in groups:
+        if duration is not None and group[0].start >= duration:
+            continue  # speech after the declared duration: never invent time
         start = max(0.0, group[0].start - padding)
         end = group[-1].end + padding
         if duration is not None:
@@ -153,11 +164,13 @@ def plan_keep_segments(
             end = start + min_segment
             if duration is not None:
                 end = min(end, duration)
-                start = max(0.0, end - min_segment)
+                start = min(start, max(0.0, end - min_segment))
         if segments and start <= segments[-1].end:
             segments[-1] = Segment(segments[-1].start, max(segments[-1].end, end))
         else:
             segments.append(Segment(round(start, 3), round(end, 3)))
+    if not segments:
+        raise ValueError("no speech falls inside the declared duration")
     return segments
 
 
@@ -202,6 +215,8 @@ def build_edl(
 
 
 def segments_from_edl(edl: dict[str, Any]) -> list[Segment]:
+    if not edl.get("segments"):
+        raise ValueError("EDL has no segments; refusing to treat it as the whole video")
     return [
         Segment(
             float(item["start"]),
@@ -384,7 +399,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def slugify(value: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    folded = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
     return slug or "video-project"
 
 

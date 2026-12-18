@@ -20,6 +20,23 @@ import wave
 from pathlib import Path
 from typing import Any
 
+def _powershell_quote(command) -> str:
+    """Paste-safe for PowerShell: single quotes, '' escapes an apostrophe.
+
+    list2cmdline is cmd.exe quoting: in PowerShell "$(...)" and "$HOME"
+    inside double quotes would execute/expand when pasted.
+    """
+    parts = []
+    for arg in command:
+        arg = str(arg)
+        if arg and not any(c in arg for c in " \t'\"") and not arg.startswith("-"):
+            parts.append(arg)
+        elif arg.startswith("-") and " " not in arg and "'" not in arg:
+            parts.append(arg)
+        else:
+            parts.append("'" + arg.replace("'", "''") + "'")
+    return " ".join(parts)
+
 PROVIDERS = {
     "xtts": {
         "kind": "local",
@@ -114,7 +131,18 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
 
 def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     """Split narration into TTS-sized chunks on sentence boundaries."""
-    sentences = re.split(r"(?<=[.!?…])\s+", text.strip())
+    if not text.strip():
+        raise ValueError("script is empty")
+    sentences = []
+    for raw in re.split(r"(?<=[.!?…])\s+", text.strip()):
+        while len(raw) > max_chars:  # hard-split unpunctuated runs
+            cut = raw.rfind(" ", 0, max_chars + 1)
+            if cut <= 0:
+                cut = max_chars
+            sentences.append(raw[:cut].strip())
+            raw = raw[cut:].strip()
+        if raw:
+            sentences.append(raw)
     chunks: list[str] = []
     current = ""
     for sentence in sentences:
@@ -148,7 +176,7 @@ def provider_plan(provider: str, *, sample: str, script: str,
         "output": output, "chunks": chunks,
         "requires_consent_manifest": True,
     }
-    quote = (subprocess.list2cmdline if os.name == "nt" else shlex.join)
+    quote = (_powershell_quote if os.name == "nt" else shlex.join)
     if provider == "xtts":
         plan["commands"] = [
             quote(["tts", "--model_name",
@@ -184,7 +212,10 @@ def provider_plan(provider: str, *, sample: str, script: str,
                 for chunk in chunks
             ],
         }
-    quote = (subprocess.list2cmdline if os.name == "nt" else shlex.join)
+    quote = (_powershell_quote if os.name == "nt" else shlex.join)
+    plan["join_list_file"] = "work/voice-list.txt"
+    plan["join_list_content"] = "".join(
+        f"file 'voice-{chunk['index']:03d}.wav'\n" for chunk in chunks)
     plan["join_command"] = quote(
         ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
          "-i", "work/voice-list.txt", "-c", "copy", output])

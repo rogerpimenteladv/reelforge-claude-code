@@ -76,6 +76,10 @@ def probe(path: str | Path) -> dict[str, Any]:
     }
 
 
+def _safe_output_path(path: str | Path) -> str:
+    return _safe_input_path(path)
+
+
 def _safe_input_path(path: str | Path) -> str:
     text = str(path)
     if text.startswith("-") and "/" not in text and "\\" not in text:
@@ -123,6 +127,8 @@ def build_filter_graph(
     if fit not in {"cover", "contain", "blur"}:
         raise ValueError("fit must be cover, contain or blur")
     width, height = PRESETS[preset]
+    if segments is not None and len(segments) == 0:
+        raise ValueError("EDL has no segments; refusing to render the whole video")
     parts: list[str] = []
 
     if segments:
@@ -136,7 +142,9 @@ def build_filter_graph(
         for index, segment in enumerate(segments):
             zoom = segment.zoom if segment.zoom and segment.zoom > 1.0 else 1.0
             zw, zh = int(width * zoom), int(height * zoom)
-            if fit == "contain" and zoom == 1.0:
+            if fit == "blur" and zoom == 1.0:
+                seg_framing = None  # handled with split labels below
+            elif fit == "contain" and zoom == 1.0:
                 seg_framing = (
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
@@ -146,11 +154,24 @@ def build_filter_graph(
                     f"scale={zw}:{zh}:force_original_aspect_ratio=increase,"
                     f"crop={width}:{height}"
                 )
-            parts.append(
-                f"[v{index}]trim=start={segment.start:.3f}:end={segment.end:.3f},"
-                f"setpts=PTS-STARTPTS,{seg_framing},fps={fps},setsar=1,"
-                f"format=yuv420p[vt{index}]"
-            )
+            if seg_framing is None:
+                parts.append(
+                    f"[v{index}]trim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"setpts=PTS-STARTPTS,split[fg{index}][bg{index}];"
+                    f"[bg{index}]scale={width}:{height}:"
+                    f"force_original_aspect_ratio=increase,crop={width}:{height},"
+                    f"boxblur=20:5[bgb{index}];"
+                    f"[fg{index}]scale={width}:{height}:"
+                    f"force_original_aspect_ratio=decrease[fgs{index}];"
+                    f"[bgb{index}][fgs{index}]overlay=(W-w)/2:(H-h)/2,"
+                    f"fps={fps},setsar=1,format=yuv420p[vt{index}]"
+                )
+            else:
+                parts.append(
+                    f"[v{index}]trim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"setpts=PTS-STARTPTS,{seg_framing},fps={fps},setsar=1,"
+                    f"format=yuv420p[vt{index}]"
+                )
             concat_inputs.append(f"[vt{index}]")
             if has_audio:
                 parts.append(
@@ -269,7 +290,7 @@ def build_render_command(
         str(crf),
         "-movflags",
         "+faststart",
-        str(output),
+        _safe_output_path(output),
     ]
     return command
 
@@ -293,7 +314,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
         "1",
         "-ar",
         "16000",
-        str(output),
+        _safe_output_path(output),
     ]
 
 
@@ -322,5 +343,5 @@ def preview_command(
             "drawbox=x=0:y=ih*0.12:w=iw:h=4:color=yellow@0.9:t=fill,"
             "drawbox=x=0:y=ih*0.78:w=iw:h=4:color=yellow@0.9:t=fill",
         ]
-    command.append(str(output))
+    command.append(_safe_output_path(output))
     return command

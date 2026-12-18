@@ -8,9 +8,15 @@ FFmpeg so a project needs no sample pack to start.
 
 from __future__ import annotations
 
+import math
 import shutil
 from pathlib import Path
 from typing import Any
+
+def _safe(path: str | Path) -> str:
+    text = str(path)
+    return "./" + text if text.startswith("-") and "/" not in text and "\\" not in text else text
+
 
 SFX_RECIPES = {
     "whoosh": "anoisesrc=d=0.45:c=pink:a=0.5,bandpass=f=900:w=1400,afade=t=in:d=0.12,afade=t=out:st=0.25:d=0.2",
@@ -27,7 +33,7 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
         raise ValueError(f"unknown sfx {kind!r}; choose from {sorted(SFX_RECIPES)}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     return [ffmpeg, "-hide_banner", "-y", "-f", "lavfi", "-i", SFX_RECIPES[kind],
-            "-ar", "48000", str(output)]
+            "-ar", "48000", _safe(output)]
 
 
 def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -55,25 +61,29 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                       music_volume: float = 0.32,
                       duck_threshold: float = 0.03,
                       duck_ratio: float = 8.0,
-                      has_audio: bool = True) -> list[str]:
+                      has_audio: bool = True,
+                      duration: float | None = None) -> list[str]:
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    command = [ffmpeg, "-hide_banner", "-y", "-i", str(video)]
+    command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(video)]
     inputs = 1
     music_index = None
     if music:
-        command += ["-stream_loop", "-1", "-i", str(music)]
+        command += ["-stream_loop", "-1", "-i", _safe(music)]
         music_index = inputs
         inputs += 1
     cue_indexes: list[tuple[int, dict[str, Any]]] = []
     for cue in cues or []:
         path = cue.get("path") or str(Path(sfx_dir) / f"{cue['kind']}.wav")
-        command += ["-i", path]
+        command += ["-i", _safe(path)]
         cue_indexes.append((inputs, cue))
         inputs += 1
 
     if has_audio:
-        parts = ["[0:a]aresample=48000,asplit=2[voice][key]"]
+        if music:
+            parts = ["[0:a]aresample=48000,asplit=2[voice][key]"]
+        else:
+            parts = ["[0:a]aresample=48000[voice]"]
         mix_labels = ["[voice]"]
     else:
         # Silent base video (screen recording / B-roll): no voice to duck
@@ -92,8 +102,10 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             parts.append("[musicraw]anull[ducked]")
             mix_labels.append("[ducked]")
     for index, cue in cue_indexes:
-        delay_ms = int(float(cue["at"]) * 1000)
-        gain = float(cue.get("gain", 0.8))
+        at, gain = float(cue["at"]), float(cue.get("gain", 0.8))
+        if not math.isfinite(at) or at < 0 or not math.isfinite(gain) or gain < 0:
+            raise ValueError(f"invalid SFX cue (at/gain): {cue!r}")
+        delay_ms = int(at * 1000)
         parts.append(
             f"[{index}:a]aresample=48000,volume={gain},"
             f"adelay={delay_ms}|{delay_ms}[sfx{index}]")
@@ -111,7 +123,10 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             + ("duration=first" if has_audio else "duration=longest")
             + ":normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
     graph = ";".join(parts)
+    if not has_audio:
+        # Looping music must never outlive the (silent) base video.
+        command += ["-shortest"] if duration is None else ["-t", f"{duration:.3f}"]
     command += ["-filter_complex", graph, "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart", str(output)]
+                "-movflags", "+faststart", _safe(output)]
     return command

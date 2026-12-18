@@ -10,7 +10,7 @@ Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
 3 modes and rules, `.codex/config.toml` registers the MCP server
 (the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
 Code plugin components, not loaded by Codex).
-Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/doctor` in Claude Code Desktop
+Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/reelforge-claude-code:doctor` in Claude Code Desktop (plain `/doctor` is Claude Code's built-in)
 (or ask Codex Desktop to run `reelforge doctor`).
 
 ## Step 1 — First interaction: ecosystem + mode
@@ -31,7 +31,7 @@ Then you choose 1 of 3 modes:
    the superiority matrix: every technique to beat, original scenes.
 3. Voice clone step (voice-clone subagent in Claude Code): consent
    manifest, sample QA, clone
-   (VoiceStudio externo ou provider de docs/VOICE.md: XTTS/F5/OpenVoice/ElevenLabs), word-by-word intelligibility check.
+   (external VoiceStudio or a provider from docs/VOICE.md: XTTS/F5/OpenVoice/ElevenLabs), word-by-word intelligibility check.
 4. Edit + cinema direction (editor/cinema-director agents in Claude
    Code): storyboard, motion graphics, kinetic
    captions, B-roll, music/SFX mix ducked under your cloned voice.

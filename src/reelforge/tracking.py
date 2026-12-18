@@ -18,8 +18,13 @@ from typing import Any
 from .core import PRESETS
 
 
+def _safe(path: str | Path) -> str:
+    text = str(path)
+    return "./" + text if text.startswith("-") and "/" not in text and "\\" not in text else text
+
+
 def load_detections(path: str | Path) -> list[dict[str, float]]:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     rows = data.get("detections", data) if isinstance(data, dict) else data
     detections = []
     for row in rows:
@@ -60,11 +65,17 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
     target_w, target_h = PRESETS[preset]
     aspect = target_w / target_h
+    if source_width < 2 or source_height < 2:
+        raise ValueError("source frame too small to crop (need at least 2x2)")
     crop_h = source_height
     crop_w = int(crop_h * aspect)
     if crop_w > source_width:
         crop_w = source_width
         crop_h = int(crop_w / aspect)
+    crop_w = max(2, crop_w - crop_w % 2)
+    crop_h = max(2, crop_h - crop_h % 2)
+    crop_w = min(crop_w, source_width - source_width % 2 or 2)
+    crop_h = min(crop_h, source_height - source_height % 2 or 2)
     keyframes = []
     for point in smooth_path(detections):
         x = min(max(int(point["cx"] - crop_w / 2), 0), source_width - crop_w)
@@ -83,6 +94,11 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
 def crop_expression(path: dict[str, Any]) -> str:
     """Piecewise-linear FFmpeg crop x/y expressions from keyframes."""
     frames = path["keyframes"]
+    # Cap expression size (Windows CreateProcess limit): keep first/last
+    # and evenly sampled keyframes beyond 120 points.
+    if len(frames) > 120:
+        step = (len(frames) - 1) / 119
+        frames = [frames[round(i * step)] for i in range(120)]
     if len(frames) == 1:
         return f"crop={frames[0]['w']}:{frames[0]['h']}:{frames[0]['x']}:{frames[0]['y']}"
 
@@ -106,14 +122,14 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
              f"setsar=1,format=yuv420p[vout]")
-    command = [ffmpeg, "-hide_banner", "-y", "-i", str(source),
+    command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(source),
                "-filter_complex", graph, "-map", "[vout]"]
     if has_audio:
         command[6] = graph + (";[0:a]aresample=48000,"
                               "loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
-                "-movflags", "+faststart", str(output)]
+                "-movflags", "+faststart", _safe(output)]
     return command
 
 

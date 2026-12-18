@@ -1,7 +1,7 @@
 """3D scene generators: Three.js (browser/WebGL) and Blender (photoreal).
 
 Two honest tiers:
-* ``three`` — a self-contained HTML scene (gold particles, orbiting title,
+* ``three`` — an HTML scene (Three.js from CDN; needs network on first open) (gold particles, orbiting title,
   product pedestal) you can screen-record or render headlessly. Fast,
   stylized, zero install beyond a browser.
 * ``blender`` — a Blender Python script with Cycles, HDRI-ready lighting,

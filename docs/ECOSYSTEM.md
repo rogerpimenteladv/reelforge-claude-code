@@ -1,7 +1,7 @@
 # Ecosystem, 3 modes, agents, workflows, loop engineering
 
 ReelForge runs inside **Claude Code Desktop and Codex Desktop, Windows
-and Mac**. Claude Code loads the plugin (15 slash commands, 6 skills,
+and Mac**. Claude Code loads the plugin (15 slash commands (namespaced as `/reelforge-claude-code:<name>` when installed as a plugin), 6 skills,
 6 agents, QA hook, MCP); Codex loads `AGENTS.md` (3 modes and rules)
 + the MCP server via `.codex/config.toml` — it does not load the
 Claude Code plugin components.

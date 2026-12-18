@@ -22,7 +22,8 @@ DARK = "&H1A101010"
 
 
 def _esc(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
+    return (text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+            .replace("\r\n", "\\N").replace("\r", "\\N").replace("\n", "\\N"))
 
 
 def _header(width: int, height: int, title: str) -> str:

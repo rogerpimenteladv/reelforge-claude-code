@@ -4,7 +4,7 @@ set -e
 need_brew() {
   command -v brew >/dev/null || {
     echo "Homebrew not found, and it is needed to install $1."
-    echo "Install it from https://brew.sh (or install $1 manually), then rerun ./install.sh"
+    echo "Install it from https://brew.sh (or install $1 manually), then rerun the installer (./install.sh, or the curl command from the README)"
     exit 1
   }
 }
@@ -24,14 +24,19 @@ if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
   brew install ffmpeg
 fi
 command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || {
-  echo "ffmpeg/ffprobe still not on PATH after install; open a new terminal and rerun ./install.sh"
+  echo "ffmpeg/ffprobe still not on PATH after install; open a new terminal and rerun the installer (./install.sh, or the curl command from the README)"
   exit 1
 }
 # Homebrew Python is externally managed (PEP 668); --break-system-packages
 # needs pip >= 23.0, so upgrade pip first (older pip rejects the flag).
 "$PY" -m pip install --upgrade --break-system-packages pip 2>/dev/null || "$PY" -m pip install --upgrade pip
-"$PY" -m pip install --upgrade --break-system-packages reelforge-claude-code
+"$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]"
 "$PY" -m reelforge doctor
+if ! command -v reelforge >/dev/null; then
+  SCRIPTS="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')"
+  echo "WARNING: the reelforge command is not on PATH (installed to $SCRIPTS)."
+  echo "Add it: export PATH=\"$SCRIPTS:\$PATH\"  (Desktop apps/MCP call reelforge directly.)"
+fi
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
 echo "then:                 /plugin install reelforge-claude-code@reelforge"

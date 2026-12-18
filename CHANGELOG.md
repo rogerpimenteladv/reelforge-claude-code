@@ -1,5 +1,31 @@
 # Changelog
 
+## 6.4.17
+
+- Audit loop (5 parallel fronts, none clean): `mix` without music always
+  failed (unconnected sidechain key) and silent video + looping music
+  never ended; empty EDL rendered the whole video; `--fit blur` was
+  ignored with an EDL; PowerShell paste-quoting used cmd.exe rules
+  (`$(...)`/`$HOME` would execute/expand); dash-prefixed outputs broke
+  builders; malformed EDL (NaN/inf/inverted/zoom) reached FFmpeg;
+  `plan --duration` invented time; BOM JSON rejected; `--dry-run`
+  synthesized SFX; `cinema plan -o cinema.mp4` wrote nothing; preview/
+  kinetic/qa/voice false successes; commands overwrote their own input;
+  MCP died on a non-string method; tracking crop could be 0px and its
+  expression could exceed the Windows command-line limit; Blender
+  `--duration` ignored; voice chunks could exceed 240 chars and the
+  join list was never emitted; B-roll did not normalize the base to the
+  preset; slugify mangled pt-BR. Plugin/docs/dashboard: `/doctor` is
+  Claude Code's built-in — plugin commands are namespaced
+  (`/reelforge-claude-code:doctor`) everywhere now; install.ps1 crashed
+  when the user PATH variable did not exist; installers now include the
+  `[transcribe]` extra and install.sh warns when `reelforge` is off
+  PATH; orchestrator no longer promises impossible delegation; README
+  images/links are absolute so the PyPI page renders; dashboard builder
+  lower-third checkbox controls the lower third, meta/share no longer
+  claim 868 playable scenes (768 playable + 100 briefs), minimal-mono
+  demo matches the real render. Dashboard v40, 111 tests.
+
 ## 6.4.16
 
 - Audit loop (5 parallel fronts; publication front clean, PyPI/GitHub
@@ -26,7 +52,7 @@
 ## 6.4.15
 
 - Audit loop: test counts disagreed across surfaces (dashboard badge
-  and README said 74, README.pt-BR said 75, suite runs 76) because the
+  and README said 74, README.pt-BR said 75, suite ran 75, +1 guard = 76) because the
   consistency guard hard-coded the stale README figure. Counts synced
   and the guard now derives the real suite size via the unittest
   loader and checks every surface against it. Dashboard v38, 76 tests.

@@ -56,6 +56,9 @@ def self_check(*, edl: dict[str, Any] | None = None,
         if len(scenes) >= 3:
             add("CTA present", any(s.get("job") == "cta" for s in scenes),
                 "send/save CTA scene required")
+    if not (edl or analysis or studio):
+        add("at least one input provided", False,
+            "pass --edl, --analysis or --studio; defaults alone prove nothing")
     passed = sum(c["pass"] for c in checks)
     return {"checks": checks, "passed": passed, "total": len(checks),
             "verdict": "ready" if passed == len(checks) else "review"}
