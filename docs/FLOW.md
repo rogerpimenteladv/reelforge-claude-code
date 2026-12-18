@@ -6,12 +6,16 @@ Windows or Mac**. It is not a standalone Windows program.
 ## Step 0 — Install (once, ~2 minutes)
 Claude Code Desktop: `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
 then `/plugin install reelforge-claude-code@reelforge`.
-Codex Desktop: clone the repo and open it — `AGENTS.md` + `.codex/config.toml` load everything.
+Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
+3 modes and rules, `.codex/config.toml` registers the MCP server
+(the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
+Code plugin components, not loaded by Codex).
 Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/doctor` in Claude Code Desktop
 (or ask Codex Desktop to run `reelforge doctor`).
 
 ## Step 1 — First interaction: ecosystem + mode
-The orchestrator agent offers the 13 companion repositories
+The orchestrator (Claude Code agent; in Codex, the same flow via
+`AGENTS.md`) offers the 13 companion repositories
 (rea-video, hypit, openmotion, OpenMontage, popost, reelmimic,
 MotionClone, capsule-cinema, BlendClone, video-remake-kit,
 VoiceStudio, HyperFrames, video-shotcraft) with stars, license and

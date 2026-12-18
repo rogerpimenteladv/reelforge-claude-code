@@ -125,9 +125,11 @@ not like, you edit one number and re-render. That is the whole point:
   framing.
 - **Loudness normalization** to −14 LUFS and an optional gold progress
   bar, burned in by FFmpeg.
-- **Claude Code + Codex native** — ships `CLAUDE.md`/`AGENTS.md`, 15
-  slash commands, 6 skills, 6 agents and a QA hook, so both desktop
-  apps know the workflow and the guardrails.
+- **Claude Code + Codex native** — Claude Code Desktop loads the
+  plugin (15 slash commands, 6 skills, 6 agents, QA hook, MCP);
+  Codex Desktop loads `AGENTS.md` (same 3 modes and rules) plus the
+  MCP server via `.codex/config.toml` — the slash commands, skills,
+  agents and hook are Claude Code plugin components.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
   Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew); the Windows one also refreshes PATH.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
@@ -238,7 +240,8 @@ speed — the edit pipeline does not care.
 
 ```text
 src/reelforge/        CLI, edit planning, captions, FFmpeg graphs
-.claude/              15 commands, 6 skills, 6 agents, QA hook
+.claude/              15 commands, 6 skills, 6 agents (Claude plugin)
+hooks/                QA hook (Claude Code plugin)
 .claude-plugin/       Plugin + marketplace manifests
 .codex/               Codex Desktop MCP config (AGENTS.md rules)
 scripts/windows/      PowerShell setup and example render
@@ -250,10 +253,10 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.8 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.9 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (69 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (70 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and

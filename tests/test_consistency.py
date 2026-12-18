@@ -28,8 +28,8 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('69 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('69 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('70 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('70 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -166,6 +166,24 @@ class Consistency(unittest.TestCase):
         ptbr=(ROOT/'README.pt-BR.md').read_text()
         self.assertIn('Python 3.11+ e FFmpeg via brew',ptbr)
         self.assertIn('Começo rápido (Mac)',ptbr)
+
+    def test_codex_does_not_claim_claude_plugin_components(self):
+        # Found 2026-12-18 (v6.4.9): README/README.pt-BR/dashboard/FLOW
+        # said Codex Desktop loads the 15 slash commands, 6 skills,
+        # 6 agents and QA hook (dashboard: "carregam modos, agentes e
+        # MCP"; FLOW: "load everything"). Codex loads AGENTS.md (3 modes
+        # and rules) + MCP via .codex/config.toml only; commands/skills/
+        # agents/hook are Claude Code plugin components. README layout
+        # also put the QA hook in .claude/ (it lives in hooks/).
+        for name in ['README.md','README.pt-BR.md','docs/index.html','docs/FLOW.md','docs/WORKFLOWS.md']:
+            s=(ROOT/name).read_text()
+            for bad in ['carregam modos, agentes e MCP','load everything',
+                        'dentro do Claude Code e Codex Desktop (Windows e Mac), sem copiar comando',
+                        'o Claude Code e o Codex Desktop chamam o ReelForge nativamente']:
+                self.assertNotIn(bad,s,f'{bad} in {name}')
+            self.assertIn('.codex/config.toml',s,name)
+        self.assertIn('hooks/                QA hook',(ROOT/'README.md').read_text())
+        self.assertNotIn('.claude/              15 commands, 6 skills, 6 agents, QA hook',(ROOT/'README.md').read_text())
     def test_modes_and_codex_everywhere(self):
         for name in ['README.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()

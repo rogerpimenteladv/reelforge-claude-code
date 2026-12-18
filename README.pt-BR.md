@@ -58,8 +58,11 @@ ponto: **a timeline é código.**
   contain ou blur.
 - **Normalização de loudness** para −14 LUFS e barra de progresso
   dourada opcional, queimada pelo FFmpeg.
-- **Nativo para Claude Code e Codex Desktop** — 15 comandos, 6 skills,
-  6 agentes, servidor MCP com 9 ferramentas e loop de QA.
+- **Nativo para Claude Code e Codex Desktop** — no Claude Code, o
+  plugin carrega 15 comandos, 6 skills, 6 agentes, hook de QA e MCP
+  com 9 ferramentas; no Codex, o `AGENTS.md` (mesmos 3 modos e
+  regras) + MCP via `.codex/config.toml` — comandos/skills/agentes/
+  hook são componentes do plugin do Claude Code.
 - **Primeira interação em 3 modos** — (1) referência + narração + clone
   de voz com consentimento (`/onboard 1`), (2) editar com referência
   (`/remake`), (3) editar do zero (`/edit-video`: 24 estilos, 52
@@ -110,7 +113,7 @@ rodam o loop de QA até passar. Sequência completa: docs/FLOW.md.
 
 ## Status honesto
 
-O ReelForge está na **v6.4.8**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 69 testes passando.
+O ReelForge está na **v6.4.9**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 70 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 A qualidade da edição é controlável; views e viralização não são, e este

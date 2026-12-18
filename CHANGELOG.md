@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.4.9
+
+- Audit loop: Codex Desktop surfaces no longer claim the Claude Code
+  plugin's 15 slash commands, 6 skills, 6 agents and QA hook — Codex
+  loads AGENTS.md (3 modes/rules) + MCP via .codex/config.toml.
+  README layout puts the QA hook in hooks/. Dashboard v32, 70 tests.
+
 ## 6.4.8
 - Audit loop: cross-platform docs no longer show Windows-only examples — STUDIO.md full-render block ran `.venv\Scripts\reelforge.exe` with backslash paths; VOICE/TRACKING-AUDIO/CINEMA/SCENE-LIBRARY/MOTION-BROLL-3D used PowerShell fences and backslash paths a Mac user cannot paste (the v6.4.5 fix had covered only the dashboard builder). Now plain `reelforge` + forward slashes, valid in PowerShell and the Mac terminal. README Install gains the Mac one-command (`install.sh` via curl) next to the Windows one; README.pt-BR install.sh bullet corrected (Python 3.11+ + FFmpeg via brew + pip install, not FFmpeg only) and Mac quick start added. Consistency guard for cross-platform doc examples. Dashboard v31, 69 tests.
 

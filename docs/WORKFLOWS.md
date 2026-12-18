@@ -18,8 +18,10 @@ QA after any render command.
 ## Connectors / MCP / plugins
 - MCP server: 9 tools (`reelforge mcp`), Claude Code via `.mcp.json`,
   Codex via `.codex/config.toml`.
-- Plugin: marketplace.json + plugin.json, 15 commands, 6 skills,
-  6 agents, QA hook. Install inside Claude Code Desktop (Windows/Mac)
-  or open in Codex Desktop (AGENTS.md).
+- Plugin (Claude Code Desktop, Windows/Mac): marketplace.json +
+  plugin.json, 15 commands, 6 skills, 6 agents, QA hook.
+- Codex Desktop (Windows/Mac): open the repo — `AGENTS.md` (3 modes
+  and rules) + MCP via `.codex/config.toml`; it does not load the
+  Claude plugin's commands/skills/agents/hook.
 - Companion connectors: ecosystem catalog (13 repos) offered at first
   run; AGPL/unclear-license tools external only.
