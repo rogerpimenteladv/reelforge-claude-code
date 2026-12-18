@@ -29,7 +29,7 @@ class Consistency(unittest.TestCase):
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
         self.assertIn('73 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('72 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('73 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
