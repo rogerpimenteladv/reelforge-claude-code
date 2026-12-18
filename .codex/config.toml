@@ -1,0 +1,4 @@
+# ReelForge MCP server for Codex Desktop (Windows and Mac)
+[mcp_servers.reelforge]
+command = "reelforge"
+args = ["mcp"]

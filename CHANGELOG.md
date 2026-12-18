@@ -1,3 +1,6 @@
+## 6.0.0
+- 3-mode onboarding (reference+narration+voice clone / edit-with-reference / from scratch), companion ecosystem catalog with licenses and consent-gated installs, Codex Desktop support (AGENTS.md + .codex MCP config), 15 commands, 6 skills, 6 agents, orchestrator + QA loop engineering, docs/ECOSYSTEM.md.
+
 ## 5.1.0
 - Exhaustive plugin hardening: PostToolUse QA hook after renders, allowed-tools on all 12 commands, tools on all 3 agents, plugin manifest tests, README install-inside-Claude-Code-Desktop section (Windows + Mac).
 

@@ -724,6 +724,15 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return mcp_mod.serve()
 
 
+def cmd_ecosystem(args: argparse.Namespace) -> int:
+    from . import ecosystem as eco
+    if args.action == "onboard":
+        print(json.dumps(eco.onboard_plan(args.mode), indent=2, ensure_ascii=False))
+    else:
+        print(json.dumps(eco.catalog(args.mode or None), indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_cinema(args: argparse.Namespace) -> int:
     if args.action == "templates":
         for name, (desc, easing, camera, palette) in cinema_mod.TEMPLATES.items():
@@ -1019,6 +1028,10 @@ def build_parser() -> argparse.ArgumentParser:
     cinema.add_argument("-o", "--output", default="cinema.mp4")
     cinema.add_argument("--dry-run", action="store_true")
     cinema.set_defaults(func=cmd_cinema)
+    eco = sub.add_parser("ecosystem", help="Companion repos + 3-mode onboarding")
+    eco.add_argument("action", choices=["catalog", "onboard"])
+    eco.add_argument("--mode", type=int, default=0, choices=[0, 1, 2, 3])
+    eco.set_defaults(func=cmd_ecosystem)
 
     return parser
 

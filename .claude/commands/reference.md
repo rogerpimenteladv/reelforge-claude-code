@@ -1,0 +1,14 @@
+---
+description: Mode 1/2: surpass reference video(s) shot by shot
+allowed-tools: Bash(reelforge:*), Read, Write
+argument-hint: [mode/details]
+---
+
+Mode 1/2: surpass reference video(s) shot by shot. Details: $ARGUMENTS
+
+Run `reelforge ecosystem onboard --mode <1|2|3>` and follow the plan:
+ask ONLY for the inputs of the chosen mode, offer companion repos from
+`reelforge ecosystem catalog` and install only with explicit consent
+(check licenses; AGPL tools stay external). Then execute the full
+workflow with subagents (reference-analyst, editor, voice-clone,
+cinema-director, QA) and the QA loop until pass.
