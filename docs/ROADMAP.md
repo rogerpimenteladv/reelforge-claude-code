@@ -1,9 +1,10 @@
 # Roadmap
 
-ReelForge v6.4.9 ships, operated from Claude Code Desktop and Codex
+ReelForge v6.4.10 ships, operated from Claude Code Desktop and Codex
 Desktop on Windows and Mac (3 onboarding modes, companion ecosystem
-with consent-gated installs, 15 commands / 6 skills / 6 agents, MCP
-server with 9 tools, QA loop): probe, local transcription, editorial
+with consent-gated installs, MCP server with 9 tools, QA loop; the
+15 commands / 6 skills / 6 agents / QA hook are Claude Code plugin
+components, while Codex loads AGENTS.md + MCP): probe, local transcription, editorial
 analytics, pause-cut EDL with punch-in, retake detection, six caption
 styles, studio storyboard planner, kinetic typography (4 styles),
 motion graphics (lower-third/counter/chart/callout/progress), B-roll

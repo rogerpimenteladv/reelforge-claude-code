@@ -28,8 +28,8 @@ class Consistency(unittest.TestCase):
             t=(ROOT/name).read_text()
             for s in ['a `video-editing` skill','Claude Code skill + slash commands','Windows guide, architecture']:
                 self.assertNotIn(s,t,f'{s} in {name}')
-        self.assertIn('70 unit tests',(ROOT/'README.md').read_text())
-        self.assertIn('70 testes',(ROOT/'README.pt-BR.md').read_text())
+        self.assertIn('71 unit tests',(ROOT/'README.md').read_text())
+        self.assertIn('71 testes',(ROOT/'README.pt-BR.md').read_text())
     def test_shipped_not_roadmap_and_metadata(self):
         # Found 2026-12-18 (v6.4.3): ROADMAP/COMPARISON/BRAINSTORM listed
         # shipped features as future, ARCHITECTURE/STUDIO were pre-v6,
@@ -184,6 +184,56 @@ class Consistency(unittest.TestCase):
             self.assertIn('.codex/config.toml',s,name)
         self.assertIn('hooks/                QA hook',(ROOT/'README.md').read_text())
         self.assertNotIn('.claude/              15 commands, 6 skills, 6 agents, QA hook',(ROOT/'README.md').read_text())
+
+    def test_codex_qualifiers_and_prompt_bank_app_neutral(self):
+        # Found 2026-12-18 (v6.4.10): the v6.4.9 guard only blocked exact
+        # phrases, so variants escaped - README.pt-BR still said
+        # AGENTS.md + .codex/config.toml load "modos, agentes e MCP"
+        # (line-wrapped), 3-mode slash commands and Mac quick starts were
+        # presented for Codex, ECOSYSTEM/FLOW/WORKFLOWS/ROADMAP and
+        # dashboard 12/13 used subagents/orchestrator/hook unqualified,
+        # plugin descriptions implied 15/6/6 in both apps, and the
+        # 100-prompt bank sold for Claude Code or Codex (Windows and Mac)
+        # opened with Claude-only slash commands + backslash paths.
+        # .github/workflows/publish.yml also existed on GitHub since
+        # 2026-12-16 but was missing locally, which produced the false
+        # v6.4.4 "no publish workflow" claim.
+        import json as _json
+        surfaces = ['README.md','README.pt-BR.md','docs/index.html','docs/FLOW.md',
+                    'docs/WORKFLOWS.md','docs/ECOSYSTEM.md','docs/ROADMAP.md',
+                    'docs/PROMPT-BANK.md','.claude-plugin/plugin.json',
+                    '.claude-plugin/marketplace.json','src/reelforge/prompts.py']
+        for name in surfaces:
+            flat = ' '.join((ROOT/name).read_text().split())
+            for bad in ['carregam modos, agentes','modos, agentes e MCP',
+                        'ask for `/edit-video` as above',
+                        'peça `/edit-video` como acima',
+                        'Windows e Claude Desktop',
+                        'agents analyze, surpass','agentes analisam, superam']:
+                self.assertNotIn(bad, flat, f'{bad} in {name}')
+        for name in ['docs/ECOSYSTEM.md','docs/FLOW.md','docs/WORKFLOWS.md','docs/ROADMAP.md']:
+            self.assertIn('AGENTS.md', (ROOT/name).read_text(), name)
+        for name in ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json']:
+            t = (ROOT/name).read_text()
+            self.assertIn('Claude Code plugin with 15 commands', t, name)
+            self.assertIn('Codex: AGENTS.md + MCP', t, name)
+        dash = (ROOT/'docs/index.html').read_text()
+        m = re.search(r'const PROMPTS = (\[.*\]);', dash)
+        prompts = _json.loads(m.group(1))
+        self.assertEqual(len(prompts), 100)
+        for pr in prompts:
+            self.assertIsNone(re.match(r'/[a-z][a-z-]+', pr['prompt']), pr['id'])
+            self.assertNotIn('\\', pr['prompt'], pr['id'])
+        bank = (ROOT/'docs/PROMPT-BANK.md').read_text()
+        self.assertIn('Claude Code Desktop and Codex Desktop (Windows and Mac)', bank)
+        self.assertIn('Claude Code Desktop and Codex Desktop (Windows and Mac)',
+                      (ROOT/'src/reelforge/cli.py').read_text())
+        pub = ROOT/'.github/workflows/publish.yml'
+        self.assertTrue(pub.exists(), 'publish.yml missing locally')
+        pub_t = pub.read_text()
+        self.assertIn('types: [published]', pub_t)
+        self.assertIn('Trusted Publishing', pub_t)
+        self.assertIn('Trusted Publishing', dash)
     def test_modes_and_codex_everywhere(self):
         for name in ['README.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()

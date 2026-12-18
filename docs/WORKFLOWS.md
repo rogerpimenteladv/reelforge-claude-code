@@ -1,19 +1,22 @@
 # Dynamic workflows, subagents, loop engineering, connectors
 
 ## Dynamic workflow (all 3 modes)
-Orchestrator fans out independent subagents in parallel —
+In Claude Code, the orchestrator agent fans out independent subagents
+in parallel —
 reference-analyst (per reference), voice-clone (mode 1), editor
 (probe/transcribe/plan), cinema-director (templates) — then joins,
 renders, and enters the QA loop. Fan-out width = references + layers;
 no subagent installs anything: ecosystem installs are consent-gated
-by the orchestrator with the user.
+by the orchestrator with the user. In Codex Desktop there are no
+ReelForge subagents: the same sequence runs in chat via `AGENTS.md`
+(3 modes and rules) + the MCP server.
 
 ## Loop engineering
 Render -> approval sheet (frame per cut) -> checks: safe zones,
 caption sync, loudness -14 LUFS, hook in second 1, reference-match
 matrix -> fix list -> re-render. Loop until QA passes, max iterations
-set by user, every iteration diffed in Git. PostToolUse hook reminds
-QA after any render command.
+set by user, every iteration diffed in Git. In Claude Code, the
+PostToolUse hook reminds QA after any render command.
 
 ## Connectors / MCP / plugins
 - MCP server: 9 tools (`reelforge mcp`), Claude Code via `.mcp.json`,

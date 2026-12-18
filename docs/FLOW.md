@@ -25,12 +25,15 @@ Then you choose 1 of 3 modes:
 
 ## Mode 1 — Reference + narration (you send 3 things only)
 1. You send: reference video(s) + narration text + voice sample.
-2. reference-analyst subagents analyze each reference shot by shot
+2. Reference analysis (reference-analyst subagents in Claude Code;
+   the same steps via `AGENTS.md` in Codex) shot by shot
    (hook, kinetic type, camera, B-roll, SFX, transitions) and build
    the superiority matrix: every technique to beat, original scenes.
-3. voice-clone subagent: consent manifest, sample QA, clone
+3. Voice clone step (voice-clone subagent in Claude Code): consent
+   manifest, sample QA, clone
    (VoiceStudio/Qwen-class engine), word-by-word intelligibility check.
-4. editor + cinema-director: storyboard, motion graphics, kinetic
+4. Edit + cinema direction (editor/cinema-director agents in Claude
+   Code): storyboard, motion graphics, kinetic
    captions, B-roll, music/SFX mix ducked under your cloned voice.
 5. Render -> QA loop (approval sheet, safe zones, caption sync,
    loudness, reference-match) -> fix -> re-render until pass.
@@ -50,6 +53,8 @@ Then you choose 1 of 3 modes:
 2. You pick; full pipeline runs; QA loop; final video + caption pack.
 
 ## Under the hood, always
+MCP 9 tools, loop engineering QA and every decision in Git-diffable
+files, in both apps. Claude Code additionally loads the plugin:
 15 slash commands, 6 skills, 6 agents, dynamic workflow fan-out
-(parallel subagents per reference/layer), loop engineering QA,
-MCP 9 tools, PostToolUse QA hook, every decision in Git-diffable files.
+(parallel subagents per reference/layer) and the PostToolUse QA hook.
+Codex loads `AGENTS.md` + MCP only and runs the same flow in chat.

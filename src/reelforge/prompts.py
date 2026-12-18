@@ -1,7 +1,10 @@
-"""Prompt bank: copy-paste editing briefs for Claude Code Desktop.
+"""Prompt bank: copy-paste editing briefs for Claude Code/Codex Desktop.
 
-Each prompt is written to be pasted into Claude Code Desktop with this
-repository open. They all assume the ReelForge guardrails in CLAUDE.md:
+Each prompt is written to be pasted into Claude Code Desktop or Codex
+Desktop (Windows or Mac) with this repository open, so generic briefs
+avoid Claude-only slash commands and Windows-only paths; the Windows
+category is explicitly Windows-scoped. They all assume the ReelForge
+guardrails in CLAUDE.md / AGENTS.md:
 show the plan before rendering, never cover the face, verify the output,
 never promise views.
 """
@@ -14,13 +17,13 @@ PROMPTS: list[dict[str, str]] = [
     # --- Começo rápido -------------------------------------------------
     {"id": "primeira-edicao", "category": "Começo rápido", "title": "Primeira edição completa",
      "goal": "Do vídeo bruto ao MP4 final em um pedido",
-     "prompt": "/edit-video reels — vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto."},
+     "prompt": "Edite em reels o vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto."},
     {"id": "doctor-windows", "category": "Começo rápido", "title": "Diagnóstico do Windows",
      "goal": "Confirmar Python, FFmpeg e PATH",
-     "prompt": "/doctor — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o Claude Code Desktop depois."},
+     "prompt": "Rode reelforge doctor no Windows — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o app (Claude Code ou Codex Desktop) depois."},
     {"id": "exemplo-sem-camera", "category": "Começo rápido", "title": "Testar sem gravar nada",
      "goal": "Rodar o exemplo sintético ponta a ponta",
-     "prompt": "Rode scripts\\windows\\Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work\\ e output\\."},
+     "prompt": "Rode o script de exemplo em scripts/windows/Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work/ e output/."},
     {"id": "analise-antes-corte", "category": "Começo rápido", "title": "Analisar antes de cortar",
      "goal": "Velocidade de fala, pausas e muletas",
      "prompt": "Transcreva input/source.mp4 com tempos por palavra e rode reelforge analyze no transcript. Me mostre palavras por minuto, maiores pausas, muletas verbais e as palavras dos 3 primeiros segundos antes de propor qualquer corte."},
@@ -40,7 +43,7 @@ PROMPTS: list[dict[str, str]] = [
     # --- Legendas ------------------------------------------------------
     {"id": "legenda-dourada", "category": "Legendas", "title": "Legenda dourada cinematográfica",
      "goal": "Estilo assinatura preto e dourado",
-     "prompt": "/captions cinematic-gold — legenda remapeada pelo EDL, palavra falada em dourado, acima da zona segura inferior. Me mostre os 3 primeiros cards antes do render."},
+     "prompt": "Gere legendas cinematic-gold remapeadas pelo EDL, palavra falada em dourado, acima da zona segura inferior. Me mostre os 3 primeiros cards antes do render."},
     {"id": "legenda-neon", "category": "Legendas", "title": "Legenda neon para tech/IA",
      "goal": "Visual futurista ciano",
      "prompt": "Gere legendas no estilo neon-cyan, preset reels, e um preview de frame para eu aprovar o contraste sobre o meu fundo antes de renderizar."},
@@ -49,7 +52,7 @@ PROMPTS: list[dict[str, str]] = [
      "prompt": "Gere legendas minimal-mono sem destaque palavra a palavra (--no-highlight) e compare um frame com a cinematic-gold para eu escolher."},
     {"id": "srt-youtube", "category": "Legendas", "title": "SRT para YouTube",
      "goal": "Legenda enviável junto do vídeo",
-     "prompt": "Além do render youtube 16:9, gere work\\captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube."},
+     "prompt": "Além do render youtube 16:9, gere work/captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube."},
     # --- Hook e retenção ----------------------------------------------
     {"id": "hook-3-segundos", "category": "Hook e retenção", "title": "Auditoria dos 3 primeiros segundos",
      "goal": "O hook segura o dedo?",
@@ -66,7 +69,7 @@ PROMPTS: list[dict[str, str]] = [
     # --- Advogado e autoridade ----------------------------------------
     {"id": "reel-juridico", "category": "Advogado e autoridade", "title": "Reel jurídico de autoridade",
      "goal": "Lei como virada, nunca aula",
-     "prompt": "/edit-video reels — tema jurídico para empresários. Corte apertado, legenda dourada, título com o risco em dinheiro ou prazo, lower third com meu nome e área. Nada de texto sobre meu rosto."},
+     "prompt": "Edite em reels este tema jurídico para empresários. Corte apertado, legenda dourada, título com o risco em dinheiro ou prazo, lower third com meu nome e área. Nada de texto sobre meu rosto."},
     {"id": "alerta-golpe", "category": "Advogado e autoridade", "title": "Alerta de golpe urgente",
      "goal": "Tensão sem sensacionalismo falso",
      "prompt": "Edite como alerta: hook na primeira frase, punch-in nas viradas, legenda bold-yellow, título com o golpe em 4 palavras. Confira cada afirmação factual antes de renderizar e me mostre as fontes."},
@@ -95,7 +98,7 @@ PROMPTS: list[dict[str, str]] = [
      "prompt": "A partir do transcript do episódio, aponte os 5 trechos com maior densidade de frase citável, gere EDL e legenda de cada um em reels e me deixe escolher antes de renderizar todos."},
     {"id": "batch-semana", "category": "Educação e podcast", "title": "Lote da semana",
      "goal": "Vários vídeos, mesmo padrão",
-     "prompt": "Use reelforge batch na pasta input\\semana com preset reels e fit blur. Me entregue a tabela final com duração e tamanho de cada saída verificada por probe."},
+     "prompt": "Use reelforge batch na pasta input/semana com preset reels e fit blur. Me entregue a tabela final com duração e tamanho de cada saída verificada por probe."},
     # --- Revisão e QA --------------------------------------------------
     {"id": "qa-final", "category": "Revisão e QA", "title": "QA antes de postar",
      "goal": "Checklist técnico completo",
@@ -109,17 +112,17 @@ PROMPTS: list[dict[str, str]] = [
     {"id": "comparar-versoes", "category": "Revisão e QA", "title": "Comparar duas versões",
      "goal": "A/B de corte e legenda",
      "prompt": "Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda), nomeie final-a.mp4 e final-b.mp4 e compare duração, tamanho e frames lado a lado."},
-    # --- Windows e Claude Desktop -------------------------------------
-    {"id": "instalar-windows", "category": "Windows e Claude Desktop", "title": "Instalar do zero no Windows",
+    # --- Windows e apps desktop -------------------------------------
+    {"id": "instalar-windows", "category": "Windows e apps desktop", "title": "Instalar do zero no Windows",
      "goal": "Setup guiado com winget",
-     "prompt": "Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o Claude Code Desktop."},
-    {"id": "pasta-com-espacos", "category": "Windows e Claude Desktop", "title": "Pasta com espaços e acentos",
+     "prompt": "Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop)."},
+    {"id": "pasta-com-espacos", "category": "Windows e apps desktop", "title": "Pasta com espaços e acentos",
      "goal": "Caminhos reais do Windows",
      "prompt": "Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos PowerShell com aspas corretas e confirme com probe antes de editar."},
-    {"id": "transcrever-local", "category": "Windows e Claude Desktop", "title": "Transcrição local privada",
+    {"id": "transcrever-local", "category": "Windows e apps desktop", "title": "Transcrição local privada",
      "goal": "Whisper na própria máquina",
      "prompt": "Transcreva localmente com reelforge transcribe --model small --language pt. Se o faster-whisper não estiver instalado, me mostre o comando pip exato e peça meu ok antes."},
-    {"id": "projeto-novo", "category": "Windows e Claude Desktop", "title": "Novo projeto organizado",
+    {"id": "projeto-novo", "category": "Windows e apps desktop", "title": "Novo projeto organizado",
      "goal": "Estrutura input/work/output",
      "prompt": "Crie um projeto novo com reelforge init, explique onde coloco o vídeo, onde ficam transcript/EDL/legendas e onde sai o final."},
 ]

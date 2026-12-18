@@ -9,7 +9,7 @@
 _Do vídeo bruto ao MP4 final em um pedido_
 
 ```text
-/edit-video reels — vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto.
+Edite em reels o vídeo em input/source.mp4. Corte as pausas, legendas cinematic-gold, barra de progresso, me mostre o plano de cortes antes de renderizar e nunca cubra meu rosto.
 ```
 
 ### Diagnóstico do Windows (`doctor-windows`)
@@ -17,7 +17,7 @@ _Do vídeo bruto ao MP4 final em um pedido_
 _Confirmar Python, FFmpeg e PATH_
 
 ```text
-/doctor — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o Claude Code Desktop depois.
+Rode reelforge doctor no Windows — se faltar algo, me diga exatamente o comando PowerShell para instalar e lembre de reabrir o app (Claude Code ou Codex Desktop) depois.
 ```
 
 ### Testar sem gravar nada (`exemplo-sem-camera`)
@@ -25,7 +25,7 @@ _Confirmar Python, FFmpeg e PATH_
 _Rodar o exemplo sintético ponta a ponta_
 
 ```text
-Rode scripts\windows\Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work\ e output\.
+Rode o script de exemplo em scripts/windows/Render-Example.ps1, confira a saída com reelforge probe e me explique cada arquivo gerado em work/ e output/.
 ```
 
 ### Analisar antes de cortar (`analise-antes-corte`)
@@ -77,7 +77,7 @@ Use reelforge analyze para listar muletas verbais com os tempos. Não corte auto
 _Estilo assinatura preto e dourado_
 
 ```text
-/captions cinematic-gold — legenda remapeada pelo EDL, palavra falada em dourado, acima da zona segura inferior. Me mostre os 3 primeiros cards antes do render.
+Gere legendas cinematic-gold remapeadas pelo EDL, palavra falada em dourado, acima da zona segura inferior. Me mostre os 3 primeiros cards antes do render.
 ```
 
 ### Legenda neon para tech/IA (`legenda-neon`)
@@ -101,7 +101,7 @@ Gere legendas minimal-mono sem destaque palavra a palavra (--no-highlight) e com
 _Legenda enviável junto do vídeo_
 
 ```text
-Além do render youtube 16:9, gere work\captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube.
+Além do render youtube 16:9, gere work/captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube.
 ```
 
 ## Hook e retenção
@@ -145,7 +145,7 @@ Analise a última frase e a primeira. Se der para emendar em loop sem cortar pal
 _Lei como virada, nunca aula_
 
 ```text
-/edit-video reels — tema jurídico para empresários. Corte apertado, legenda dourada, título com o risco em dinheiro ou prazo, lower third com meu nome e área. Nada de texto sobre meu rosto.
+Edite em reels este tema jurídico para empresários. Corte apertado, legenda dourada, título com o risco em dinheiro ou prazo, lower third com meu nome e área. Nada de texto sobre meu rosto.
 ```
 
 ### Alerta de golpe urgente (`alerta-golpe`)
@@ -221,7 +221,7 @@ A partir do transcript do episódio, aponte os 5 trechos com maior densidade de 
 _Vários vídeos, mesmo padrão_
 
 ```text
-Use reelforge batch na pasta input\semana com preset reels e fit blur. Me entregue a tabela final com duração e tamanho de cada saída verificada por probe.
+Use reelforge batch na pasta input/semana com preset reels e fit blur. Me entregue a tabela final com duração e tamanho de cada saída verificada por probe.
 ```
 
 ## Revisão e QA
@@ -258,14 +258,14 @@ _A/B de corte e legenda_
 Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda), nomeie final-a.mp4 e final-b.mp4 e compare duração, tamanho e frames lado a lado.
 ```
 
-## Windows e Claude Desktop
+## Windows e apps desktop
 
 ### Instalar do zero no Windows (`instalar-windows`)
 
 _Setup guiado com winget_
 
 ```text
-Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o Claude Code Desktop.
+Me guie pela instalação: primeiro o check sem -Install, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
 ```
 
 ### Pasta com espaços e acentos (`pasta-com-espacos`)

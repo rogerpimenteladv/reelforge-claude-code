@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] Tests added or updated (`python -m unittest discover -s tests`)
-- [ ] Works on Windows paths (spaces/accents) or explains why not
+- [ ] Works on Windows and macOS paths (spaces/accents) or explains why not
 - [ ] Docs updated; unshipped features stay in `docs/ROADMAP.md`
 - [ ] No media files, personal transcripts or secrets committed

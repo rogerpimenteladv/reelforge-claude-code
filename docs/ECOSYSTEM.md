@@ -1,13 +1,17 @@
 # Ecosystem, 3 modes, agents, workflows, loop engineering
 
 ReelForge runs inside **Claude Code Desktop and Codex Desktop, Windows
-and Mac** (plugin marketplace + `AGENTS.md` + `.codex/config.toml` MCP).
+and Mac**. Claude Code loads the plugin (15 slash commands, 6 skills,
+6 agents, QA hook, MCP); Codex loads `AGENTS.md` (3 modes and rules)
++ the MCP server via `.codex/config.toml` — it does not load the
+Claude Code plugin components.
 
 ## First interaction — choose a mode
 
 1. **Reference + narration** — send reference video(s), narration text,
-   voice sample (consent). Agents analyze, clone, storyboard surpassing
-   each technique, render, QA-loop.
+   voice sample (consent). The agent analyzes (Claude Code subagents;
+   in Codex, the same flow via `AGENTS.md`), clones, storyboards
+   surpassing each technique, renders, QA-loops.
 2. **Edit with reference** — send reference(s) + raw video. Full edit
    surpassing the references.
 3. **Edit from scratch** — send raw video, pick among 24 styles, 52
@@ -22,15 +26,18 @@ HyperFrames, video-shotcraft, with stars, license and role.
 AGPL/unclear-license tools run externally; their code is never copied
 into this MIT repository. Nothing auto-installs.
 
-## Agents, subagents, workflows, loop
+## Agents, subagents, workflows, loop (Claude Code plugin)
 
-- Agents: orchestrator, reference-analyst, reelforge-editor,
-  voice-clone, cinema-director, reelforge-qa.
-- Commands: 15 slash commands incl. `/onboard`, `/reference`, `/remake`.
-- Skills: 6 (video-editing, cinema-films, caption-qa, distribution,
-  reference-superiority, voice-cloning).
-- Dynamic workflow: orchestrator fans out analysis/edit/voice/cinema
-  in parallel where independent, then the QA loop (render -> approval
-  sheet, safe zones, caption sync, loudness, reference-match -> fix ->
-  re-render) until pass or user stop. Hook reminds QA after renders.
+- Agents (Claude Code): orchestrator, reference-analyst,
+  reelforge-editor, voice-clone, cinema-director, reelforge-qa.
+- Commands (Claude Code): 15 slash commands incl. `/onboard`,
+  `/reference`, `/remake`.
+- Skills (Claude Code): 6 (video-editing, cinema-films, caption-qa,
+  distribution, reference-superiority, voice-cloning).
+- Dynamic workflow: in Claude Code the orchestrator fans out
+  analysis/edit/voice/cinema in parallel where independent; in Codex
+  the same sequence runs via `AGENTS.md` + MCP. Then the QA loop
+  (render -> approval sheet, safe zones, caption sync, loudness,
+  reference-match -> fix -> re-render) until pass or user stop.
+  The Claude Code PostToolUse hook reminds QA after renders.
 - MCP: 9 tools for Claude Code and Codex alike.

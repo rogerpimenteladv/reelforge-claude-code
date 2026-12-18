@@ -20,8 +20,9 @@ reelforge doctor
 Dentro do Claude Code Desktop (Windows ou Mac): `/plugin marketplace add
 rogerpimenteladv/reelforge-claude-code` e depois `/plugin install
 reelforge-claude-code@reelforge`. No Codex Desktop (Windows ou Mac):
-clone o repositório e abra — `AGENTS.md` + `.codex/config.toml` carregam
-modos, agentes e MCP. Windows completo: `install.ps1` (winget); Mac:
+clone o repositório e abra — `AGENTS.md` carrega os 3 modos e as
+regras e `.codex/config.toml` registra o MCP (comandos/skills/
+agentes/hook são do plugin do Claude Code, não do Codex). Windows completo: `install.ps1` (winget); Mac:
 `./install.sh` (brew). Precisa de Python 3.11+ e FFmpeg no PATH.
 
 ## Por quê
@@ -64,9 +65,10 @@ ponto: **a timeline é código.**
   regras) + MCP via `.codex/config.toml` — comandos/skills/agentes/
   hook são componentes do plugin do Claude Code.
 - **Primeira interação em 3 modos** — (1) referência + narração + clone
-  de voz com consentimento (`/onboard 1`), (2) editar com referência
-  (`/remake`), (3) editar do zero (`/edit-video`: 24 estilos, 52
-  templates cinema, 768 cenas).
+  de voz com consentimento, (2) editar com referência, (3) editar do
+  zero (24 estilos, 52 templates cinema, 768 cenas). No Claude Code,
+  `/onboard 1`, `/remake` e `/edit-video`; no Codex, escolha o modo no
+  chat (`AGENTS.md` + MCP, sem slash commands do ReelForge).
 - **Ecossistema companheiro** — rea-video, hypit, openmotion,
   OpenMontage, popost, reelmimic, MotionClone, capsule-cinema,
   BlendClone, video-remake-kit, VoiceStudio, HyperFrames e
@@ -100,7 +102,8 @@ reelforge doctor
 ```
 
 Reabra o **Claude Code Desktop** ou o **Codex Desktop**, abra esta
-pasta, coloque um vídeo em `input/` e peça `/edit-video` como acima.
+pasta, coloque um vídeo em `input/` e peça a edição como acima
+(`/edit-video` no Claude Code; no Codex, descreva o modo no chat).
 
 ## Fluxo completo (passo a passo)
 Instalar dentro do app (Claude Code Desktop ou Codex Desktop, Windows
@@ -108,12 +111,13 @@ ou Mac) -> primeira interação oferece os 13 repositórios companheiros
 (você escolhe, licenças conferidas) -> escolha 1 de 3 modos:
 1) Referência + narração + clonagem de voz; 2) Editar com referência;
 3) Editar do zero (24 estilos, 52 templates cinema, 768 cenas).
-Envie só o que o modo pede; agentes analisam, superam, renderizam e
-rodam o loop de QA até passar. Sequência completa: docs/FLOW.md.
+Envie só o que o modo pede; o agente analisa, supera, renderiza e
+roda o loop de QA até passar (subagentes no Claude Code; no Codex, o
+mesmo fluxo via `AGENTS.md` + MCP). Sequência completa: docs/FLOW.md.
 
 ## Status honesto
 
-O ReelForge está na **v6.4.9**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), 15 comandos, 6 skills, 6 agentes, MCP com 9 ferramentas, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 70 testes passando.
+O ReelForge está na **v6.4.10**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 71 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 A qualidade da edição é controlável; views e viralização não são, e este

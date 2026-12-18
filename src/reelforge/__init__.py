@@ -1,5 +1,5 @@
-"""ReelForge: code-only video editing for Claude Code Desktop."""
+"""ReelForge: code-only video editing for Claude Code and Codex Desktop."""
 
-__version__ = "6.4.9"
+__version__ = "6.4.10"
 
 __all__ = ["__version__"]

@@ -519,7 +519,7 @@ def cmd_prompts_export(args: argparse.Namespace) -> int:
         content = json.dumps(PROMPTS, ensure_ascii=False, indent=2) + "\n"
     else:
         lines = ["# ReelForge prompt bank", "",
-                 f"{len(PROMPTS)} copy-paste briefs for Claude Code Desktop.", ""]
+                 f"{len(PROMPTS)} copy-paste briefs for Claude Code Desktop and Codex Desktop (Windows and Mac).", ""]
         current = None
         for prompt in PROMPTS:
             if prompt["category"] != current:

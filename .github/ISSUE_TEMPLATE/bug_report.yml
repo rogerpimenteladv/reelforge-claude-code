@@ -19,7 +19,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Windows version, Python version, FFmpeg version (reelforge doctor output).
+      description: OS and version (Windows/macOS/Linux), Python version, FFmpeg version (reelforge doctor output), and whether you used Claude Code Desktop or Codex Desktop.
     validations:
       required: true
   - type: textarea

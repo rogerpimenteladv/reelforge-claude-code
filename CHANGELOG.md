@@ -1,5 +1,23 @@
 # Changelog
 
+## 6.4.10
+
+- Audit loop: the v6.4.9 Codex fix missed variants — README.pt-BR still
+  said AGENTS.md + .codex/config.toml load "modos, agentes e MCP", the
+  3-mode slash commands and Mac quick starts were presented for Codex
+  too, ECOSYSTEM/FLOW/WORKFLOWS/ROADMAP and dashboard sections 12/13
+  described Claude Code subagents/orchestrator/hook without the
+  Claude-only qualifier, and plugin/marketplace descriptions implied
+  15/6/6 in both apps. The 100-prompt bank (sold for Claude Code or
+  Codex, Windows and Mac) still opened with Claude-only slash commands
+  and backslash paths; generic briefs are now app-neutral with forward
+  slashes, the Windows category is Windows-scoped for both apps, and
+  prompts-export states both apps. Restored .github/workflows/
+  publish.yml locally (it existed on GitHub since 2026-12-16; the
+  v6.4.4 "no publish workflow" claim came from the incomplete local
+  checkout) and dashboard PyPI card now states release-triggered
+  Trusted Publishing. Dashboard v33, 71 tests.
+
 ## 6.4.9
 
 - Audit loop: Codex Desktop surfaces no longer claim the Claude Code
