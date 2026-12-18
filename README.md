@@ -227,7 +227,7 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.1.1 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.1 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
 render, verify — works and is tested (58 unit tests plus real FFmpeg render smoke tests, including stacked

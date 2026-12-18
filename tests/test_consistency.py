@@ -13,7 +13,7 @@ class Consistency(unittest.TestCase):
         self.assertEqual(json.loads((ROOT/'.claude-plugin/plugin.json').read_text())['version'], v)
         self.assertEqual(json.loads((ROOT/'.claude-plugin/marketplace.json').read_text())['plugins'][0]['version'], v)
     def test_no_stale_surfaces(self):
-        stale = ['3.0.0','50 testes','v4.5','Windows-first','12 commands','12 slash','4 skills','3 agents','MCP 8','8 tools']
+        stale = ['v6.1.1','3.0.0','50 testes','v4.5','Windows-first','12 commands','12 slash','4 skills','3 agents','MCP 8','8 tools']
         for name in ['README.md','README.pt-BR.md','CLAUDE.md','AGENTS.md','docs/index.html','docs/ECOSYSTEM.md']:
             t = (ROOT/name).read_text()
             for s in stale: self.assertNotIn(s, t, f'{s} in {name}')
