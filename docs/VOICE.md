@@ -11,7 +11,7 @@ the local providers.
 1. **Consent first.** `reelforge voice consent --speaker "Você" --owner "Você"
    --purpose "conteúdo educativo" --sample input/voz.wav -o work/consent.json`
    Never clone a third party without documented authorization.
-2. **Sample QA.** `reelforge voice qa input/voz.wav` — 16-bit PCM WAV,
+2. **Sample QA.** `reelforge voice qa --sample input/voz.wav` — 16-bit PCM WAV,
    30–120s of clean speech, no clipping, low silence ratio.
 3. **Plan.** `reelforge voice plan --provider xtts --sample input/voz.wav
    --script work/roteiro.txt -o work/voice-plan.json` gives exact commands

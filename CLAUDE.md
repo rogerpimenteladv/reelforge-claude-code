@@ -15,7 +15,7 @@ anything.
 ## Non-negotiable editing rules
 
 1. Run `reelforge doctor` first. If FFmpeg is missing: on Windows point
-   the user to `scripts\windows\Setup-ReelForge.ps1 -Install`, on Mac to
+   the user to `scripts/windows/Setup-ReelForge.ps1 -Install`, on Mac to
    `./install.sh` (brew); tell them to reopen Claude Code Desktop /
    Codex Desktop afterwards (PATH inheritance).
 2. Probe the source (`reelforge probe`) before promising anything
@@ -23,7 +23,7 @@ anything.
 3. Never cut inside a word. Pause removal comes from word timings via
    `reelforge plan`; keep 30–200 ms of breathing room around cuts.
 4. After cutting, captions MUST be remapped with
-   `reelforge captions --edl work/edl.json`. Captions on the source
+   `reelforge captions work/transcript.json --edl work/edl.json -o work/captions.ass`. Captions on the source
    timeline after a cut are a bug, not a style choice.
 5. Keep captions and titles out of platform safe zones (top ~12%,
    bottom ~22% on Reels/TikTok/Shorts) and never cover the speaker's

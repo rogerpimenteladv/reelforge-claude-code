@@ -54,7 +54,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                       sfx_dir: str | Path = "assets/sfx",
                       music_volume: float = 0.32,
                       duck_threshold: float = 0.03,
-                      duck_ratio: float = 8.0) -> list[str]:
+                      duck_ratio: float = 8.0,
+                      has_audio: bool = True) -> list[str]:
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [ffmpeg, "-hide_banner", "-y", "-i", str(video)]
@@ -71,15 +72,25 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         cue_indexes.append((inputs, cue))
         inputs += 1
 
-    parts = ["[0:a]aresample=48000,asplit=2[voice][key]"]
-    mix_labels = ["[voice]"]
+    if has_audio:
+        parts = ["[0:a]aresample=48000,asplit=2[voice][key]"]
+        mix_labels = ["[voice]"]
+    else:
+        # Silent base video (screen recording / B-roll): no voice to duck
+        # under, so music/SFX play at full level.
+        parts = []
+        mix_labels = []
     if music_index is not None:
         parts.append(
             f"[{music_index}:a]aresample=48000,volume={music_volume}[musicraw]")
-        parts.append(
-            f"[musicraw][key]sidechaincompress=threshold={duck_threshold}:"
-            f"ratio={duck_ratio}:attack=40:release=420:makeup=1[ducked]")
-        mix_labels.append("[ducked]")
+        if has_audio:
+            parts.append(
+                f"[musicraw][key]sidechaincompress=threshold={duck_threshold}:"
+                f"ratio={duck_ratio}:attack=40:release=420:makeup=1[ducked]")
+            mix_labels.append("[ducked]")
+        else:
+            parts.append("[musicraw]anull[ducked]")
+            mix_labels.append("[ducked]")
     for index, cue in cue_indexes:
         delay_ms = int(float(cue["at"]) * 1000)
         gain = float(cue.get("gain", 0.8))
@@ -87,13 +98,18 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             f"[{index}:a]aresample=48000,volume={gain},"
             f"adelay={delay_ms}|{delay_ms}[sfx{index}]")
         mix_labels.append(f"[sfx{index}]")
+    if not mix_labels:
+        raise ValueError(
+            "mix needs audio: the base video is silent and no --music "
+            "or studio SFX cues were given")
     if len(mix_labels) == 1:
-        parts.append("[voice]loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+        parts.append(f"{mix_labels[0]}loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
     else:
         parts.append(
             "".join(mix_labels)
-            + f"amix=inputs={len(mix_labels)}:duration=first:normalize=0,"
-            + "loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+            + f"amix=inputs={len(mix_labels)}:"
+            + ("duration=first" if has_audio else "duration=longest")
+            + ":normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
     graph = ";".join(parts)
     command += ["-filter_complex", graph, "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",

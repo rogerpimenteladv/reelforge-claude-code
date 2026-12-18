@@ -44,6 +44,10 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
         if sidecar.exists():
             try:
                 meta = json.loads(sidecar.read_text(encoding="utf-8"))
+                if not isinstance(meta, dict):
+                    raise ValueError("sidecar is not a JSON object")
+                if not isinstance(meta.get("tags", []), list):
+                    raise ValueError("sidecar tags must be a list of strings")
             except (ValueError, OSError):
                 meta = {"sidecar_error": str(sidecar)}
         title = str(meta.get("title") or path.stem.replace("-", " ").replace("_", " "))

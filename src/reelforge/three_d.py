@@ -13,6 +13,7 @@ Two honest tiers:
 from __future__ import annotations
 
 import html
+import math
 import json
 import re
 from typing import Any
@@ -21,6 +22,8 @@ from typing import Any
 def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
                      duration: float = 6.0) -> str:
     """Self-contained Three.js hero scene (import map + module script)."""
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("3d duration must be finite and > 0")
     safe_title = json.dumps(title).replace("</", "<\\/")
     safe_sub = json.dumps(subtitle).replace("</", "<\\/")
     if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", accent):
@@ -204,6 +207,8 @@ print("ReelForge Blender scene ready:", {title!r})
 
 
 def shot_list(title: str, *, duration: float = 6.0) -> dict[str, Any]:
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("3d duration must be finite and > 0")
     """Cinematic shot plan + realism requirements, stated plainly."""
     return {
         "title": title,

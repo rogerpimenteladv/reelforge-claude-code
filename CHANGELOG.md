@@ -1,5 +1,28 @@
 # Changelog
 
+## 6.4.16
+
+- Audit loop (5 parallel fronts; publication front clean, PyPI/GitHub
+  were in sync at 6.4.15): MCP `reelforge_cinema_plan` had swapped
+  arguments (100% broken) and the MCP server died on one invalid line
+  and ignored `ping`; `reelforge init` silently overwrote an existing
+  CLAUDE.md/.gitignore (now refuses without `--force`); voice-clone
+  commands were generated unquoted (shell injection via script text);
+  ASS/SRT injection via cover title, `--font` and word newlines;
+  subtitle paths with apostrophes/colons/brackets broke the render
+  (two-level FFmpeg escaping, verified live); `--dry-run` quoting was
+  Windows-only on Mac; tracebacks replaced with clean errors; nan/inf
+  and out-of-range numbers rejected; batch output collisions and
+  one-bad-file aborts fixed; malformed transcript/sidecar JSON handled;
+  tracking/mix work with silent base video; FCPXML/approval-sheet
+  escaping; documented commands that argparse rejected (`voice qa`,
+  `captions --edl`, studio) fixed; dashboard builder now emits a
+  coherent dependency graph (overlays applied, final file probed),
+  style chips copy complete commands, EN toggle and palette fixed;
+  installers persist PATH, check exit codes, accept the `py` launcher
+  and state the plugin install step; QA hook emits additionalContext.
+  Dashboard v39, 93 tests.
+
 ## 6.4.15
 
 - Audit loop: test counts disagreed across surfaces (dashboard badge

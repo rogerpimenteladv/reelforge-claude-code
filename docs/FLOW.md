@@ -31,7 +31,7 @@ Then you choose 1 of 3 modes:
    the superiority matrix: every technique to beat, original scenes.
 3. Voice clone step (voice-clone subagent in Claude Code): consent
    manifest, sample QA, clone
-   (VoiceStudio/Qwen-class engine), word-by-word intelligibility check.
+   (VoiceStudio externo ou provider de docs/VOICE.md: XTTS/F5/OpenVoice/ElevenLabs), word-by-word intelligibility check.
 4. Edit + cinema direction (editor/cinema-director agents in Claude
    Code): storyboard, motion graphics, kinetic
    captions, B-roll, music/SFX mix ducked under your cloned voice.

@@ -85,6 +85,11 @@ TEMPLATES = {
 
 
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:
+    import math
+    if not math.isfinite(seconds_each) or seconds_each <= 0.5:
+        raise ValueError(
+            "cinema --seconds must be finite and > 0.5 (0.5s crossfade "
+            "between scenes)")
     names = templates or list(TEMPLATES)
     unknown = [n for n in names if n not in TEMPLATES]
     if unknown:

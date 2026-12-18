@@ -6,8 +6,8 @@ description: Full studio edit — storyboard, kinetic type, motion, B-roll, voic
 Run the ReelForge Studio workflow on the video in `input/`:
 
 1. `reelforge doctor`, `reelforge probe`, transcribe with word timings.
-2. `reelforge plan --punch-in` for the EDL; show cuts before rendering.
-3. `reelforge studio` for the storyboard; review scene jobs with the owner.
+2. `reelforge plan work/transcript.json --punch-in -o work/edl.json` for the EDL; show cuts before rendering.
+3. `reelforge studio work/transcript.json --edl work/edl.json -o work/studio.json` for the storyboard; review scene jobs with the owner.
 4. Generate captions + kinetic + motion layers; stack with `--overlay-ass`.
 5. `reelforge broll scan/plan/render` with the license manifest checked.
 6. Voice clone only with a consent manifest (`reelforge voice consent`)

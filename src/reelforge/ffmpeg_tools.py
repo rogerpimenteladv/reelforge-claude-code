@@ -49,11 +49,12 @@ def probe(path: str | Path) -> dict[str, Any]:
             "-show_streams",
             "-of",
             "json",
-            str(path),
+            _safe_input_path(path),
         ],
         capture_output=True,
         text=True,
         check=True,
+        timeout=60,
     )
     data = json.loads(result.stdout)
     video = next(
@@ -75,10 +76,31 @@ def probe(path: str | Path) -> dict[str, Any]:
     }
 
 
+def _safe_input_path(path: str | Path) -> str:
+    text = str(path)
+    if text.startswith("-") and "/" not in text and "\\" not in text:
+        return "./" + text
+    return text
+
+
 def _escape_filter_path(path: str | Path) -> str:
-    # FFmpeg filter arguments treat \ : ' specially; Windows paths need care.
-    text = str(Path(path).resolve()).replace("\\", "/")
-    return text.replace(":", "\\:").replace("'", "\\'")
+    # subtitles= value passes two FFmpeg parsing levels (filtergraph, then
+    # filter options): specials need backslashes at both levels and no
+    # surrounding quotes. Verified with apostrophe/colon/brackets/;/,/=.
+    text = str(Path(path).resolve())
+    if sys.platform.startswith("win"):
+        text = text.replace("\\", "/")
+    out = []
+    for char in text:
+        if char == "\\":
+            out.append("\\\\\\\\")
+        elif char in "'[];,=":
+            out.append("\\\\\\" + char)
+        elif char == ":":
+            out.append("\\\\:")
+        else:
+            out.append(char)
+    return "".join(out)
 
 
 def build_filter_graph(
@@ -174,9 +196,9 @@ def build_filter_graph(
         video_chain += f",{grade_filter}"
     overlays = overlay_ass if isinstance(overlay_ass, list) else ([overlay_ass] if overlay_ass else [])
     for overlay in overlays:
-        video_chain += f",subtitles='{_escape_filter_path(overlay)}'"
+        video_chain += f",subtitles={_escape_filter_path(overlay)}"
     if captions:
-        video_chain += f",subtitles='{_escape_filter_path(captions)}'"
+        video_chain += f",subtitles={_escape_filter_path(captions)}"
     if progress_bar and edited_duration:
         video_chain += (
             f",drawbox=x=0:y=ih-10:w='iw*min(t/{edited_duration:.3f},1)':"
@@ -230,7 +252,7 @@ def build_render_command(
         "-hide_banner",
         "-y",
         "-i",
-        str(source),
+        _safe_input_path(source),
         "-filter_complex",
         graph,
         "-map",
@@ -265,7 +287,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
         "-hide_banner",
         "-y",
         "-i",
-        str(source),
+        _safe_input_path(source),
         "-vn",
         "-ac",
         "1",
@@ -290,7 +312,7 @@ def preview_command(
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-ss", f"{at_seconds:.3f}", "-i", str(source), "-frames:v", "1",
+        "-ss", f"{at_seconds:.3f}", "-i", _safe_input_path(source), "-frames:v", "1",
     ]
     if safe_zones:
         command += [

@@ -11,6 +11,9 @@
 param()
 
 $ErrorActionPreference = "Stop"
+function Assert-LastExit($step) {
+    if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
+}
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Push-Location $RepoRoot
 try {
@@ -28,15 +31,23 @@ try {
             -f lavfi -i "sine=frequency=220:duration=8" `
             -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest `
             "input\example.mp4"
+        Assert-LastExit "ffmpeg example clip"
     }
 
     & $reelforge probe "input\example.mp4"
+    Assert-LastExit "reelforge probe"
     & $reelforge plan "examples\transcript.json" --source "input\example.mp4" -o "work\edl.json"
+    Assert-LastExit "reelforge plan"
     & $reelforge captions "examples\transcript.json" --edl "work\edl.json" `
         --preset reels --style cinematic-gold -o "work\captions.ass"
+    Assert-LastExit "reelforge captions"
     & $reelforge render "input\example.mp4" "output\example-final.mp4" `
         --preset reels --edl "work\edl.json" --captions "work\captions.ass" `
         --progress-bar
+    Assert-LastExit "reelforge render"
+    if (-not (Test-Path "output\example-final.mp4")) {
+        throw "Render reported success but output\example-final.mp4 was not created."
+    }
 
     Write-Host "`nExample render ready: output\example-final.mp4"
 } finally {

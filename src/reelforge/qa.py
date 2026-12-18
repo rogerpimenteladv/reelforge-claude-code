@@ -10,6 +10,8 @@ and DaVinci Resolve.
 from __future__ import annotations
 
 import html
+from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
@@ -63,7 +65,7 @@ def _with_timeline(edl):
     cursor = 0.0
     segments = []
     for segment in edl.get("segments", []):
-        duration = segment["end"] - segment["start"]
+        duration = float(segment["end"]) - float(segment["start"])
         segments.append({**segment, "timeline_start": cursor,
                          "timeline_end": cursor + duration})
         cursor += duration
@@ -77,7 +79,7 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
     for segment, frame in zip(edl.get("segments", []), frames):
         cards.append(
             f'<figure><img src="{html.escape(frame)}" alt="">'
-            f"<figcaption>#{segment['index']} · source "
+            f"<figcaption>#{html.escape(str(segment.get('index', '')))} · source "
             f"{segment['start']:.1f}s–{segment['end']:.1f}s · timeline "
             f"{segment['timeline_start']:.1f}s</figcaption></figure>")
     return f"""<!DOCTYPE html>
@@ -103,7 +105,7 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
     edl = _with_timeline(edl)
     lines = [f"TITLE: {title}", "FCM: NON-DROP FRAME", ""]
     for segment in edl.get("segments", []):
-        n = segment["index"] + 1
+        n = int(segment.get("index", 0)) + 1
         lines.append(
             f"{n:03d}  AX       V     C        "
             f"{_tc(segment['start'])} {_tc(segment['end'])} "
@@ -117,19 +119,24 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
     edl = _with_timeline(edl)
     clips = []
     for segment in edl.get("segments", []):
-        duration = segment["end"] - segment["start"]
+        duration = float(segment["end"]) - float(segment["start"])
         clips.append(
             f'          <asset-clip ref="r2" offset="{segment["timeline_start"]:.3f}s" '
-            f'name="segment-{segment["index"]}" start="{segment["start"]:.3f}s" '
+            f'name="segment-{xml_escape(str(segment.get("index", "")), {'"': '&quot;'})}" start="{segment["start"]:.3f}s" '
             f'duration="{duration:.3f}s"/>')
     total = edl.get("edited_duration", 0)
-    source = xml_escape(str(edl.get("source", "source.mp4")))
+    raw_source = str(edl.get("source", "source.mp4"))
+    source = xml_escape(raw_source, {'"': "&quot;"})
+    try:
+        source_uri = Path(raw_source).resolve().as_uri()
+    except (ValueError, OSError):
+        source_uri = "file:///" + quote(raw_source.replace("\\", "/"))
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <fcpxml version="1.10">
   <resources>
     <format id="r1" name="FFVideoFormat{width}x{height}p{fps}" frameDuration="1/{fps}s" width="{width}" height="{height}"/>
     <asset id="r2" name="{source}" start="0s" duration="{edl.get('source_duration', total):.3f}s" hasVideo="1" hasAudio="1" format="r1">
-      <media-rep kind="original-media" src="file:///{source}"/>
+      <media-rep kind="original-media" src="{xml_escape(source_uri, {'"': '&quot;'})}"/>
     </asset>
   </resources>
   <library><event name="ReelForge"><project name="ReelForge edit">

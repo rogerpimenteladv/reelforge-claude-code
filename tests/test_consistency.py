@@ -107,7 +107,7 @@ class Consistency(unittest.TestCase):
         self.assertIn('command -v brew',sh); self.assertIn('command -v python3',sh)
         self.assertIn('--break-system-packages',sh)
         hook=(ROOT/'hooks/hooks.json').read_text()
-        self.assertIn('|| python -c',hook)
+        self.assertIn('qa_reminder.py',hook)  # v6.4.16: script, stdin read once
         self.assertIn('ask Codex Desktop to run `reelforge doctor`',(ROOT/'docs/FLOW.md').read_text())
         self.assertNotIn('Windows paths in docs use backslashes',(ROOT/'CLAUDE.md').read_text())
     def test_plugin_manifest_loads_components_and_installers_skip_stubs(self):
@@ -132,7 +132,7 @@ class Consistency(unittest.TestCase):
         self.assertNotIn('hooks',plugin)
         for name in ['install.ps1','scripts/windows/Setup-ReelForge.ps1']:
             s=(ROOT/name).read_text()
-            self.assertIn('WindowsApps',s,name)
+            self.assertIn('Get-Command py',s,name)  # v6.4.16: py launcher + execute-to-validate (stub fails, real Store Python passes)
             self.assertIn('version_info >= (3, 11)',s,name)
         sh=(ROOT/'install.sh').read_text()
         self.assertIn('version_info >= (3, 11)',sh)
@@ -303,6 +303,50 @@ class Consistency(unittest.TestCase):
         src = (ROOT / 'src/reelforge/ffmpeg_tools.py').read_text()
         self.assertIn('darwin', src)
         self.assertIn('./install.sh', src)
+    def test_documented_commands_and_builder_are_executable(self):
+        # Found 2026-12-18 (v6.4.16): docs showed `voice qa <file>` and
+        # `captions --edl ...` (both argparse errors), dashboard builder
+        # referenced a studio.json it might not create, dropped kinetic/
+        # lower overlays, probed the pre-mix file; style chips copied a
+        # render without positionals; EN toggle overwrote its own label;
+        # installers left reelforge off PATH and never mentioned the
+        # plugin; QA hook output never reached the model.
+        docs = {name: (ROOT/name).read_text() for name in
+                ['README.md','CLAUDE.md','docs/VOICE.md','docs/FLOW.md',
+                 'docs/WINDOWS-CLAUDE-CODE-DESKTOP.md',
+                 '.claude/commands/studio.md','.claude/commands/doctor.md',
+                 '.claude/commands/onboard.md',
+                 '.claude/skills/distribution/SKILL.md']}
+        self.assertIn('voice qa --sample', docs['docs/VOICE.md'])
+        for name, text in docs.items():
+            self.assertNotIn('reelforge captions --edl', text, name)
+        self.assertNotIn('Qwen', docs['docs/FLOW.md'])
+        self.assertIn('reelforge plan work/transcript.json',
+                      docs['.claude/commands/studio.md'])
+        self.assertIn('reelforge-editor', docs['.claude/commands/onboard.md'])
+        self.assertIn('work/seo.json',
+                      docs['.claude/skills/distribution/SKILL.md'])
+        dash = (ROOT/'docs/index.html').read_text()
+        for needle in ['--overlay-ass "+o', 'current="output/final-mix.mp4"',
+                       'studio?" --studio work/studio.json":""',
+                       'render input/source.mp4 output/final.mp4 --style ',
+                       'button:not(#langBtn)', '"Ecossistema":"Ecosystem"',
+                       '["Instalação","#install"]', 'sceneCopy',
+                       'PYTHONPATH=src python -m unittest discover']:
+            self.assertIn(needle, dash, needle)
+        self.assertNotIn('preview jogável · clique copia o prompt</p></div>`).join("")||', dash)
+        ps1 = (ROOT/'install.ps1').read_text()
+        for needle in ['SetEnvironmentVariable("Path"', 'Assert-LastExit',
+                       '/plugin install reelforge-claude-code@reelforge',
+                       'Get-Command reelforge']:
+            self.assertIn(needle, ps1, needle)
+        sh = (ROOT/'install.sh').read_text()
+        self.assertIn('ffprobe', sh)
+        self.assertIn('/plugin install', sh)
+        hook = (ROOT/'hooks/qa_reminder.py').read_text()
+        self.assertIn('additionalContext', hook)
+        self.assertIn('--dry-run', hook)
+        self.assertIn('qa_reminder.py', (ROOT/'hooks/hooks.json').read_text())
     def test_test_count_matches_suite_on_every_surface(self):
         # Found 2026-12-18 (v6.4.15): dashboard badge + README said 74
         # tests, README.pt-BR said 75, suite ran 75 -- the old guard

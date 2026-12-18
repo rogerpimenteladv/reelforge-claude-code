@@ -100,16 +100,21 @@ def crop_expression(path: dict[str, Any]) -> str:
 
 def build_tracked_render_command(source: str | Path, output: str | Path,
                                  path: dict[str, Any], *,
-                                 preset: str = "reels", fps: int = 30) -> list[str]:
+                                 preset: str = "reels", fps: int = 30,
+                                 has_audio: bool = True) -> list[str]:
     width, height = PRESETS[preset]
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
-             f"setsar=1,format=yuv420p[vout];[0:a]aresample=48000,"
-             f"loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
-    return [ffmpeg, "-hide_banner", "-y", "-i", str(source),
-            "-filter_complex", graph, "-map", "[vout]", "-map", "[aout]",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output)]
+             f"setsar=1,format=yuv420p[vout]")
+    command = [ffmpeg, "-hide_banner", "-y", "-i", str(source),
+               "-filter_complex", graph, "-map", "[vout]"]
+    if has_audio:
+        command[6] = graph + (";[0:a]aresample=48000,"
+                              "loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+        command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+    command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                "-movflags", "+faststart", str(output)]
+    return command
 
 
 def callout_anchor(detection: dict[str, float], *, source_width: int,

@@ -61,7 +61,7 @@ rogerpimenteladv/reelforge-claude-code`).
 | --- | --- |
 | `ffmpeg was not found on PATH` | Run setup with `-Install`, then reopen Claude Code Desktop |
 | PowerShell refuses the script | Use `-ExecutionPolicy Bypass` as shown above |
-| Captions out of sync after cuts | Regenerate with `reelforge captions --edl work\edl.json` |
+| Captions out of sync after cuts | Regenerate with `reelforge captions work/transcript.json --edl work/edl.json -o work/captions.ass` |
 | Face covered by captions | Preview frames first; raise the caption margin or switch style |
 | Path with spaces/accents fails | Quote paths in PowerShell; ReelForge itself uses `pathlib` throughout |
 

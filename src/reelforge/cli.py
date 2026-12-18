@@ -10,6 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
+import shlex
+import wave
 import platform
 import shutil
 import subprocess
@@ -49,6 +53,7 @@ from . import qa as qa_mod
 from . import styles as styles_mod
 from .ffmpeg_tools import (
     ToolMissing,
+    require_tool,
     build_render_command,
     extract_audio,
     preview_command,
@@ -80,7 +85,8 @@ You are editing a real video in this folder, 100% through code.
 2. Never cut inside a word. Pause cuts come from word timings
    (`reelforge plan`), and the EDL JSON is the reviewable source of truth.
 3. Captions must be remapped onto the edited timeline
-   (`reelforge captions --edl work/edl.json`).
+   (`reelforge captions work/transcript.json --edl work/edl.json
+   -o work/captions.ass`).
 4. Keep text out of platform safe zones; preview frames before the
    final render and check that faces are never covered.
 5. Render with `reelforge render`, then probe the output and report
@@ -91,7 +97,40 @@ You are editing a real video in this folder, 100% through code.
 
 
 def _print_json(data: object) -> None:
-    print(json.dumps(data, ensure_ascii=False, indent=2))
+    print(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))
+
+
+def _quote_cmd(command: list[str]) -> str:
+    """Paste-safe command line for the current platform's shell."""
+    if os.name == "nt":
+        return subprocess.list2cmdline(command)
+    return shlex.join(command)
+
+
+def _finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError(f"not a finite number: {value!r}")
+    return number
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be >= 1: {value!r}")
+    return number
+
+
+def _check_distinct(source: object, output: object) -> None:
+    if source and output and Path(str(source)).resolve() == Path(str(output)).resolve():
+        raise ValueError(f"output must differ from input: {output}")
+
+
+def _require(args: argparse.Namespace, *names: str, usage: str) -> None:
+    missing = [n for n in names if not getattr(args, n, None)]
+    if missing:
+        flags = ", ".join("--" + n.replace("_", "-") for n in missing)
+        raise ValueError(f"missing required option(s): {flags}. Usage: {usage}")
 
 
 def cmd_doctor(_args: argparse.Namespace) -> int:
@@ -112,9 +151,13 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         checks["faster_whisper"] = None
     for tool in ("ffmpeg", "ffprobe"):
         if checks[tool]:
-            out = subprocess.run(
-                [str(checks[tool]), "-version"], capture_output=True, text=True
-            )
+            try:
+                out = subprocess.run(
+                    [str(checks[tool]), "-version"], capture_output=True,
+                    text=True, timeout=15)
+            except (OSError, subprocess.TimeoutExpired):
+                checks[f"{tool}_version"] = None
+                continue
             checks[f"{tool}_version"] = out.stdout.splitlines()[0] if out.stdout else None
     _print_json(checks)
     return 0 if checks["ffmpeg"] and checks["ffprobe"] else 1
@@ -122,6 +165,13 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
 
 def cmd_init(args: argparse.Namespace) -> int:
     root = Path(args.directory)
+    conflicts = [name for name in ("project.json", "CLAUDE.md", ".gitignore")
+                 if (root / name).exists()]
+    if conflicts and not args.force:
+        raise ValueError(
+            "refusing to overwrite existing file(s): "
+            + ", ".join(conflicts)
+            + f" in {root}. Re-run with --force to replace them.")
     for folder in ("input", "work", "output", "assets"):
         (root / folder).mkdir(parents=True, exist_ok=True)
         (root / folder / ".gitkeep").touch(exist_ok=True)
@@ -144,9 +194,10 @@ def cmd_probe(args: argparse.Namespace) -> int:
 
 
 def cmd_extract_audio(args: argparse.Namespace) -> int:
+    _check_distinct(args.source, args.output)
     command = extract_audio(args.source, args.output)
     if args.dry_run:
-        print(subprocess.list2cmdline(command))
+        print(_quote_cmd(command))
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
@@ -209,6 +260,7 @@ def cmd_captions(args: argparse.Namespace) -> int:
 
 
 def cmd_render(args: argparse.Namespace) -> int:
+    _check_distinct(args.source, args.output)
     info = probe(args.source)
     segments = None
     edited_duration = info["duration"]
@@ -234,7 +286,7 @@ def cmd_render(args: argparse.Namespace) -> int:
                       if args.style else styles_mod.GRADES[args.grade]),
     )
     if args.dry_run:
-        print(subprocess.list2cmdline(command))
+        print(_quote_cmd(command))
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
@@ -288,7 +340,9 @@ def cmd_preview(args: argparse.Namespace) -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for raw in args.times.split(","):
-        at = float(raw)
+        at = _finite_float(raw)
+        if at < 0:
+            raise ValueError(f"preview time must be >= 0: {raw!r}")
         output = out_dir / f"frame-{at:07.2f}s.png"
         run_render(preview_command(args.source, output, at_seconds=at,
                                    safe_zones=not args.no_safe_zones))
@@ -345,21 +399,36 @@ def cmd_batch(args: argparse.Namespace) -> int:
     )
     if not videos:
         raise ValueError(f"no videos found in {source_dir}")
-    results = []
+    results, failures, used = [], [], set()
     for video in videos:
         output = output_dir / f"{video.stem}-final.mp4"
-        info = probe(video)
-        command = build_render_command(
-            video, output, preset=args.preset, fit=args.fit,
-            has_audio=bool(info["has_audio"]),
-        )
-        if args.dry_run:
-            print(subprocess.list2cmdline(command))
-            continue
-        run_render(command)
-        results.append(probe(output))
+        if output.name.lower() in used:
+            output = output_dir / f"{video.stem}-{video.suffix[1:].lower()}-final.mp4"
+        counter = 2
+        while output.name.lower() in used:
+            output = output_dir / f"{video.stem}-final-{counter}.mp4"
+            counter += 1
+        used.add(output.name.lower())
+        try:
+            info = probe(video)
+            command = build_render_command(
+                video, output, preset=args.preset, fit=args.fit,
+                has_audio=bool(info["has_audio"]),
+            )
+            if args.dry_run:
+                print(_quote_cmd(command))
+                continue
+            run_render(command)
+            results.append(probe(output))
+        except Exception as error:  # one bad file must not kill the batch
+            failures.append({"source": str(video), "error": str(error)})
     if results:
         _print_json(results)
+    if failures:
+        _print_json({"failures": failures})
+        print(f"batch: {len(results)} ok, {len(failures)} failed",
+              file=sys.stderr)
+        return 1
     return 0
 
 
@@ -402,7 +471,7 @@ def cmd_motion(args: argparse.Namespace) -> int:
         items = []
         for raw in args.items.split(","):
             label, _, value = raw.partition(":")
-            items.append((label.strip(), float(value)))
+            items.append((label.strip(), _finite_float(value)))
         content = motion_mod.bar_chart_ass(args.text, items, start=args.start,
                                            duration=args.duration + 2,
                                            width=width, height=height)
@@ -436,6 +505,8 @@ def cmd_broll(args: argparse.Namespace) -> int:
             _print_json(catalog)
         return 0
     if args.action == "plan":
+        _require(args, "transcript",
+                 usage="reelforge broll plan --transcript work/transcript.json")
         words = load_words(args.transcript)
         if args.edl:
             edl = json.loads(Path(args.edl).read_text(encoding="utf-8"))
@@ -451,11 +522,15 @@ def cmd_broll(args: argparse.Namespace) -> int:
         else:
             _print_json(plan)
         return 0
+    _require(args, "plan", "base", "output",
+             usage="reelforge broll render --plan work/broll.json "
+                   "--base output/final.mp4 -o output/final-broll.mp4")
+    _check_distinct(args.base, args.output)
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
     command = broll_mod.build_broll_command(args.base, plan, args.output,
                                             preset=args.preset)
     if args.dry_run:
-        print(subprocess.list2cmdline(command))
+        print(_quote_cmd(command))
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
@@ -517,7 +592,7 @@ def cmd_3d(args: argparse.Namespace) -> int:
 
 def cmd_prompts_export(args: argparse.Namespace) -> int:
     if args.format == "json":
-        content = json.dumps(PROMPTS, ensure_ascii=False, indent=2) + "\n"
+        content = json.dumps(PROMPTS, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     else:
         lines = ["# ReelForge prompt bank", "",
                  f"{len(PROMPTS)} copy-paste briefs for Claude Code Desktop and Codex Desktop (Windows and Mac).", ""]
@@ -543,6 +618,14 @@ def cmd_tracking(args: argparse.Namespace) -> int:
         else:
             _print_json(result)
         return 0
+    _require(args, "detections",
+             usage="reelforge tracking plan --detections work/detections.json "
+                   "--source input/source.mp4")
+    if args.action == "render":
+        _require(args, "source", "output",
+                 usage="reelforge tracking render --source input/source.mp4 "
+                       "--detections work/detections.json -o output/tracked.mp4")
+        _check_distinct(args.source, args.output)
     detections = tracking_mod.load_detections(args.detections)
     info = probe(args.source) if args.source else {}
     width = args.width or info.get("width")
@@ -559,9 +642,10 @@ def cmd_tracking(args: argparse.Namespace) -> int:
             _print_json(path)
         return 0
     command = tracking_mod.build_tracked_render_command(
-        args.source, args.output, path, preset=args.preset)
+        args.source, args.output, path, preset=args.preset,
+        has_audio=bool(info.get("has_audio", True)))
     if args.dry_run:
-        print(subprocess.list2cmdline(command))
+        print(_quote_cmd(command))
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
@@ -596,6 +680,10 @@ def cmd_mix(args: argparse.Namespace) -> int:
         run_render(mix_mod.synth_sfx_command(args.kind, args.output))
         print(args.output)
         return 0
+    _require(args, "video",
+             usage="reelforge mix render --video output/final.mp4 "
+                   "--music assets/music.mp3 -o output/final-mix.mp4")
+    _check_distinct(args.video, args.output)
     cues = []
     if args.studio:
         plan = json.loads(Path(args.studio).read_text(encoding="utf-8"))
@@ -607,9 +695,10 @@ def cmd_mix(args: argparse.Namespace) -> int:
                 run_render(mix_mod.synth_sfx_command(cue["kind"], target))
     command = mix_mod.build_mix_command(
         args.video, args.output, music=args.music, cues=cues,
-        sfx_dir=args.sfx_dir, music_volume=args.music_volume)
+        sfx_dir=args.sfx_dir, music_volume=args.music_volume,
+        has_audio=bool(probe(args.video)["has_audio"]))
     if args.dry_run:
-        print(subprocess.list2cmdline(command))
+        print(_quote_cmd(command))
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
@@ -629,6 +718,8 @@ def cmd_scenes(args: argparse.Namespace) -> int:
         return _write_text(scenes_mod.scene_preview_html(scene), args.output,
                            f"scene preview {scene['id']}")
     if args.action == "export":
+        _require(args, "output",
+                 usage="reelforge scenes export -o work/scenes.json")
         count = scenes_mod.export_library(args.output)
         print(f"{count} scenes -> {args.output}")
         return 0
@@ -688,9 +779,9 @@ def cmd_approval(args: argparse.Namespace) -> int:
     out = Path(args.output)
     frame_dir = out.parent / (out.stem + "-frames")
     frame_dir.mkdir(parents=True, exist_ok=True)
-    for segment in edl.get("segments", []):
-        at = (segment["start"] + segment["end"]) / 2
-        frame = frame_dir / f"cut-{segment['index']:03d}.jpg"
+    for position, segment in enumerate(edl.get("segments", [])):
+        at = (float(segment["start"]) + float(segment["end"])) / 2
+        frame = frame_dir / f"cut-{position:03d}.jpg"
         run_render(["ffmpeg", "-hide_banner", "-y", "-ss", f"{at:.3f}",
                     "-i", args.source, "-frames:v", "1", "-q:v", "4", str(frame)])
         frames.append(f"{frame_dir.name}/{frame.name}")
@@ -728,9 +819,9 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 def cmd_ecosystem(args: argparse.Namespace) -> int:
     from . import ecosystem as eco
     if args.action == "onboard":
-        print(json.dumps(eco.onboard_plan(args.mode), indent=2, ensure_ascii=False))
+        print(json.dumps(eco.onboard_plan(args.mode), indent=2, ensure_ascii=False, allow_nan=False))
     else:
-        print(json.dumps(eco.catalog(args.mode or None), indent=2, ensure_ascii=False))
+        print(json.dumps(eco.catalog(args.mode or None), indent=2, ensure_ascii=False, allow_nan=False))
     return 0
 
 
@@ -742,13 +833,23 @@ def cmd_cinema(args: argparse.Namespace) -> int:
     templates = args.templates.split(",") if args.templates else None
     plan = cinema_mod.build_plan(args.title, templates, args.seconds)
     if args.action == "plan":
-        print(json.dumps(plan, indent=2, ensure_ascii=False)); return 0
+        if args.output != "cinema.mp4":
+            dump_json(plan, args.output)
+            print(f"cinema plan ({len(plan['scenes'])} scenes) -> {args.output}")
+        else:
+            print(json.dumps(plan, indent=2, ensure_ascii=False,
+                             allow_nan=False))
+        return 0
     if args.action == "player":
-        Path(args.output).write_text(cinema_mod.html_player(plan), encoding="utf-8")
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(cinema_mod.html_player(plan), encoding="utf-8")
         print(args.output); return 0
+    require_tool("ffmpeg")
     cmd = cinema_mod.render_command(plan, args.output)
     if args.dry_run:
-        print(" ".join(cmd)); return 0
+        print(_quote_cmd(cmd)); return 0
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(cmd, check=True); print(args.output); return 0
 
 
@@ -766,6 +867,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     init = sub.add_parser("init", help="Create a video project folder")
     init.add_argument("directory")
+    init.add_argument("--force", action="store_true",
+                      help="Overwrite existing project.json/CLAUDE.md/.gitignore")
     init.set_defaults(func=cmd_init)
 
     probe_cmd = sub.add_parser("probe", help="Inspect a media file as JSON")
@@ -781,9 +884,9 @@ def build_parser() -> argparse.ArgumentParser:
     plan = sub.add_parser("plan", help="Build an EDL that removes long pauses")
     plan.add_argument("transcript", help="Word-timing JSON (faster-whisper style)")
     plan.add_argument("--source", help="Source video, used for exact duration")
-    plan.add_argument("--duration", type=float)
-    plan.add_argument("--max-gap", type=float, default=0.45)
-    plan.add_argument("--padding", type=float, default=0.08)
+    plan.add_argument("--duration", type=_finite_float)
+    plan.add_argument("--max-gap", type=_finite_float, default=0.45)
+    plan.add_argument("--padding", type=_finite_float, default=0.08)
     plan.add_argument("--punch-in", action="store_true",
                       help="Alternate a light zoom per segment")
     plan.add_argument("-o", "--output")
@@ -809,7 +912,7 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("output")
     render.add_argument("--preset", choices=sorted(PRESETS), default="reels")
     render.add_argument("--fit", choices=["cover", "contain", "blur"], default="cover")
-    render.add_argument("--fps", type=int, default=30)
+    render.add_argument("--fps", type=_positive_int, default=30)
     render.add_argument("--edl")
     render.add_argument("--captions", help="ASS caption file to burn in")
     render.add_argument("--title-file", help="Title/lower-third ASS from `reelforge title`")
@@ -820,13 +923,13 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--crf", type=int, default=18)
     render.add_argument("--dry-run", action="store_true")
     render.add_argument("--style", choices=sorted(styles_mod.STYLES),
-                        help="One-command style recipe (grade + cadence)")
+                        help="Style grade recipe (caption style/cadence shown by `reelforge styles`)")
     render.add_argument("--grade", choices=sorted(styles_mod.GRADES), default="none")
     render.set_defaults(func=cmd_render)
 
     analyze = sub.add_parser("analyze", help="Editorial analytics for a transcript")
     analyze.add_argument("transcript")
-    analyze.add_argument("--max-gap", type=float, default=0.45)
+    analyze.add_argument("--max-gap", type=_finite_float, default=0.45)
     analyze.set_defaults(func=cmd_analyze)
 
     prompts = sub.add_parser("prompts", help="Prompt bank for Claude Code + Codex Desktop")
@@ -839,7 +942,7 @@ def build_parser() -> argparse.ArgumentParser:
     title.add_argument("text")
     title.add_argument("--subtitle", default="")
     title.add_argument("--brand", default="")
-    title.add_argument("--duration", type=float, default=3.0)
+    title.add_argument("--duration", type=_finite_float, default=3.0)
     title.add_argument("--preset", choices=sorted(PRESETS), default="reels")
     title.add_argument("-o", "--output")
     title.set_defaults(func=cmd_title)
@@ -877,12 +980,12 @@ def build_parser() -> argparse.ArgumentParser:
     motion.add_argument("kind", choices=["lower-third", "counter", "chart", "callout", "progress"])
     motion.add_argument("text", nargs="?", default="")
     motion.add_argument("--subtitle", default="")
-    motion.add_argument("--value", type=float, default=0.0)
+    motion.add_argument("--value", type=_finite_float, default=0.0)
     motion.add_argument("--prefix", default="")
     motion.add_argument("--suffix", default="")
     motion.add_argument("--items", default="", help="chart: 'label:10,outro:5'")
-    motion.add_argument("--start", type=float, default=0.0)
-    motion.add_argument("--duration", type=float, default=3.0)
+    motion.add_argument("--start", type=_finite_float, default=0.0)
+    motion.add_argument("--duration", type=_finite_float, default=3.0)
     motion.add_argument("--preset", choices=sorted(PRESETS), default="reels")
     motion.add_argument("-o", "--output")
     motion.set_defaults(func=cmd_motion)
@@ -903,7 +1006,7 @@ def build_parser() -> argparse.ArgumentParser:
     broll.add_argument("--transcript")
     broll.add_argument("--edl")
     broll.add_argument("--mode", choices=["pip", "fullscreen", "split"], default="pip")
-    broll.add_argument("--every", type=float, default=7.0)
+    broll.add_argument("--every", type=_finite_float, default=7.0)
     broll.add_argument("--base")
     broll.add_argument("--plan")
     broll.add_argument("--preset", choices=sorted(PRESETS), default="reels")
@@ -932,7 +1035,7 @@ def build_parser() -> argparse.ArgumentParser:
     three.add_argument("--subtitle", default="")
     three.add_argument("--model", default="")
     three.add_argument("--hdri", default="")
-    three.add_argument("--duration", type=float, default=6.0)
+    three.add_argument("--duration", type=_finite_float, default=6.0)
     three.add_argument("--preset", choices=sorted(PRESETS), default="reels")
     three.add_argument("-o", "--output")
     three.set_defaults(func=cmd_3d)
@@ -946,8 +1049,8 @@ def build_parser() -> argparse.ArgumentParser:
     tracking.add_argument("action", choices=["detect", "plan", "render"])
     tracking.add_argument("--source")
     tracking.add_argument("--detections")
-    tracking.add_argument("--width", type=int)
-    tracking.add_argument("--height", type=int)
+    tracking.add_argument("--width", type=_positive_int)
+    tracking.add_argument("--height", type=_positive_int)
     tracking.add_argument("--preset", choices=sorted(PRESETS), default="reels")
     tracking.add_argument("--dry-run", action="store_true")
     tracking.add_argument("-o", "--output")
@@ -956,7 +1059,7 @@ def build_parser() -> argparse.ArgumentParser:
     retakes = sub.add_parser("retakes", help="Detect repeated takes")
     retakes.add_argument("transcript")
     retakes.add_argument("--edl", help="Apply removals to this EDL")
-    retakes.add_argument("--threshold", type=float, default=0.72)
+    retakes.add_argument("--threshold", type=_finite_float, default=0.72)
     retakes.add_argument("-o", "--output")
     retakes.set_defaults(func=cmd_retakes)
 
@@ -967,7 +1070,7 @@ def build_parser() -> argparse.ArgumentParser:
     mix.add_argument("--studio", help="Studio plan JSON for SFX cues")
     mix.add_argument("--sfx-dir", default="assets/sfx")
     mix.add_argument("--kind", choices=sorted(mix_mod.SFX_RECIPES), default="whoosh")
-    mix.add_argument("--music-volume", type=float, default=0.32)
+    mix.add_argument("--music-volume", type=_finite_float, default=0.32)
     mix.add_argument("--dry-run", action="store_true")
     mix.add_argument("-o", "--output", required=True)
     mix.set_defaults(func=cmd_mix)
@@ -975,7 +1078,7 @@ def build_parser() -> argparse.ArgumentParser:
     scenes = sub.add_parser("scenes", help="768-scene original prompt library")
     scenes.add_argument("action", choices=["list", "show", "search", "stats", "export", "preview"])
     scenes.add_argument("value", nargs="?", default="")
-    scenes.add_argument("--limit", type=int, default=40)
+    scenes.add_argument("--limit", type=_positive_int, default=40)
     scenes.add_argument("-o", "--output")
     scenes.set_defaults(func=cmd_scenes)
 
@@ -991,8 +1094,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     qa = sub.add_parser("qa", help="Self-check before delivery")
     qa.add_argument("--edl"); qa.add_argument("--analysis"); qa.add_argument("--studio")
-    qa.add_argument("--caption-size", type=int, default=64)
-    qa.add_argument("--lufs", type=float, default=-14.0)
+    qa.add_argument("--caption-size", type=_positive_int, default=64)
+    qa.add_argument("--lufs", type=_finite_float, default=-14.0)
     qa.add_argument("-o", "--output")
     qa.set_defaults(func=cmd_qa)
 
@@ -1025,7 +1128,7 @@ def build_parser() -> argparse.ArgumentParser:
     cinema.add_argument("action", choices=["templates", "plan", "player", "render"])
     cinema.add_argument("--title", default="REELFORGE")
     cinema.add_argument("--templates", default="", help="comma-separated template names")
-    cinema.add_argument("--seconds", type=float, default=3.0)
+    cinema.add_argument("--seconds", type=_finite_float, default=3.0)
     cinema.add_argument("-o", "--output", default="cinema.mp4")
     cinema.add_argument("--dry-run", action="store_true")
     cinema.set_defaults(func=cmd_cinema)
@@ -1038,12 +1141,48 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 
+def _validate_args(args: argparse.Namespace) -> None:
+    rules = [
+        ("duration", lambda v: v > 0, "> 0"),
+        ("max_gap", lambda v: v >= 0, ">= 0"),
+        ("padding", lambda v: v >= 0, ">= 0"),
+        ("start", lambda v: v >= 0, ">= 0"),
+        ("every", lambda v: v > 0, "> 0"),
+        ("threshold", lambda v: 0 <= v <= 1, "between 0 and 1"),
+        ("music_volume", lambda v: v >= 0, ">= 0"),
+        ("crf", lambda v: 0 <= v <= 51, "between 0 and 51"),
+        ("seconds", lambda v: v > 0.5, "> 0.5"),
+    ]
+    for name, ok, rule in rules:
+        value = getattr(args, name, None)
+        if value is not None and not ok(value):
+            raise ValueError(
+                f"--{name.replace('_', '-')} must be {rule}: {value}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        _validate_args(args)
         return int(args.func(args))
-    except (ToolMissing, ValueError, FileNotFoundError) as error:
+    except subprocess.CalledProcessError as error:
+        detail = ""
+        if error.stderr:
+            detail = ": " + str(error.stderr).strip().splitlines()[-1]
+        print(f"error: command failed (exit {error.returncode}){detail}. "
+              "Check the input file and run `reelforge doctor`.",
+              file=sys.stderr)
+        return 2
+    except subprocess.TimeoutExpired:
+        print("error: external tool timed out; check the input file",
+              file=sys.stderr)
+        return 2
+    except wave.Error as error:
+        print(f"error: not a valid WAV file: {error}", file=sys.stderr)
+        return 2
+    except (ToolMissing, ValueError, FileNotFoundError, OSError,
+            RuntimeError, KeyError, TypeError, AttributeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 

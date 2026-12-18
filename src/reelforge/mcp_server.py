@@ -77,13 +77,18 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
                  "palette": pal}
                 for n, (d, e, c, pal) in CINEMA_TEMPLATES.items()]
     if name == "reelforge_cinema_plan":
-        return cinema_plan(list(arguments.get("templates", [])),
-                           str(arguments.get("title", "REELFORGE")))
+        return cinema_plan(str(arguments.get("title", "REELFORGE")),
+                           list(arguments.get("templates", [])))
     raise ValueError(f"unknown tool {name}")
 
 
-def handle(request: dict[str, Any]) -> dict[str, Any] | None:
+def handle(request: Any) -> dict[str, Any] | None:
+    if not isinstance(request, dict):
+        return {"jsonrpc": "2.0", "id": None,
+                "error": {"code": -32600, "message": "invalid request: expected object"}}
     method, req_id = request.get("method"), request.get("id")
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "initialize":
         result = {"protocolVersion": "2024-11-05",
                   "capabilities": {"tools": {}},
@@ -96,7 +101,7 @@ def handle(request: dict[str, Any]) -> dict[str, Any] | None:
         try:
             value = call_tool(params.get("name", ""), params.get("arguments", {}))
             result = {"content": [{"type": "text",
-                                   "text": json.dumps(value, ensure_ascii=False)}]}
+                                   "text": json.dumps(value, ensure_ascii=False, allow_nan=False)}]}
         except Exception as exc:  # surfaced to the agent, never swallowed
             result = {"content": [{"type": "text", "text": str(exc)}],
                       "isError": True}
@@ -113,7 +118,13 @@ def serve() -> int:
         line = line.strip()
         if not line:
             continue
-        response = handle(json.loads(line))
+        try:
+            request = json.loads(line)
+        except ValueError:
+            response = {"jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32700, "message": "parse error"}}
+        else:
+            response = handle(request)
         if response is not None:
             sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
             sys.stdout.flush()

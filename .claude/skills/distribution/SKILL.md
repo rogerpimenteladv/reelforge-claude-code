@@ -7,7 +7,7 @@ description: Distribution pack: cover typography, SEO keywords, caption with exa
 
 1. `reelforge cover "TITLE" --subtitle "promise" -o work/cover.ass` —
    scene-in-action cover, never a serious posed portrait.
-2. `reelforge seo work/transcript.json -o work/seo.md` — hook, keywords,
+2. `reelforge seo work/transcript.json -o work/seo.json` — hook, keywords,
    exactly 5 hashtags, chapters.
 3. Caption: keyword in the first line, send/save CTA to a named person.
    No comment-to-receive mechanics. Never promise reach or followers.

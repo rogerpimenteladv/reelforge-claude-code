@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -c \"import sys,json; d=json.load(sys.stdin); c=str(d.get('tool_input',{}).get('command','')); print('ReelForge: render detectado. Rode reelforge approval + reelforge qa e probe a saída antes de entregar.') if 'reelforge render' in c or 'cinema render' in c else None\" 2>/dev/null || python -c \"import sys,json; d=json.load(sys.stdin); c=str(d.get('tool_input',{}).get('command','')); print('ReelForge: render detectado. Rode reelforge approval + reelforge qa e probe a saída antes de entregar.') if 'reelforge render' in c or 'cinema render' in c else None\""
+            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\""
           }
         ]
       }

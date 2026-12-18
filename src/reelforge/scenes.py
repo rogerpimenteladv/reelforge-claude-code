@@ -173,7 +173,11 @@ requestAnimationFrame(frame);
 
 
 def export_library(path: str) -> int:
+    if not path:
+        raise ValueError("scenes export needs -o/--output")
     scenes = scene_library()
+    from pathlib import Path
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         json.dump({"stats": library_stats(), "scenes": scenes}, handle,
                   ensure_ascii=False)

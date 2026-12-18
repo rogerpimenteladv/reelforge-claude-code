@@ -8,6 +8,7 @@ re-run every decision before a single frame is rendered.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -30,6 +31,8 @@ class Word:
     end: float
 
     def __post_init__(self) -> None:
+        if not (math.isfinite(self.start) and math.isfinite(self.end)):
+            raise ValueError(f"word timings must be finite: {self!r}")
         if self.end < self.start:
             raise ValueError(f"word ends before it starts: {self!r}")
         if self.start < 0:
@@ -64,7 +67,7 @@ def load_words(path: str | Path) -> list[Word]:
 def words_from_data(data: Any) -> list[Word]:
     raw: list[dict[str, Any]] = []
     if isinstance(data, list):
-        raw = [item for item in data if isinstance(item, dict)]
+        raw = list(data)
     elif isinstance(data, dict):
         if isinstance(data.get("words"), list):
             raw = data["words"]
@@ -77,17 +80,22 @@ def words_from_data(data: Any) -> list[Word]:
                 elif segment.get("text"):
                     raw.extend(_split_segment(segment))
     words: list[Word] = []
-    for item in raw:
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"transcript word #{index} is not an object: {item!r}")
         text = str(item.get("word") or item.get("text") or "").strip()
         if not text:
             continue
-        words.append(
-            Word(
-                text=text,
-                start=float(item["start"]),
-                end=float(item["end"]),
-            )
-        )
+        if "start" not in item or "end" not in item:
+            raise ValueError(
+                f"transcript word #{index} ({text!r}) lacks start/end timings")
+        try:
+            start, end = float(item["start"]), float(item["end"])
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                f"transcript word #{index} ({text!r}) has non-numeric timings"
+            ) from error
+        words.append(Word(text=text, start=start, end=end))
     words.sort(key=lambda word: (word.start, word.end))
     if not words:
         raise ValueError("no word timings found in transcript")
@@ -123,8 +131,10 @@ def plan_keep_segments(
     ordered = sorted(words, key=lambda word: (word.start, word.end))
     if not ordered:
         raise ValueError("cannot plan an edit without words")
-    if max_gap < 0 or padding < 0:
-        raise ValueError("max_gap and padding must be >= 0")
+    if not (math.isfinite(max_gap) and math.isfinite(padding)) or max_gap < 0 or padding < 0:
+        raise ValueError("max_gap and padding must be finite and >= 0")
+    if duration is not None and (not math.isfinite(duration) or duration <= 0):
+        raise ValueError("duration must be finite and > 0")
 
     groups: list[list[Word]] = [[ordered[0]]]
     for previous, current in zip(ordered, ordered[1:]):
@@ -278,7 +288,7 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
         blocks.append(
             f"{index}\n{srt_timestamp(group[0].start)} --> "
             f"{srt_timestamp(group[-1].end)}\n"
-            + " ".join(word.text for word in group)
+            + " ".join(re.sub(r"[\r\n]+", " ", word.text) for word in group)
         )
     return "\n\n".join(blocks) + "\n"
 
@@ -296,11 +306,21 @@ _ASS_STYLES = {
 CAPTION_STYLES = sorted(_ASS_STYLES)
 
 
+def _validate_font(font: str) -> str:
+    if not re.fullmatch(r"[\w .\-]+", font or ""):
+        raise ValueError(
+            f"invalid font name {font!r}: use letters, digits, spaces, "
+            "dots or hyphens only (no commas or line breaks)")
+    return font
+
+
 def _escape_ass(text: str) -> str:
     return (
         text.replace("\\", "\\\\")
         .replace("{", "\\{")
         .replace("}", "\\}")
+        .replace("\r\n", "\\N")
+        .replace("\r", "\\N")
         .replace("\n", "\\N")
     )
 
@@ -318,6 +338,7 @@ def to_ass(
     """Render word-highlighted ASS captions sized for the target canvas."""
     if style not in _ASS_STYLES:
         raise ValueError(f"unknown caption style {style!r}; choose from {sorted(_ASS_STYLES)}")
+    font = _validate_font(font)
     primary, accent, outline, back, size, bold, alignment, margin_v, border = _ASS_STYLES[style]
     # Scale the vertical margin with the canvas so safe zones hold on 16:9 too.
     margin_v = int(margin_v * height / 1920)
@@ -371,7 +392,7 @@ def dump_json(data: Any, path: str | Path) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
     return target
 
@@ -434,6 +455,9 @@ def to_title_ass(
     font: str = "Arial",
 ) -> str:
     """Title card + optional lower-third brand, outside platform safe zones."""
+    font = _validate_font(font)
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("title duration must be finite and > 0")
     title_y = int(height * 0.16)
     # Wrap long titles so they never overflow the canvas.
     words, lines_wrapped, current = title.upper().split(), [], ""

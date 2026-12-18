@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import shlex
+import subprocess
 import struct
 import wave
 from pathlib import Path
@@ -50,6 +53,8 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
     """A consent record that must exist before any clone is generated."""
     if not speaker.strip() or not owner.strip() or not purpose.strip():
         raise ValueError("speaker, owner and purpose are required for voice consent")
+    if not sample.strip():
+        raise ValueError("a reference sample path is required for voice consent")
     return {
         "version": 1,
         "speaker": speaker,
@@ -134,6 +139,8 @@ def provider_plan(provider: str, *, sample: str, script: str,
     """Exact commands/payloads to synthesize ``script`` in the cloned voice."""
     if provider not in PROVIDERS:
         raise ValueError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
+    if not sample.strip():
+        raise ValueError("voice plan needs a non-empty --sample reference path")
     info = PROVIDERS[provider]
     chunks = segment_script(script)
     plan: dict[str, Any] = {
@@ -141,18 +148,22 @@ def provider_plan(provider: str, *, sample: str, script: str,
         "output": output, "chunks": chunks,
         "requires_consent_manifest": True,
     }
+    quote = (subprocess.list2cmdline if os.name == "nt" else shlex.join)
     if provider == "xtts":
         plan["commands"] = [
-            "tts --model_name tts_models/multilingual/multi-dataset/xtts_v2 "
-            f"--speaker_wav {sample} --language_idx {language} "
-            f"--text \"{chunk['text']}\" --out_path work/voice-{chunk['index']:03d}.wav"
+            quote(["tts", "--model_name",
+                   "tts_models/multilingual/multi-dataset/xtts_v2",
+                   "--speaker_wav", sample, "--language_idx", language,
+                   "--text", chunk["text"],
+                   "--out_path", f"work/voice-{chunk['index']:03d}.wav"])
             for chunk in chunks
         ]
     elif provider == "f5":
         plan["commands"] = [
-            f"f5-tts_infer-cli --model F5TTS_v1_Base --ref_audio {sample} "
-            f"--ref_text \"\" --gen_text \"{chunk['text']}\" "
-            f"--output_dir work --output_file voice-{chunk['index']:03d}.wav"
+            quote(["f5-tts_infer-cli", "--model", "F5TTS_v1_Base",
+                   "--ref_audio", sample, "--ref_text", "",
+                   "--gen_text", chunk["text"], "--output_dir", "work",
+                   "--output_file", f"voice-{chunk['index']:03d}.wav"])
             for chunk in chunks
         ]
     elif provider == "openvoice":
@@ -173,9 +184,10 @@ def provider_plan(provider: str, *, sample: str, script: str,
                 for chunk in chunks
             ],
         }
-    plan["join_command"] = (
-        "ffmpeg -f concat -safe 0 -i work/voice-list.txt -c copy " + output
-    )
+    quote = (subprocess.list2cmdline if os.name == "nt" else shlex.join)
+    plan["join_command"] = quote(
+        ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
+         "-i", "work/voice-list.txt", "-c", "copy", output])
     return plan
 
 
@@ -198,6 +210,6 @@ def dubbing_plan(words_text: str, *, target_language: str) -> dict[str, Any]:
 def dump_plan(plan: dict[str, Any], path: str | Path) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n",
+    target.write_text(json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
                       encoding="utf-8")
     return target
