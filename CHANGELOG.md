@@ -1,5 +1,32 @@
 # Changelog
 
+## 6.4.38
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.37 — main =
+  release = PyPI = Pages, verified live; CI #74 red, same known cause:
+  hardened local workflows cannot be pushed through the GitHub
+  integration (no workflows permission) while guard tests require them
+  on the remote; Publish #42 green; dependabot #6/#7/#8 open). Code 7:
+  title-card subtitle no longer overlaps multiline titles, bar-chart
+  rows wrap inside the canvas, motion counter gains --decimals (R$ 89,90
+  no longer rounds to R$ 90), motion callout gains --x/--y anchor,
+  broll posting pruning preserves multi-token matches and honestly
+  sets search_truncated, prompt/scene search folds accents
+  (transcricao finds transcrição), blender --duration names its
+  minimum and the generated script creates output/3d. Dashboard 4:
+  equivalent prompt treats doctor as warning like the blocks, plans
+  title/lower/kinetic before the approval pause and names the chained
+  final file for preview/probe, demo pause buttons expose
+  aria-pressed, keyboard focus survives top button and simulator play.
+  Docs 4: Git in manual prerequisites (Windows without winget, Mac
+  brew/CLT), --dry-run described per action not per subcommand,
+  Whisper model download qualified, cinema list marked as examples.
+  Plugin 3: install.sh credential redaction masks every URL (sed g),
+  winget retry skipped when a working binary is shadowed by a broken
+  shim (no pointless admin prompt), profile export flip-flop A/B/A no
+  longer lets the old install win in new terminals. Guards
+  tests/test_audit_6438_{code,plugin,surfaces}.py; 977 tests.
+
 ## 6.4.37
 
 - Audit loop (6 parallel fronts; publication clean at 6.4.36 — main =

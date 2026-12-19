@@ -36,7 +36,7 @@ Escolha primeiro o seu ramo:
 
 Windows (verifica/instala Git, Python 3.11+ e FFmpeg via winget se faltarem).
 Requer winget (App Installer da Microsoft Store, padrão no
-Windows 11); sem ele, instale Python 3.11+ e FFmpeg manualmente
+Windows 11); sem ele, instale Git, Python 3.11+ e FFmpeg manualmente
 antes:
 
 ```powershell
@@ -44,7 +44,7 @@ irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/mai
 ```
 
 Mac (verifica o Git — pode vir das Command Line Tools da Apple — e
-instala Python 3.11+ e FFmpeg via brew se faltarem). O Homebrew (`brew`) só é necessário se faltar Python 3.11+ ou
+instala Python 3.11+ e FFmpeg via brew se faltarem). O Homebrew (`brew`) só é necessário se faltar Git utilizável (via brew ou Command Line Tools da Apple), Python 3.11+ ou
 FFmpeg — num Mac limpo faltam, então, na prática, instale o
 Homebrew antes, de https://brew.sh, e só depois rode o instalador.
 O instalador usa o `brew`, mas não o instala. O Git pode vir das
@@ -170,7 +170,7 @@ Windows avulso.
 
 ## Motor cinema — 52 templates, 28 demos ao vivo
 
-Cenas de filme de produto por código: morph-blob hero,
+Cenas de filme de produto por código — exemplos incluem: morph-blob hero,
 prompt-to-product, dot-matrix reveal, dashboard flythrough, neon
 finance, editorial collage, color morph, phone calm, orbit cards,
 data counters, split compare, logo resolve.
@@ -315,7 +315,7 @@ ponto: **a timeline é código.**
   construtor de comandos e banco de prompts pesquisável no GitHub
   Pages.
 - **Zero dependências no core** (extras opcionais: `[transcribe]`, `[tracking]`) — só biblioteca padrão; o FFmpeg faz o
-  trabalho pesado. Os subcomandos que renderizam com FFmpeg (render/batch/broll/mix/tracking/cinema/extract-audio) exibem o comando exato com `--dry-run`; preview/approval extraem frames direto.
+  trabalho pesado. As ações que renderizam com FFmpeg (render, batch, broll render, mix render, tracking render, cinema render, extract-audio) exibem o comando exato com `--dry-run`; outras ações com dry-run exibem JSON, mensagem ou o plano (broll scan/plan, tracking plan/detect, cinema plan/player); preview/approval extraem frames direto.
 
 ## Começo rápido (Windows)
 
@@ -423,7 +423,7 @@ tests/                Testes unitários (PYTHONPATH=src python -m unittest disco
 
 ## Status honesto
 
-O ReelForge está na **v6.4.37**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 941 testes passando.
+O ReelForge está na **v6.4.38**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 977 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

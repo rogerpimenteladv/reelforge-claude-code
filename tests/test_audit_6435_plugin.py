@@ -31,7 +31,7 @@ class InstallerGuards(unittest.TestCase):
 
     def test_profile_order_brew_before_scripts(self):
         sh = read("install.sh")
-        self.assertIn("shellenv prepends, so its line must come BEFORE", sh)
+        self.assertIn("shellenv prepends, which fixes precedence", sh)
         self.assertIn('EXPORT_LINE=""; BREW_LINE=""', sh)
 
     def test_git_incomplete_not_duplicated(self):

@@ -111,27 +111,42 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     $exitCode = $LASTEXITCODE
     Refresh-Path
     # Retry decision by EXECUTION, not existence: a broken shim/stub
-    # passes Get-Command but does not run, and must still trigger the
-    # no-scope retry. Python is verified as a real 3.11+ interpreter.
-    # $verifyCommand may name SEVERAL binaries (ffmpeg AND ffprobe):
-    # the no-scope retry must fire when ANY of them does not run --
-    # verifying ffmpeg alone let a missing ffprobe skip the retry
-    # and fail later with no second chance.
+    # passes Get-Command but does not run. It triggers the no-scope
+    # retry only when NO working copy exists behind it (see the
+    # shadowed case below). Python is verified as a real 3.11+
+    # interpreter. $verifyCommand may name SEVERAL binaries (ffmpeg
+    # AND ffprobe): verifying ffmpeg alone let a missing ffprobe
+    # skip the retry and fail later with no second chance.
     $verifyRuns = $false
+    # A working binary shadowed by a broken shim is NOT fixed by a
+    # no-scope (possibly admin) reinstall: the broken first PATH entry
+    # still wins. Test-ToolRuns publishes $toolDiagnosis in this
+    # scope ("ok" / "shadowed" / "missing"); the retry below fires
+    # only when some named binary has NO working copy on PATH.
+    $retryUseful = $false
+    $shadowedTools = @()
     if ($verifyCommand -eq "python") {
+        # Get-RealPython already scans py + every python on PATH, so a
+        # working interpreter behind a broken shim counts as provided.
         $verifyRuns = [bool](Get-RealPython)
+        if ($verifyRuns -eq $false) { $retryUseful = $true }
     } elseif ($verifyCommand) {
         $verifyRuns = $true
         foreach ($verifyCommand in @($verifyCommand)) {
             $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
+            $toolDiagnosis = "missing"
             if (-not (Test-ToolRuns $verifyCommand $verifyArgs)) { $verifyRuns = $false }
+            if ($toolDiagnosis -eq "shadowed") { $shadowedTools += $verifyCommand }
+            elseif ($toolDiagnosis -ne "ok") { $retryUseful = $true }
         }
     }
-    if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns) {
+    if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $retryUseful) {
         Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
         winget install --id $id --exact --accept-source-agreements --accept-package-agreements | Out-Host
         $exitCode = $LASTEXITCODE
         Refresh-Path
+    } elseif ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $shadowedTools.Count -gt 0) {
+        Write-Host "Not retrying winget without a scope for $label`: a working $($shadowedTools -join ', ') already exists on PATH, shadowed by a broken shim earlier on PATH (see the warning above). Remove/reorder the broken PATH entry - reinstalling, even as administrator, will not fix the shadow." -ForegroundColor Yellow
     }
     return $exitCode
 }
@@ -179,6 +194,12 @@ function Test-ToolRuns($name, $versionArgs) {
     # Get-Command but fails when run. Validate by executing --version.
     # The FIRST match on PATH is what plain "$name" runs, so a broken
     # first shim shadows a working later install: name both paths.
+    # Diagnosis for the caller (Install-WithWinget's retry decision):
+    # $toolDiagnosis in the CALLER's scope is "ok" (first match
+    # runs), "shadowed" (a later match runs, the first is broken)
+    # or "missing" (no match runs). Caller-scope, not global, so
+    # nothing leaks into the user's session under `irm ... | iex`.
+    try { Set-Variable -Name toolDiagnosis -Value "missing" -Scope 1 -ErrorAction Stop } catch { }
     $cmds = @(Get-Command $name -All -ErrorAction SilentlyContinue)
     if ($cmds.Count -eq 0) { return $false }
     $prev = $ErrorActionPreference
@@ -187,8 +208,12 @@ function Test-ToolRuns($name, $versionArgs) {
         foreach ($cmd in $cmds) {
             $ok = $false
             try { & $cmd.Source @versionArgs 2>$null | Out-Null; $ok = ($LASTEXITCODE -eq 0) } catch { $ok = $false }
-            if ($cmd -eq $cmds[0] -and $ok) { return $true }
+            if ($cmd -eq $cmds[0] -and $ok) {
+                try { Set-Variable -Name toolDiagnosis -Value "ok" -Scope 1 -ErrorAction Stop } catch { }
+                return $true
+            }
             if ($cmd -ne $cmds[0] -and $ok) {
+                try { Set-Variable -Name toolDiagnosis -Value "shadowed" -Scope 1 -ErrorAction Stop } catch { }
                 Write-Host "WARNING: broken $name shim at $($cmds[0].Source) shadows the working $name at $($cmd.Source). Remove/reorder the broken PATH entry - reinstalling will not fix the shadow." -ForegroundColor Yellow
                 return $false
             }

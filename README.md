@@ -37,7 +37,7 @@ Pick your branch first:
 
 Windows (checks/installs Git, Python 3.11+ and FFmpeg via winget if missing).
 Requires winget (App Installer from the Microsoft Store, standard
-on Windows 11); without it, install Python 3.11+ and FFmpeg
+on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first:
 
 ```powershell
@@ -45,7 +45,7 @@ irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/mai
 ```
 
 Mac (checks Git — it may come with Apple's Command Line Tools — and
-installs Python 3.11+ and FFmpeg via brew if missing). Homebrew (`brew`) is only needed if Python 3.11+ or FFmpeg is
+installs Python 3.11+ and FFmpeg via brew if missing). Homebrew (`brew`) is only needed if usable Git (via brew or Apple's Command Line Tools), Python 3.11+ or FFmpeg is
 missing — on a clean Mac both are missing, so in practice install
 Homebrew first from https://brew.sh before running the installer.
 The installer uses `brew` but does not install Homebrew itself.
@@ -156,7 +156,7 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 
 ## Cinema engine — 52 templates, 28 live demos
 
-Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix
+Product-film scenes by code — examples include: morph-blob hero, prompt-to-product, dot-matrix
 reveal, dashboard flythrough, neon finance, editorial collage, color morph,
 phone calm, orbit cards, data counters, split compare, logo resolve.
 The 28 demos are illustrative canvas previews on the dashboard; the FFmpeg
@@ -291,7 +291,7 @@ not like, you edit one number and re-render. That is the whole point:
 - **Interactive dashboard** — pipeline map, caption simulator, command
   builder and searchable prompt bank on GitHub Pages.
 - **Zero dependencies in the core** (optional extras: `[transcribe]`, `[tracking]`) — standard library only; FFmpeg does the
-  heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
+  heavy lifting. The FFmpeg-rendering actions (render, batch, broll render, mix render, tracking render, cinema render, extract-audio) print their exact command with `--dry-run`; other dry-run actions print JSON, a message or the plan (broll scan/plan, tracking plan/detect, cinema plan/player); preview/approval extract frames directly.
 
 ## Quick start (Windows)
 
@@ -397,7 +397,7 @@ tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s 
 
 ## Honest status
 
-ReelForge is at **v6.4.37**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 941 unit tests passing.
+ReelForge is at **v6.4.38**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 977 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

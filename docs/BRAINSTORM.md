@@ -16,7 +16,7 @@ is promised until it lands with tests.
 - ✅ `reelforge analyze`: WPM, pauses, filler words, hook audit,
   estimated edited duration — before cutting anything
 - ✅ `reelforge transcribe`: local faster-whisper adapter (optional
-  extra), word timestamps, transcription itself 100% on-device. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
+  extra), word timestamps, transcription itself runs on-device (media stays local; the Whisper model downloads once on first use). ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 - ✅ `reelforge preview`: frames with platform safe-zone overlay
 - ✅ `reelforge title`: wrapped title card + subtitle + lower-third
   brand ASS, burned in via `render --title-file`

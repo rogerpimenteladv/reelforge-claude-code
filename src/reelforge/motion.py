@@ -280,10 +280,23 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
                rf"m 0 0 l {bar_w} 0 l {bar_w} 44 l 0 44")
         lines.append(_event(3, start, start + duration, "Motion", bar))
         row_text = f"{label}  {format_pt_br(value, 2).rstrip('0').rstrip(',')}"
-        row_fs = _fit_fs(row_text, 38, width - left - 40, factor=0.55)
+        # _fit_fs alone floors at fs18: an 80-char label + a 1e15
+        # value modeled wider than the canvas and leaked off the
+        # right edge. _fit_or_break hard-breaks instead.
+        row_disp, row_fs = _fit_or_break(row_text, 38, width - left - 40,
+                                         factor=0.55)
+        row_lines = row_disp.count("\\N") + 1
+        row_y = y + 50
+        if row_lines > 1:
+            # Keep the broken lines inside this row when they fit:
+            # pull the block up under the bar instead of spilling
+            # into the next row.
+            text_h = math.ceil(row_lines * row_fs * 1.2)
+            row_y = max(y + 46, min(row_y, y + row_h - text_h))
         lines.append(_event(4, start, start + duration, "MotionSmall",
-                            rf"{{\an7\pos({left},{y + 50})\fad({delay + 200},250)\fs{row_fs}}}"
-                            + _esc(row_text)))
+                            rf"{{\an7\pos({left},{row_y})\fad({delay + 200},250)\fs{row_fs}}}"
+                            + "\\N".join(_esc(p)
+                                         for p in row_disp.split("\\N"))))
     return "\n".join(lines) + "\n"
 
 

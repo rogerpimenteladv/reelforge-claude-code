@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.37</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.38</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -90,7 +90,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('Se work/transcript.json não existir, transcreva antes '
                       'com reelforge transcribe input/source.mp4', HTML)
         self.assertIn('reelforge-claude-code[transcribe]', HTML)
-        self.assertIn('a versão instalada é >= a versão 6.4.37 (a deste '
+        self.assertIn('a versão instalada é >= a versão 6.4.38 (a deste '
                       'dashboard', HTML)
         self.assertIn('placeholders \\"SEU TÍTULO\\" e subtítulo '
                       '\\"Sua promessa\\"', HTML)
@@ -162,7 +162,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn("if(qa)exec.push(`passe --caption-size "
                       "${CAPSIZE[st]||64}${studio?", HTML)
         # kinetic: explicit --style impact, matching the command block
-        self.assertIn('exec.push("gere kinetic typography com '
+        self.assertIn('exec.push("kinetic typography já gerada no plano com '
                       '--style impact (work/kinetic.ass', HTML)
         self.assertIn("reelforge kinetic work/transcript.json --edl "
                       "${edl} --preset ${preset} --style impact", HTML)
@@ -212,7 +212,7 @@ class Audit6431Dashboard(unittest.TestCase):
                       'reduce)").matches){clearInterval(capTimer);'
                       'capTimer=null;bar.style.transition="none";'
                       'bar.style.width="100%";drawCap(2);'
-                      'btn.disabled=false;return}', HTML)
+                      'btn.removeAttribute("aria-disabled");return}', HTML)
         # the interval only starts after that early return
         play = HTML.split('$("#play").onclick=')[1].split("/* command")[0]
         self.assertLess(play.index("prefers-reduced-motion"),
@@ -258,8 +258,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.37</b>', HTML)  # bumped by orchestrator each round
-        self.assertIn('(repo 6.4.37)', HTML)
+        self.assertIn('<b>6.4.38</b>', HTML)  # bumped by orchestrator each round
+        self.assertIn('(repo 6.4.38)', HTML)
 
 
 if __name__ == "__main__":

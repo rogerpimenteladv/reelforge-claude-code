@@ -20,8 +20,9 @@ anything.
    Windows, `./install.sh` on Mac (brew); `scripts/windows/Setup-ReelForge.ps1`
    is only for developing inside a repo clone (it creates a local
    `.venv` and does not persist PATH, so plugin commands calling plain
-   `reelforge` would not resolve from it) — but Homebrew (`brew`) is only needed if
-   Python 3.11+ or FFmpeg is missing; on a clean Mac both are missing,
+   `reelforge` would not resolve from it) — but Homebrew (`brew`) is only needed if usable
+   Git (via brew or Apple's Command Line Tools), Python 3.11+ or FFmpeg
+   is missing; on a clean Mac both are missing,
    so in practice they must install Homebrew first from https://brew.sh
    (the installer uses `brew` but does not install Homebrew itself;
    Git may already come with Apple's Command Line Tools). Tell them to
@@ -38,11 +39,12 @@ anything.
    bottom ~22% on Reels/TikTok/Shorts) and never cover the speaker's
    face. Extract preview frames and look at them before final render.
 6. Prefer `--dry-run` to show the exact FFmpeg command when the user
-   asks how a render works. It exists on the FFmpeg-rendering
-   subcommands only:
-   render/batch/broll/mix/tracking/cinema/extract-audio;
-   preview/approval extract frames directly. Never
-   invent flags.
+   asks how a render works. Only the FFmpeg-rendering actions print
+   that command: render, batch, broll render, mix render, tracking
+   render, cinema render, extract-audio. Other dry-run actions print
+   JSON, a message or the plan (broll scan/plan, tracking
+   plan/detect, cinema plan/player); preview/approval extract frames
+   directly. Never invent flags.
 7. Verify every render with `reelforge probe` on the output and report
    duration, resolution and size. If a step fails, show the real error.
 8. Never upload, publish, post or send a video anywhere without the
@@ -91,7 +93,7 @@ First interaction: install first, then offer the companion ecosystem (`reelforge
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code==6.4.37` (pinned to match the
+  marketplace, or `pip install reelforge-claude-code==6.4.38` (pinned to match the
   plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;

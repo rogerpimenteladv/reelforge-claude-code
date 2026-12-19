@@ -64,9 +64,9 @@ class Dashboard6429(unittest.TestCase):
         for s in (
             'if($("#punch").checked)exec.push("aplique punch-in (zoom alternado) no plan/render")',
             'if($("#progress").checked)exec.push("ative a barra de progresso dourada no render (--progress-bar)")',
-            'if(title)exec.push("gere o título no topo sem brand (work/title.ass) com os placeholders',
-            'if($("#lowerChk").checked)exec.push("gere o lower third separado a partir de 3,2s (work/lower.ass) com os placeholders',
-            'if($("#kineticChk").checked)exec.push("gere kinetic typography com --style impact (work/kinetic.ass, overlay central)',
+            'if(title)exec.push("título já gerado no plano: no topo sem brand (work/title.ass) com os placeholders',
+            'if($("#lowerChk").checked)exec.push("lower third já gerado no plano, separado a partir de 3,2s (work/lower.ass) com os placeholders',
+            'if($("#kineticChk").checked)exec.push("kinetic typography já gerada no plano com --style impact (work/kinetic.ass, overlay central)',
             'if($("#cinemaChk").checked)exec.push("gere também o cinema em arquivo separado output/cinema.mp4 '
             '(sempre 1080×1920 mesmo com outro preset) com os templates '
             'morph-blob-hero,prompt-to-product,logo-resolve',
@@ -91,13 +91,13 @@ class Dashboard6429(unittest.TestCase):
         self.assertIn("preset ${preset} está fora do 9:16: --no-safe-zones desliga o overlay "
                       "vertical de zonas", DASH)
         # prompt equivalente acompanha
-        self.assertIn('preview --times ${previewTimes.join(",")}${nonVert?" --no-safe-zones', DASH)
+        self.assertIn('preview ${current} --times ${previewTimes.join(",")}${nonVert?" --no-safe-zones', DASH)
 
     def test_caption_simulator_interval_guard(self):
         self.assertIn("let capTimer=null;", DASH)
-        self.assertIn('clearInterval(capTimer);btn.disabled=true;', DASH)
+        self.assertIn('btn.setAttribute("aria-disabled","true")', DASH)
         self.assertIn("capTimer=setInterval(", DASH)
-        self.assertIn("clearInterval(capTimer);capTimer=null;btn.disabled=false;", DASH)
+        self.assertIn("clearInterval(capTimer);capTimer=null;btn.removeAttribute(\"aria-disabled\");", DASH)
         self.assertNotIn("const t=setInterval(", DASH)
 
     def test_accessibility_real_buttons_not_role_cards(self):

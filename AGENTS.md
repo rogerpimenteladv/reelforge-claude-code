@@ -56,9 +56,11 @@ with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: G
 CLAUDE.md link at the top of this file); inside the clone, `.codex/config.toml` already
 registers it. Run `reelforge doctor` first and probe before promising
 anything. Show the plan before rendering; the FFmpeg-rendering
-subcommands (render/batch/broll/mix/tracking/cinema/extract-audio)
-print their exact command with `--dry-run` (preview/approval extract
-frames directly). Media stays on the machine by default: never
+actions (render, batch, broll render, mix render, tracking render,
+cinema render, extract-audio) print their exact command with
+`--dry-run`; other dry-run actions print JSON, a message or the plan
+(broll scan/plan, tracking plan/detect, cinema plan/player);
+preview/approval extract frames directly. Media stays on the machine by default: never
 upload, publish or send a video anywhere without the owner's explicit
 approval, and use an optional cloud provider only when the user
 explicitly chooses it. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.

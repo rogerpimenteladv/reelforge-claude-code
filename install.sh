@@ -176,7 +176,7 @@ if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages
 for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
-    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^/@]*@#://***@#')"
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^/@]*@#://***@#g')"
     echo "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun."
   fi
 done
@@ -189,7 +189,7 @@ show_pip_config() {
     && PIP_CONFIG_PROBE_OK=1 || PIP_CONFIG_PROBE_OK=0
   if [ -n "$PIP_CONFIG_LIST" ]; then
     echo "WARNING: pip config file settings are in effect for $PY:"
-    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^/@]*@#://***@#'
+    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^/@]*@#://***@#g'
     echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
   fi
 }
@@ -249,10 +249,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.37"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.38"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.37 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.38 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -263,15 +263,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.37\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.38\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.37"; then
+  if pip_install "reelforge-claude-code==6.4.38"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.37 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.38 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.37"
+    pip_fail_incomplete "reelforge-claude-code==6.4.38"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -283,7 +283,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.37"
+PIN = "6.4.38"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -413,38 +413,75 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       fi
     fi
   fi
-  # Order matters: shellenv prepends, so its line must come BEFORE the
-  # scripts-dir export or a stale reelforge in the brew prefix wins in
-  # new terminals (the session prepend below would mask that). Fix a
-  # profile written in the wrong order by an earlier installer too.
-  if [ -n "$PROFILE" ] && [ -n "$EXPORT_LINE" ] && [ -n "$BREW_LINE" ] && [ -f "$PROFILE" ]; then
+  # Order matters: every managed line prepends, so the LAST one in
+  # the profile wins in new terminals. The current scripts export
+  # must therefore come after the Homebrew shellenv line AND after
+  # any older scripts export an earlier install left behind: in an
+  # A/B/A flip-flop (Python 3.11 -> 3.12 -> 3.11) the current line
+  # already exists early in the file, so "append if absent" alone
+  # would leave the stale B export last and winning. Move the
+  # current export to the end of the profile whenever a managed
+  # line follows it (brew shellenv included, so it stays before).
+  if [ -n "$PROFILE" ] && [ -n "$EXPORT_LINE" ] && [ -f "$PROFILE" ]; then
     if ! env -u PYTHONHOME -u PYTHONPATH "$PY" - "$PROFILE" "$BREW_LINE" "$EXPORT_LINE" <<'PYEOF2'
-import os, shutil, sys, tempfile
+import os, re, shutil, sys, tempfile
 path, brew, export = sys.argv[1], sys.argv[2], sys.argv[3]
 # Resolve a symlinked profile (dotfiles repo) up front: os.replace on
 # the link path would replace the symlink itself with a regular file
 # and leave the real profile in the wrong order.
 path = os.path.realpath(path)
-# surrogateescape: a latin-1 comment in a pt-BR profile must not abort
-# the repair (strict utf-8 raised and the wrong order silently stayed).
-lines = open(path, encoding="utf-8", errors="surrogateescape").read().splitlines(keepends=True)
+# surrogateescape + newline="": a latin-1 comment or CRLF endings
+# in a pt-BR profile must survive the repair byte-for-byte; strict
+# utf-8 raised and the wrong order silently stayed.
+lines = open(path, encoding="utf-8", errors="surrogateescape", newline="").read().splitlines(keepends=True)
+MARKER = "# ReelForge PATH (added by install.sh)"
+# Managed = the exact current lines, any earlier installer's scripts
+# export (POSIX or fish form), or any brew shellenv line (an old
+# prefix's shellenv after the export prepends that prefix last).
+EXPORT_RE = re.compile(r"^export PATH='(?:[^']|'\\'')*':\$PATH$")
+FISH_RE = re.compile(r"^fish_add_path '(?:[^'\\]|\\.)*'$")
+BREW_RE = re.compile(
+    r"^(?:eval \"\$\((?:'(?:[^']|'\\'')*'|[^\s)]*brew[^\s)]*) shellenv\)\""
+    r"|(?:'(?:[^']|'\\'')*brew(?:[^']|'\\'')*'|[^\s]*brew[^\s]*) shellenv \| source)$")
+def is_managed(text):
+    return bool(text) and (text in (export, brew)
+                           or EXPORT_RE.match(text) or FISH_RE.match(text)
+                           or BREW_RE.match(text))
 def last_idx(target):
     # LAST occurrence decides precedence: a duplicate shellenv line
     # after the export still prepends brew after it in new terminals.
+    if not target:
+        return None
     hits = [i for i, l in enumerate(lines) if l.strip() == target]
     return hits[-1] if hits else None
-bi, ei = last_idx(brew), last_idx(export)
-if bi is not None and ei is not None and bi > ei:
-    brew_line = lines.pop(bi)
-    # The brew line may be the file's last line with no trailing
-    # newline: terminate it before inserting, or it merges with the
-    # export line that follows it after the move.
-    if not brew_line.endswith("\n"):
-        brew_line += "\n"
-    lines.insert(last_idx(export), brew_line)
+def managed_last():
+    hits = [i for i, l in enumerate(lines) if is_managed(l.strip())]
+    return hits[-1] if hits else None
+ei = last_idx(export)
+had_brew = last_idx(brew) is not None
+if ei is not None and managed_last() is not None and managed_last() > ei:
+    # Re-append the current export at the end: drop every copy of it
+    # (and its marker comment), then append one copy last, so no
+    # older managed export or shellenv line can shadow it. A marker
+    # is re-added only if one was removed, never invented.
+    removed = [i for i, l in enumerate(lines) if l.strip() == export]
+    had_marker = any(i > 0 and lines[i - 1].strip() == MARKER
+                     for i in removed)
+    ending = "\r\n" if lines[removed[-1]].endswith("\r\n") else "\n"
+    drop = set(removed)
+    drop.update(i - 1 for i in removed
+                if i > 0 and lines[i - 1].strip() == MARKER)
+    lines = [l for i, l in enumerate(lines) if i not in drop]
+    # The new last line may lack a trailing newline: terminate it
+    # before appending, or it merges with the export line.
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += ending
+    if had_marker:
+        lines.append(MARKER + ending)
+    lines.append(export + ending)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape", newline="") as fh:
             fh.writelines(lines)
         # mkstemp creates 0600: preserve the profile's original mode.
         shutil.copymode(path, tmp)
@@ -453,14 +490,19 @@ if bi is not None and ei is not None and bi > ei:
     finally:
         if tmp is not None and os.path.exists(tmp):
             os.unlink(tmp)
-    lines = open(path, encoding="utf-8", errors="surrogateescape").read().splitlines(keepends=True)
+    lines = open(path, encoding="utf-8", errors="surrogateescape", newline="").read().splitlines(keepends=True)
     nb, ne = last_idx(brew), last_idx(export)
-    if nb is None or ne is None or nb > ne:
+    # Export must survive and end last; brew must survive (and stay
+    # before it) only if it was in the profile to begin with.
+    if ((nb is None or ne is None) and (had_brew or ne is None)) \
+            or managed_last() != ne or (nb is not None and nb > ne):
         raise SystemExit("profile order still wrong after repair")
+    print("Moved the current ReelForge scripts export to the end of "
+          + path + " so no older export or shellenv line shadows it.")
 PYEOF2
     then
-      echo "WARNING: could not fix the line order in $PROFILE (brew shellenv must come before the scripts export)."
-      note_incomplete "Profile line order in $PROFILE_NAME could not be repaired; move the Homebrew shellenv line above the ReelForge scripts export manually or a stale reelforge in the brew prefix may win in new terminals."
+      echo "WARNING: could not fix the line order in $PROFILE (the current scripts export must come after the brew shellenv line and any older scripts export)."
+      note_incomplete "Profile line order in $PROFILE_NAME could not be repaired; move the current ReelForge scripts export to the end of the profile manually (after the Homebrew shellenv line and any older scripts export) or a stale reelforge may win in new terminals."
     fi
   fi
 elif [ -z "$IN_VENV" ]; then
@@ -515,11 +557,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.37" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.37 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.37; rerun the installer once 6.4.37 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.38" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.38 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.38; rerun the installer once 6.4.38 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.37)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.38)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

@@ -11,7 +11,17 @@ never promise views.
 
 from __future__ import annotations
 
+import unicodedata
+
 from .prompts_extra import EXTRA_PROMPTS
+
+
+def _fold(text: str) -> str:
+    """Casefold + strip accents (NFKD): "transcrição" and
+    "transcricao" must find each other in search/list."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed
+                   if not unicodedata.combining(c))
 
 PROMPTS: list[dict[str, str]] = [
     # --- Começo rápido -------------------------------------------------
@@ -139,9 +149,9 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
             f"got {type(category).__name__}: {category!r}"[:160])
     if category is None:
         return [dict(p) for p in PROMPTS]
-    needle = category.lower()
+    needle = _fold(category)
     return [dict(p) for p in PROMPTS
-            if needle in p["category"].lower()]
+            if needle in _fold(p["category"])]
 
 
 # OS-neutral aliases for the two briefs whose legacy ids say "windows"
@@ -175,10 +185,10 @@ def search_prompts(term: str) -> list[dict[str, str]]:
     if len(term) > 200:
         raise ValueError(
             f"prompt search term too long: {len(term)} chars (cap 200)")
-    needle = term.lower()
+    needle = _fold(term)
     return [
         dict(p)
         for p in PROMPTS
-        if needle in "\n".join(
-            (p["id"], p["title"], p["goal"], p["prompt"])).lower()
+        if needle in _fold("\n".join(
+            (p["id"], p["title"], p["goal"], p["prompt"])))
     ]

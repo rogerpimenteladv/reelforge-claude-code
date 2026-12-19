@@ -14,9 +14,9 @@ ReelForge (trying the `[transcribe]` extra, falling back to the core
 package with a warning if it cannot install), persists PATH and runs
 the doctor. Reopen the app afterwards so it inherits the new PATH.
 Windows: Requires winget (App Installer from the Microsoft Store, standard
-on Windows 11); without it, install Python 3.11+ and FFmpeg
+on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first.
-Mac: Homebrew (`brew`) is only needed if Python 3.11+ or FFmpeg is
+Mac: Homebrew (`brew`) is only needed if usable Git (via brew or Apple's Command Line Tools), Python 3.11+ or FFmpeg is
 missing — on a clean Mac both are missing, so in practice install
 Homebrew first from https://brew.sh before running the installer.
 The installer uses `brew` but does not install Homebrew itself.

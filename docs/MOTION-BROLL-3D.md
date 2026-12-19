@@ -8,9 +8,9 @@ the ASS layer is deterministic on Windows, Mac and Linux with zero
  (libass metrics/line breaks change without the same font).
 
 - `motion lower-third` — sliding name/role plate, safe-zone aware.
-- `motion counter` — eased count-up for money/percent/days.
+- `motion counter` — eased count-up for money/percent/days (`--decimals 0-4`, e.g. `--value 89.90 --decimals 2` keeps centavos).
 - `motion chart` — animated bars with clip reveals.
-- `motion callout` — pulsing rings pointing at a detail.
+- `motion callout` — pulsing rings pointing at a detail (`--x`/`--y` 0-1 anchor, defaults 0.72/0.34).
 - `motion progress` — segmented progress dots.
 - `kinetic` — word-by-word type in `impact`, `cascade`, `orbit`,
   `minimal`; emphasis words and numbers go gold and larger.

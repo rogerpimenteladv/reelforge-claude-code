@@ -200,7 +200,7 @@ Run headless (Windows or Mac):
 Photoreal tier: supply a real model (GLTF/FBX/OBJ), PBR textures and an
 HDRI for reflections. Without them you get the gold placeholder hero.
 """
-import bpy, math, sys
+import bpy, math, os, sys
 from mathutils import Vector
 
 TITLE = {title!r}
@@ -296,6 +296,7 @@ for frame, angle, radius, height_z in ((1, -50, 11, 2.6), (FRAMES, 50, 7, 3.6)):
     camera.keyframe_insert("location", frame=frame)
     camera.keyframe_insert("rotation_euler", frame=frame)
 
+os.makedirs("output/3d", exist_ok=True)
 scene.render.filepath = "output/3d/frame_"
 scene.render.image_settings.file_format = "PNG"
 if "--render" in sys.argv:

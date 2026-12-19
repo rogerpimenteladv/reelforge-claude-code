@@ -165,29 +165,44 @@ $__reelforgeInstaller = {
         $exitCode = $LASTEXITCODE
         Refresh-Path
         # Retry decision by EXECUTION, not existence: a broken shim/stub
-        # passes Get-Command but does not run, and must still trigger the
-        # no-scope retry. Python is verified as a real 3.11+ interpreter.
-        # $verifyCommand may name SEVERAL binaries (ffmpeg AND ffprobe):
-        # the no-scope retry must fire when ANY of them does not run --
-        # verifying ffmpeg alone let a missing ffprobe skip the retry
-        # and fail later with no second chance.
+        # passes Get-Command but does not run. It triggers the no-scope
+        # retry only when NO working copy exists behind it (see the
+        # shadowed case below). Python is verified as a real 3.11+
+        # interpreter. $verifyCommand may name SEVERAL binaries (ffmpeg
+        # AND ffprobe): verifying ffmpeg alone let a missing ffprobe
+        # skip the retry and fail later with no second chance.
         $verifyRuns = $false
+        # A working binary shadowed by a broken shim is NOT fixed by a
+        # no-scope (possibly admin) reinstall: the broken first PATH entry
+        # still wins. Test-ToolRuns publishes $toolDiagnosis in this
+        # scope ("ok" / "shadowed" / "missing"); the retry below fires
+        # only when some named binary has NO working copy on PATH.
+        $retryUseful = $false
+        $shadowedTools = @()
         if ($verifyCommand -eq "python") {
+            # Get-RealPython already scans py + every python on PATH, so a
+            # working interpreter behind a broken shim counts as provided.
             $verifyRuns = [bool](Get-RealPython)
+            if ($verifyRuns -eq $false) { $retryUseful = $true }
         } elseif ($verifyCommand) {
             $verifyRuns = $true
             foreach ($verifyCommand in @($verifyCommand)) {
                 $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
+                $toolDiagnosis = "missing"
                 if (-not (Test-ToolRuns $verifyCommand $verifyArgs)) { $verifyRuns = $false }
+                if ($toolDiagnosis -eq "shadowed") { $shadowedTools += $verifyCommand }
+                elseif ($toolDiagnosis -ne "ok") { $retryUseful = $true }
             }
         }
-        if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns) {
+        if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $retryUseful) {
             # --scope user is not supported by every package/installer:
             # retry once without a scope before giving up on $label.
             Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
             winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host
             $exitCode = $LASTEXITCODE
             Refresh-Path
+        } elseif ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $shadowedTools.Count -gt 0) {
+            Write-Host "Not retrying winget without a scope for $label`: a working $($shadowedTools -join ', ') already exists on PATH, shadowed by a broken shim earlier on PATH (see the warning above). Remove/reorder the broken PATH entry - reinstalling, even as administrator, will not fix the shadow." -ForegroundColor Yellow
         }
         # winget also returns non-zero when the package is already
         # installed / no upgrade applies, so a non-zero exit is only
@@ -200,6 +215,12 @@ $__reelforgeInstaller = {
         # Get-Command but fails when run. Validate by executing --version.
         # The FIRST match on PATH is what plain "$name" runs, so a broken
         # first shim shadows a working later install: name both paths.
+        # Diagnosis for the caller (Install-WithWinget's retry decision):
+        # $toolDiagnosis in the CALLER's scope is "ok" (first match
+        # runs), "shadowed" (a later match runs, the first is broken)
+        # or "missing" (no match runs). Caller-scope, not global, so
+        # nothing leaks into the user's session under `irm ... | iex`.
+        try { Set-Variable -Name toolDiagnosis -Value "missing" -Scope 1 -ErrorAction Stop } catch { }
         $cmds = @(Get-Command $name -All -ErrorAction SilentlyContinue)
         if ($cmds.Count -eq 0) { return $false }
         $prev = $ErrorActionPreference
@@ -208,8 +229,12 @@ $__reelforgeInstaller = {
             foreach ($cmd in $cmds) {
                 $ok = $false
                 try { & $cmd.Source @versionArgs 2>$null | Out-Null; $ok = ($LASTEXITCODE -eq 0) } catch { $ok = $false }
-                if ($cmd -eq $cmds[0] -and $ok) { return $true }
+                if ($cmd -eq $cmds[0] -and $ok) {
+                    try { Set-Variable -Name toolDiagnosis -Value "ok" -Scope 1 -ErrorAction Stop } catch { }
+                    return $true
+                }
                 if ($cmd -ne $cmds[0] -and $ok) {
+                    try { Set-Variable -Name toolDiagnosis -Value "shadowed" -Scope 1 -ErrorAction Stop } catch { }
                     Write-Host "WARNING: broken $name shim at $($cmds[0].Source) shadows the working $name at $($cmd.Source). Remove/reorder the broken PATH entry - reinstalling will not fix the shadow." -ForegroundColor Yellow
                     return $false
                 }
@@ -346,11 +371,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.37"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.38"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.37 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.38 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -370,9 +395,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.37"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.38"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.37 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.38 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -496,11 +521,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.37") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.37 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.37; rerun the installer once 6.4.37 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.38") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.38 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.38; rerun the installer once 6.4.38 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.37)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.38)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

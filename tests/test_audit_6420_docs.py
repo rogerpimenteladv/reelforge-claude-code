@@ -13,7 +13,7 @@ SCOPE = [
     "docs/VOICE.md", "docs/WINDOWS-CLAUDE-CODE-DESKTOP.md",
     "docs/WORKFLOWS.md",
 ]
-DRY_RUN_LIST = "render/batch/broll/mix/tracking/cinema/extract-audio"
+DRY_RUN_LIST = "broll render"
 CODEX_GLOBAL = "codex mcp add reelforge -- /absolute/path/reelforge mcp"
 
 

@@ -1066,7 +1066,9 @@ def cmd_motion(args: argparse.Namespace) -> int:
     elif args.kind == "counter":
         content = motion_mod.counter_ass(args.text, args.value, start=args.start,
                                          duration=args.duration, prefix=args.prefix,
-                                         suffix=args.suffix, width=width, height=height)
+                                         suffix=args.suffix,
+                                         decimals=getattr(args, "decimals", 0),
+                                         width=width, height=height)
     elif args.kind == "chart":
         if args.duration + 2 > 3600:
             raise ValueError(
@@ -1088,7 +1090,10 @@ def cmd_motion(args: argparse.Namespace) -> int:
                                            duration=args.duration + 2,
                                            width=width, height=height)
     elif args.kind == "callout":
-        content = motion_mod.callout_ass(args.text, start=args.start,
+        content = motion_mod.callout_ass(args.text,
+                                         x=getattr(args, "x", 0.72),
+                                         y=getattr(args, "y", 0.34),
+                                         start=args.start,
                                          duration=args.duration, width=width, height=height)
     else:  # progress
         content = motion_mod.progress_ring_ass(duration=args.duration,
@@ -2001,6 +2006,12 @@ def build_parser() -> argparse.ArgumentParser:
     motion.add_argument("--value", type=_finite_float, default=0.0)
     motion.add_argument("--prefix", default="")
     motion.add_argument("--suffix", default="")
+    motion.add_argument("--decimals", type=int, default=0,
+                        help="counter: decimal places (integer 0-4)")
+    motion.add_argument("--x", type=_finite_float, default=0.72,
+                        help="callout: anchor x within 0-1")
+    motion.add_argument("--y", type=_finite_float, default=0.34,
+                        help="callout: anchor y within 0-1")
     motion.add_argument("--items", default="", help="chart: 'label:10,outro:5'")
     motion.add_argument("--start", type=_finite_float, default=0.0)
     motion.add_argument("--duration", type=_finite_float, default=3.0)
@@ -2217,14 +2228,18 @@ _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
     ("cinema", "plan"): {"render_timeout": None},
     ("cinema", "player"): {"render_timeout": None},
     ("motion", "lower-third"): {"value": 0.0, "prefix": "", "suffix": "",
+                                "decimals": 0, "x": 0.72, "y": 0.34,
                                 "items": ""},
-    ("motion", "counter"): {"subtitle": "", "items": ""},
+    ("motion", "counter"): {"subtitle": "", "x": 0.72, "y": 0.34,
+                            "items": ""},
     ("motion", "chart"): {"subtitle": "", "value": 0.0, "prefix": "",
-                          "suffix": ""},
+                          "suffix": "", "decimals": 0,
+                          "x": 0.72, "y": 0.34},
     ("motion", "callout"): {"subtitle": "", "value": 0.0, "prefix": "",
-                            "suffix": "", "items": ""},
+                            "suffix": "", "decimals": 0, "items": ""},
     ("motion", "progress"): {"text": "", "subtitle": "", "value": 0.0,
-                             "prefix": "", "suffix": "", "items": "",
+                             "prefix": "", "suffix": "", "decimals": 0,
+                             "x": 0.72, "y": 0.34, "items": "",
                              "start": 0.0},
     ("3d", "three"): {"model": None, "hdri": None, "preset": "reels"},
     ("3d", "blender"): {"subtitle": ""},
@@ -2316,6 +2331,22 @@ def _validate_args(args: argparse.Namespace) -> None:
                 and not ok(value):
             raise ValueError(
                 f"--{name.replace('_', '-')} must be {rule}: {value}")
+    # Motion counter/callout flags: range errors must name the flag,
+    # not die inside motion.py naming a bare parameter. (Irrelevant
+    # kinds already refused above.)
+    if getattr(args, "command", "") == "motion":
+        decimals = getattr(args, "decimals", 0)
+        if isinstance(decimals, bool) or not isinstance(decimals, int) \
+                or not 0 <= decimals <= 4:
+            raise ValueError(
+                f"--decimals must be an integer 0-4: {decimals!r}")
+        for _axis in ("x", "y"):
+            _pos = getattr(args, _axis, 0.72 if _axis == "x" else 0.34)
+            if isinstance(_pos, bool) \
+                    or not isinstance(_pos, (int, float)) \
+                    or not 0 <= _pos <= 1:
+                raise ValueError(
+                    f"--{_axis} must be within 0-1: {_pos!r}")
     # Per-command duration caps: the global 86400 ceiling is the
     # plan/source duration, but motion/title/3d layers cap at 3600
     # internally — and motion chart adds a 2s hold, so --duration
@@ -2341,6 +2372,14 @@ def _validate_args(args: argparse.Namespace) -> None:
             raise ValueError(
                 f"--duration for `reelforge 3d {kind}` must be "
                 f"within (0, 3600]: {duration}")
+        if command == "3d" and kind == "blender" \
+                and int(duration * 30) < 2:
+            # frames=max(1, ...) used to hand blender_script 1 frame
+            # and die naming "frames", a flag the user never passed.
+            raise ValueError(
+                f"--duration for `reelforge 3d blender` must cover at "
+                f"least 2 frames at 30fps (minimum {2 / 30:.4f}s): "
+                f"{duration}")
         if command == "3d" and kind == "blender" \
                 and duration * 30 > 1_000_000:
             raise ValueError(

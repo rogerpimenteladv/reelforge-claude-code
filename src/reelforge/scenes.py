@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 
 import hashlib
 import json
@@ -102,6 +103,14 @@ def scene_library() -> list[dict[str, Any]]:
     return scenes
 
 
+def _fold(text: str) -> str:
+    """Casefold + strip accents (NFKD): "câmera" and "camera" must
+    find each other in scene search."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed
+                   if not unicodedata.combining(c))
+
+
 def search_scenes(term: str) -> list[dict[str, Any]]:
     if not isinstance(term, str) or not term.strip():
         raise ValueError(
@@ -110,11 +119,11 @@ def search_scenes(term: str) -> list[dict[str, Any]]:
     if len(term) > 200:
         raise ValueError(
             f"scene search term too long: {len(term)} chars (cap 200)")
-    needle = term.lower()
+    needle = _fold(term)
     return [s for s in scene_library()
-            if needle in "\n".join(
+            if needle in _fold("\n".join(
                 (s["id"], s["title"], s["category"],
-                 s["technique"], s["prompt"])).lower()]
+                 s["technique"], s["prompt"])))]
 
 
 def get_scene(scene_id: str) -> dict[str, Any]:

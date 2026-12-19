@@ -1512,10 +1512,14 @@ def to_title_ass(
     # Per-line shrink: a full 20-char line at the style fs84 models
     # 20*0.62*84 = 1042px, wider than the 960px the 60px margins
     # leave on a 1080 canvas (WrapStyle 2 never wraps it back).
+    title_fs = [_fit_fs(line, 84, width - 120) for line in lines_wrapped]
     title_text = "\\N".join(
-        (f"{{\\fs{_fit_fs(line, 84, width - 120)}}}"
-         if _fit_fs(line, 84, width - 120) < 84 else "")
-        + _escape_ass(line) for line in lines_wrapped)
+        (f"{{\\fs{fs}}}" if fs < 84 else "") + _escape_ass(line)
+        for line, fs in zip(lines_wrapped, title_fs))
+    # Subtitle sits BELOW the whole title block: a fixed +120 offset
+    # overlapped titles wrapping to 2-6 lines. Sum each line's height
+    # (fs x 1.2 line spacing) plus a gap.
+    subtitle_y = title_y + sum(math.ceil(fs * 1.2) for fs in title_fs) + 24
     # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
     # at 1920 tall (scaled with the canvas), never inside the UI band.
     brand_margin_v = max(int(height * 0.22) + 1, int(460 * height / 1920))
@@ -1536,7 +1540,7 @@ def to_title_ass(
         f"Style: Title,{font},84,&H0000D7FF,&H00FFFFFF,&H00000000,&HAA000000,"
         f"-1,0,0,0,100,100,0,0,1,5,2,8,60,60,{title_y},1",
         f"Style: Subtitle,{font},44,&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,"
-        f"-1,0,0,0,100,100,0,0,1,3,1,8,60,60,{title_y + 120},1",
+        f"-1,0,0,0,100,100,0,0,1,3,1,8,60,60,{subtitle_y},1",
         f"Style: Brand,{font},36,&H0000D7FF,&H00FFFFFF,&H00000000,&H88000000,"
         f"-1,0,0,0,100,100,0,0,1,2,1,2,60,60,{brand_margin_v},1",
         "",

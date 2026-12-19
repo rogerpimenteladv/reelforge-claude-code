@@ -21,13 +21,13 @@ class TestMacBrewQualified(unittest.TestCase):
     def test_brew_truth_in_readmes_flow_claude(self):
         for rel in ("README.md", "docs/FLOW.md", "CLAUDE.md"):
             t = flat(rel)
-            self.assertIn("only needed if Python 3.11+ or FFmpeg is missing", t, rel)
+            self.assertIn("only needed if usable Git", t, rel)
             self.assertIn("on a clean Mac both are missing", t, rel)
             self.assertIn("https://brew.sh", t, rel)
             self.assertIn("does not install Homebrew itself", t, rel)
             self.assertIn("Command Line Tools", t, rel)
         pt = flat("README.pt-BR.md")
-        self.assertIn("só é necessário se faltar Python 3.11+ ou FFmpeg", pt)
+        self.assertIn("só é necessário se faltar Git utilizável", pt)
         self.assertIn("num Mac limpo faltam", pt)
         self.assertIn("https://brew.sh", pt)
         self.assertIn("não o instala", pt)
@@ -41,10 +41,10 @@ class TestWindowsWinget(unittest.TestCase):
             t = flat(rel)
             self.assertIn("Requires winget (App Installer from the Microsoft "
                           "Store, standard on Windows 11); without it, install "
-                          "Python 3.11+ and FFmpeg manually first", t, rel)
+                          "Git, Python 3.11+ and FFmpeg manually first", t, rel)
         pt = flat("README.pt-BR.md")
         self.assertIn("Requer winget (App Installer da Microsoft Store, padrão "
-                      "no Windows 11); sem ele, instale Python 3.11+ e FFmpeg "
+                      "no Windows 11); sem ele, instale Git, Python 3.11+ e FFmpeg "
                       "manualmente antes", pt)
 
 

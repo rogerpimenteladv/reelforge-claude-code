@@ -34,9 +34,11 @@ MAX_TOKENS_PER_ASSET = 8192
 MAX_TOKEN_CHARS = 256
 # Posting cap per token in plan_broll's inverted index: a token in
 # every asset (100k postings) would make each phrase scan the whole
-# catalog again. Postings are path-sorted before pruning, so the
-# survivors are exactly the assets the (-score, path) top-3 would
-# prefer among single-token matches.
+# catalog again. Pruning keeps multi-token matches first (an asset
+# sharing 2+ wanted tokens outranks every single-token match, so a
+# late-path best match must survive), then path order; any pruning
+# of a wanted token flags search_truncated with a warning, because
+# the survivors are not guaranteed to hold the true top-3.
 MAX_POSTING = 4096
 MAX_BROLL_SLOTS = 128
 # Planning is pure JSON (no argv): a long transcript legitimately
@@ -361,7 +363,15 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
     # Inverted index token -> catalog positions, built once: matching
     # each phrase against the whole catalog is phrases x catalog
     # (10k x 100k at the caps = hours).
+    wanted_union: set[str] = set()
+    for phrase in phrases:
+        wanted_union |= _tokens(" ".join(w.text for w in phrase))
     index: dict[str, list[int]] = {}
+    # Wanted-token overlap per asset: pruning priority (see
+    # MAX_POSTING). An asset matching several wanted tokens is a
+    # candidate best match for some phrase and must not be pruned
+    # behind thousands of single-token matches.
+    overlap_counts: list[int] = []
     total_tokens = 0
     for pos, asset in enumerate(catalog):
         if pos >= MAX_CATALOG_ASSETS:
@@ -374,18 +384,24 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
             raise ValueError(
                 f"b-roll catalog token total exceeds "
                 f"{MAX_TOTAL_TOKENS}; trim the catalog")
-        for token in set(tokens):
+        unique_tokens = set(tokens)
+        overlap_counts.append(len(unique_tokens & wanted_union))
+        for token in unique_tokens:
             index.setdefault(token, []).append(pos)
-    # Posting cap with top-k pruning (see MAX_POSTING): path-sort
-    # each over-long posting once, keep the head the ranking prefers.
+    # Posting cap with top-k pruning (see MAX_POSTING): only wanted
+    # tokens are ever scanned, so only their pruning can truncate
+    # the search. Keep multi-token matches first, then path order.
+    pruned_tokens = 0
     for token, posting in index.items():
-        if len(posting) > MAX_POSTING:
-            posting.sort(key=lambda pos: catalog[pos]["path"])
+        if token in wanted_union and len(posting) > MAX_POSTING:
+            posting.sort(key=lambda pos: (-overlap_counts[pos],
+                                          catalog[pos]["path"]))
             del posting[MAX_POSTING:]
+            pruned_tokens += 1
     slots: list[dict[str, Any]] = []
     match_cache: dict[frozenset, list[dict[str, Any]]] = {}
     scan_budget = 2_000_000  # total posting visits across all phrases
-    search_truncated = False
+    search_truncated = pruned_tokens > 0
     next_allowed = 3.0
     for phrase in phrases:
         start, end = phrase[0].start, phrase[-1].end
@@ -442,6 +458,12 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
         # rejects overlapping slots, so the plan must not emit them.
         next_allowed = max(start + every_seconds, slot_end)
     warnings = []
+    if search_truncated:
+        warnings.append(
+            f"b-roll search truncated: {pruned_tokens} wanted token "
+            f"posting(s) pruned to {MAX_POSTING} assets each "
+            "(multi-token matches kept first); the best match may "
+            "be missing — narrow the catalog for an exact search")
     if len(slots) > MAX_BROLL_SLOTS:
         warnings.append(
             f"{len(slots)} slots planned, but one render holds at "

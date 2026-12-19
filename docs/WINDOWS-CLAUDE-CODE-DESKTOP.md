@@ -16,7 +16,7 @@ clean machine (no Git yet) you cannot start from a clone or from the
 plugin: run the remote one-command installer first — it installs
 Git, Python 3.11+ and FFmpeg via winget, pip-installs ReelForge,
 persists PATH and runs the doctor. Requires winget (App Installer from the Microsoft Store, standard
-on Windows 11); without it, install Python 3.11+ and FFmpeg
+on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first:
 
 ```powershell
@@ -102,10 +102,13 @@ Two ways in — pick one:
 
 - `work\edl.json` — every cut, as numbers. Edit and re-render.
 - `work\captions.ass` — every caption card and highlight.
-- `--dry-run` on the FFmpeg-rendering subcommands
-  (render/batch/broll/mix/tracking/cinema/extract-audio) — the exact
-  FFmpeg command, e.g. `reelforge render ... --dry-run`;
-  preview/approval extract frames directly.
+- `--dry-run` on the FFmpeg-rendering actions (render, batch,
+  broll render, mix render, tracking render, cinema render,
+  extract-audio) — the exact FFmpeg command, e.g.
+  `reelforge render ... --dry-run`; other dry-run actions print
+  JSON, a message or the plan (broll scan/plan, tracking
+  plan/detect, cinema plan/player); preview/approval extract
+  frames directly.
 
 ## Troubleshooting
 
