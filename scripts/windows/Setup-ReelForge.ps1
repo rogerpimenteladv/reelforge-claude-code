@@ -91,9 +91,18 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     winget @wingetArgs | Out-Host
     $exitCode = $LASTEXITCODE
     Refresh-Path
-    if ($scope -and $exitCode -ne 0 -and $verifyCommand -and
-        -not (Get-Command $verifyCommand -ErrorAction SilentlyContinue)) {
-        Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope..." -ForegroundColor Yellow
+    # Retry decision by EXECUTION, not existence: a broken shim/stub
+    # passes Get-Command but does not run, and must still trigger the
+    # no-scope retry. Python is verified as a real 3.11+ interpreter.
+    $verifyRuns = $false
+    if ($verifyCommand -eq "python") {
+        $verifyRuns = [bool](Get-RealPython)
+    } elseif ($verifyCommand) {
+        $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
+        $verifyRuns = Test-ToolRuns $verifyCommand $verifyArgs
+    }
+    if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns) {
+        Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
         winget install --id $id --exact --accept-source-agreements --accept-package-agreements | Out-Host
         $exitCode = $LASTEXITCODE
         Refresh-Path
@@ -113,14 +122,24 @@ function Get-PythonVersion($exe) {
 function Test-ToolRuns($name, $versionArgs) {
     # Existence is not enough: a broken shim/stub on PATH passes
     # Get-Command but fails when run. Validate by executing --version.
-    $cmd = Get-Command $name -ErrorAction SilentlyContinue
-    if (-not $cmd) { return $false }
+    # The FIRST match on PATH is what plain "$name" runs, so a broken
+    # first shim shadows a working later install: name both paths.
+    $cmds = @(Get-Command $name -All -ErrorAction SilentlyContinue)
+    if ($cmds.Count -eq 0) { return $false }
     $prev = $ErrorActionPreference
     try {
         $ErrorActionPreference = "Continue"
-        & $cmd.Source @versionArgs 2>$null | Out-Null
-        return ($LASTEXITCODE -eq 0)
-    } catch { return $false } finally { $ErrorActionPreference = $prev }
+        foreach ($cmd in $cmds) {
+            $ok = $false
+            try { & $cmd.Source @versionArgs 2>$null | Out-Null; $ok = ($LASTEXITCODE -eq 0) } catch { $ok = $false }
+            if ($cmd -eq $cmds[0] -and $ok) { return $true }
+            if ($cmd -ne $cmds[0] -and $ok) {
+                Write-Host "WARNING: broken $name shim at $($cmds[0].Source) shadows the working $name at $($cmd.Source). Remove/reorder the broken PATH entry - reinstalling will not fix the shadow." -ForegroundColor Yellow
+                return $false
+            }
+        }
+        return $false
+    } finally { $ErrorActionPreference = $prev }
 }
 function Test-Tool {
     param([string]$Name)
@@ -214,17 +233,28 @@ if (-not $Install) {
         exit 0
     }
     if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit) {
-        Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
+        if (-not $hasReelforge) {
+            Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
+        } elseif (-not $versionOk) {
+            Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
+        } else {
+            Write-Host "`nReelForge in .venv is current, but doctor failed above. Fix the doctor items, then rerun this check."
+        }
     } else {
         Write-Host "`nINCOMPLETE: something above is missing. Run again with -Install to install it via winget."
     }
     exit 2
 }
 
-if ((-not $hasPython -or -not $hasFfmpeg -or -not $hasFfprobe -or -not $hasGit) -and -not $hasWinget) {
-    throw "winget was not found and something is missing. Install 'App Installer' from the Microsoft Store (or Python/FFmpeg/Git manually), then rerun."
+if ((-not $hasPython -or -not $hasFfmpeg -or -not $hasFfprobe) -and -not $hasWinget) {
+    throw "winget was not found and Python/FFmpeg is missing. Install 'App Installer' from the Microsoft Store (or Python/FFmpeg manually), then rerun."
 }
-if (-not $hasGit) {
+if (-not $hasGit -and -not $hasWinget) {
+    # Git alone missing must not block the .venv install.
+    Write-Host "WARNING: Git not found and winget is unavailable; continuing without Git." -ForegroundColor Yellow
+    $incomplete += "Git does not run and winget is unavailable: /plugin marketplace add and the QA hook (Git Bash) will fail until Git for Windows is installed."
+}
+if (-not $hasGit -and $hasWinget) {
     Write-Host "Installing Git..."
     $wingetExit = Install-WithWinget "Git.Git" "Git" "user" "git"
     if (-not (Test-ToolRuns "git" @("--version"))) {
@@ -235,7 +265,7 @@ if (-not $hasGit) {
 
 if (-not $hasPython) {
     Write-Host "Installing Python 3.12..."
-    $wingetExit = Install-WithWinget "Python.Python.3.12" "Python 3.12"
+    $wingetExit = Install-WithWinget "Python.Python.3.12" "Python 3.12" "user" "python"
     if (-not (Get-RealPython)) {
         throw "Python 3.11+ still does not resolve after winget (exit $wingetExit). Close and reopen PowerShell, then rerun with -Install; if it persists, install Python 3.12 manually and rerun."
     }
@@ -243,7 +273,7 @@ if (-not $hasPython) {
 }
 if (-not $hasFfmpeg -or -not $hasFfprobe) {
     Write-Host "Installing FFmpeg..."
-    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
+    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg" "user" "ffmpeg"
     $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Test-ToolRuns $_ @("-version")) })
     if ($missing.Count -gt 0) {
         throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun with -Install; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
@@ -343,7 +373,7 @@ if ($doctorExit -ne 0) {
     $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun '.venv\Scripts\reelforge.exe doctor'."
 }
 if ($incomplete.Count -gt 0) {
-    Write-Host "`nINCOMPLETE SETUP - ReelForge works, but these items still need attention:" -ForegroundColor Yellow
+    Write-Host "`nINCOMPLETE SETUP - if doctor failed above, the CLI is NOT fully working yet; these items still need attention:" -ForegroundColor Yellow
     foreach ($item in $incomplete) { Write-Host "  - $item" -ForegroundColor Yellow }
     exit 2
 }

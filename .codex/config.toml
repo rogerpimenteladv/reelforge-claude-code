@@ -1,6 +1,6 @@
 # ReelForge MCP server for Codex Desktop (Windows and Mac)
 # NOTE: "reelforge" is resolved from the APP's PATH. A GUI/launchd-
-# launched app may not inherit your shell PATH (~/.zprofile on Mac),
+# launched app may not inherit your shell PATH (login-shell profile on Mac),
 # so if the server does not start, replace the command below with the
 # absolute path the installer printed, or register it globally with:
 # codex mcp add reelforge -- /absolute/path/reelforge mcp

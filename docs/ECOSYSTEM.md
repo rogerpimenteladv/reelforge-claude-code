@@ -5,21 +5,13 @@ and Mac**. Claude Code loads the plugin (15 slash commands (namespaced as `/reel
 6 agents, QA hook, MCP); Codex loads `AGENTS.md` (3 modes and rules)
 + the MCP server via `.codex/config.toml` — it does not load the
 Claude Code plugin components. In your own project instead of the
-clone, register the MCP server globally with
+clone, install the engine first — `pip install reelforge-claude-code`
+or the one-command installer — before registering the MCP server:
+the MCP registration and `reelforge doctor` both need the
+`reelforge` binary, which copying these files does not provide. Then register the MCP server globally with
 `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
 `AGENTS.md` **and** `CLAUDE.md` into the project root (`AGENTS.md`
-points to `CLAUDE.md` for the full editing rules).
-
-## First interaction — choose a mode
-
-1. **Reference + narration** — send reference video(s), narration text,
-   voice sample (consent). The agent analyzes (Claude Code subagents;
-   in Codex, the same flow via `AGENTS.md`), clones, storyboards
-   building to surpass each technique (measured in the QA loop, never guaranteed), renders, QA-loops.
-2. **Edit with reference** — send reference(s) + raw video. Full edit
-   built to surpass the references (superiority matrix measured in the QA loop, never guaranteed).
-3. **Edit from scratch** — send raw video, pick among 24 styles, 52
-   cinema templates, 768 scenes, kinetic/motion/B-roll/3D options.
+points to `CLAUDE.md` for the full editing rules; download both from https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md and https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/CLAUDE.md if you have no clone).
 
 ## Companion ecosystem (optional, consent before install)
 
@@ -29,6 +21,21 @@ capsule-cinema, BlendClone, video-remake-kit, VoiceStudio,
 HyperFrames, video-shotcraft, with stars, license and role.
 AGPL/unclear-license tools run externally; their code is never copied
 into this MIT repository. Nothing auto-installs.
+
+## First interaction — ecosystem offer, then choose a mode
+
+Order (same as FLOW.md): install first, then offer the 13 companion
+repositories above and install only what the user approves (consent),
+and only then choose 1 of the 3 modes.
+
+1. **Reference + narration** — send reference video(s), narration text,
+   voice sample (consent). The agent analyzes (Claude Code subagents;
+   in Codex, the same flow via `AGENTS.md`), clones, storyboards
+   building to surpass each technique (measured in the QA loop, never guaranteed), renders, QA-loops.
+2. **Edit with reference** — send reference(s) + raw video. Full edit
+   built to surpass the references (superiority matrix measured in the QA loop, never guaranteed).
+3. **Edit from scratch** — send raw video, pick among 24 styles, 52
+   cinema templates, 768 scenes, kinetic/motion/B-roll/3D options.
 
 ## Agents, subagents, workflows, loop (Claude Code plugin)
 

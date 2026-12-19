@@ -9,7 +9,21 @@ https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/CLAUDE.md
 (this file stays usable either way; the absolute links below work
 outside the clone too).
 
-## First interaction: offer the 3 modes
+## Ecosystem (optional companions, consent before install)
+
+`reelforge ecosystem catalog [--mode 1|2|3]` lists companion GitHub
+projects (rea-video, hypit, openmotion, OpenMontage, popost, reelmimic,
+MotionClone, capsule-cinema, BlendClone, video-remake-kit, VoiceStudio,
+HyperFrames, video-shotcraft) with license and role. Offer them at
+first run, after installing the engine (see Operating rules); install ONLY what the user approves. AGPL/unclear-license
+tools run externally; never copy their code into this MIT repo.
+
+## First interaction: ecosystem first, then offer the 3 modes
+
+Order (same as docs/FLOW.md): install first (engine + this file pair,
+see Operating rules below), then offer the 13 companion repositories
+and install only what the user approves (consent), and only then ask
+the user to choose 1 of the 3 modes.
 
 1. **Reference + narration** — user sends reference video(s), narration
    text and a voice sample to clone (consent first). Analyze references
@@ -22,15 +36,6 @@ outside the clone too).
 3. **Edit from scratch** — user sends raw video, picks a style
    (24 styles / 52 cinema templates / 768 scenes), full pipeline.
 
-## Ecosystem (optional companions, consent before install)
-
-`reelforge ecosystem catalog [--mode 1|2|3]` lists companion GitHub
-projects (rea-video, hypit, openmotion, OpenMontage, popost, reelmimic,
-MotionClone, capsule-cinema, BlendClone, video-remake-kit, VoiceStudio,
-HyperFrames, video-shotcraft) with license and role. Offer them at
-first run; install ONLY what the user approves. AGPL/unclear-license
-tools run externally; never copy their code into this MIT repo.
-
 ## Loop engineering
 
 Every mode ends in the QA loop: render -> approval sheet + safe zones
@@ -41,8 +46,11 @@ promise virality, followers or perfect cloning.
 
 ## Operating rules (also when this file is copied into your own project)
 
-In your own project (not this clone), register the MCP server globally
-with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and keep this file
+In your own project (not this clone), install the engine first — `pip install reelforge-claude-code`
+or the one-command installer — before registering the MCP server:
+the MCP registration and `reelforge doctor` both need the
+`reelforge` binary, which copying these files does not provide. Then register the MCP server globally
+with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH; for Claude Code use `claude mcp add --scope user reelforge -- /absolute/path/reelforge mcp` - without `--scope user` it is local to one project, and inside a repo clone the project `.mcp.json`/`.codex/config.toml` plain-`reelforge` registration shadows the global one) and keep this file
 **and `CLAUDE.md`** in the project root (or use the absolute
 CLAUDE.md link at the top of this file); inside the clone, `.codex/config.toml` already
 registers it. Run `reelforge doctor` first and probe before promising

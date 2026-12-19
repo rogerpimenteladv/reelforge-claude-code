@@ -28,7 +28,7 @@ class Dashboard6423(unittest.TestCase):
         # Windows: checa $LASTEXITCODE apos cada reelforge e restaura a pref.
         self.assertIn("if ($LASTEXITCODE -ne 0)", DASH)
         self.assertIn("$__rfPrevEAP = $ErrorActionPreference", DASH)
-        self.assertIn('"$ErrorActionPreference = $__rfPrevEAP"', DASH)
+        self.assertIn('"} finally { $ErrorActionPreference = $__rfPrevEAP }"', DASH)
         self.assertIn("/^reelforge /.test(l)", DASH)
         # Mac: subshell, nunca set -e solto na sessao interativa.
         self.assertIn('"( set -e\\n"', DASH)
@@ -51,7 +51,7 @@ class Dashboard6423(unittest.TestCase):
         self.assertIn("prompt equivalente (gerado das mesmas opções", DASH)
 
     def test_ordem_instalacao_cli_doctor_depois_app(self):
-        card3 = DASH[DASH.index("3 · Claude Code Desktop"):]
+        card3 = DASH[DASH.index("4 · Claude Code Desktop"):]
         card3 = card3[:card3.index("</div>")]
         self.assertLess(card3.index("pip install reelforge-claude-code"),
                         card3.index("/plugin marketplace add"))
@@ -66,7 +66,7 @@ class Dashboard6423(unittest.TestCase):
 
     def test_preview_tempo_seguro(self):
         self.assertNotIn("--times 1,5,9", DASH)
-        self.assertIn("reelforge preview ${current} --times 0.5", DASH)
+        self.assertIn("reelforge preview ${current} --times ${previewTimes", DASH)
         self.assertIn('"reelforge preview output/final.mp4 --times 0.5"', DASH)
         self.assertIn("tempo ≥ duração é rejeitado", DASH)
 
@@ -83,8 +83,9 @@ class Dashboard6423(unittest.TestCase):
     def test_claims_qualificados(self):
         self.assertIn("pronto para seu HDRI/PBR (placeholder sem eles)", DASH)
         self.assertNotIn("script Cycles com HDRI, PBR", DASH)
-        self.assertIn("plano de clone de voz p/ provedor externo, "
-                      "com consentimento", DASH)
+        self.assertIn("plano de clone de voz p/ provedores não embutidos "
+                      "(locais: XTTS, F5-TTS, OpenVoice; nuvem: "
+                      "ElevenLabs), com consentimento", DASH)
         self.assertNotIn("B-roll, clone de voz com consentimento,", DASH)
 
     def test_acessibilidade_sem_aninhados(self):

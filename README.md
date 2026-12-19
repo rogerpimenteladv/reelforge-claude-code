@@ -22,6 +22,39 @@ diff and version in Git.
 
 ## Install
 
+Pick your branch first:
+
+- **Clean machine** (Git, Python 3.11+ or FFmpeg missing): run the
+  one-command installer for your system below. Do not start with
+  `pip install` or `git clone` — the installer brings the prerequisites.
+- **Already have Python 3.11+ and FFmpeg**: use the `pip install`
+  branch below (then add the Claude Code plugin, or the Codex route,
+  as described after it).
+
+### Clean machine — one-command installer
+
+Windows (checks/installs Git, Python 3.11+ and FFmpeg via winget if missing).
+Requires winget (App Installer from the Microsoft Store, standard
+on Windows 11); without it, install Python 3.11+ and FFmpeg
+manually first:
+
+```powershell
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
+```
+
+Mac (checks Git — it may come with Apple's Command Line Tools — and
+installs Python 3.11+ and FFmpeg via brew if missing). Homebrew (`brew`) is only needed if Python 3.11+ or FFmpeg is
+missing — on a clean Mac both are missing, so in practice install
+Homebrew first from https://brew.sh before running the installer.
+The installer uses `brew` but does not install Homebrew itself.
+Git may already come with Apple's Command Line Tools:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash
+```
+
+### Already have Python 3.11+ and FFmpeg — pip
+
 ```text
 pip install reelforge-claude-code
 reelforge doctor
@@ -30,35 +63,34 @@ reelforge doctor
 Bare `pip install` caveats: the `reelforge` script lands in your Python
 scripts folder, which may not be on PATH (then `reelforge` is "not found"
 even though the install succeeded — reopen the app/terminal after fixing
-PATH, or use the one-command installer below, which persists PATH). On an
+PATH, or use the one-command installer above, which persists PATH). On an
 externally-managed Python (PEP 668, e.g. Homebrew/Debian system Python)
 pip refuses with `externally-managed-environment`: use `pipx install
 reelforge-claude-code` (then `pipx ensurepath`), a virtualenv, or the
 one-command installer instead of `--break-system-packages`.
 
-Or one command on Windows (checks/installs Git, Python 3.11+ and FFmpeg via winget if missing):
-
-```powershell
-irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
-```
-
-Or one command on Mac (checks/installs Git, Python 3.11+ and FFmpeg via brew if missing):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash
-```
-
 ## Codex Desktop (Windows or Mac)
 
-Two routes. **Repo clone:** clone the repo and open it in Codex
-Desktop — `AGENTS.md` carries the same 3 modes and rules and
-`.codex/config.toml` registers the ReelForge MCP server. **Your own
-project (global):** `pip install reelforge-claude-code` provides the
-engine, then register the MCP server globally with
-`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
-`AGENTS.md` **and** `CLAUDE.md` from the repo clone into your project
+Two routes — do not mix them. **Route A, repo clone:** clone the repo
+and open it in Codex Desktop — `AGENTS.md` carries the same 3 modes
+and rules and `.codex/config.toml` registers the ReelForge MCP
+server, so no global MCP registration and no file copies are needed.
+The clone alone does not install the engine, though: on a clean
+machine run the one-command installer above first, otherwise
+`pip install reelforge-claude-code`; then reopen Codex Desktop (so it
+inherits the updated PATH) and ask it to run `reelforge doctor`.
+**Route B, your own project (global, no clone needed):**
+`pip install reelforge-claude-code` provides the engine, then
+register the MCP server globally with
+`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and put **both**
+`AGENTS.md` **and** `CLAUDE.md` in your project root, downloaded
+straight from GitHub (no clone required):
+https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md
+and
+https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/CLAUDE.md
 (`AGENTS.md` points to `CLAUDE.md` for the full editing rules), so the
-3 modes and rules travel with it. Either way there are no ReelForge slash commands in Codex:
+3 modes and rules travel with it. Then reopen Codex Desktop and ask
+it to run `reelforge doctor`. Either way there are no ReelForge slash commands in Codex:
 pick the mode in chat.
 
 ## The complete flow (step by step)
@@ -120,6 +152,9 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 Product-film scenes by code: morph-blob hero, prompt-to-product, dot-matrix
 reveal, dashboard flythrough, neon finance, editorial collage, color morph,
 phone calm, orbit cards, data counters, split compare, logo resolve.
+The 28 demos are illustrative canvas previews on the dashboard; the FFmpeg
+render is an animated gradient + kinetic title per scene (easing/camera live
+in the plan/player metadata, not as motion in the render).
 
 ```text
 reelforge cinema templates
@@ -158,6 +193,9 @@ not like, you edit one number and re-render. That is the whole point:
 - **Platform presets** — Reels, TikTok and Shorts (1080×1920), YouTube
   (1920×1080), square and portrait, with cover / contain / blur-fill
   framing.
+- **Bounded renders** — every FFmpeg render runs under a timeout
+  (default 6 hours; `--render-timeout SECONDS` on the rendering
+  commands) so a stuck FFmpeg cannot pin the CLI forever.
 - **Loudness normalization** to −14 LUFS and an optional gold progress
   bar, burned in by FFmpeg.
 - **Claude Code + Codex native** — Claude Code Desktop loads the
@@ -166,7 +204,7 @@ not like, you edit one number and re-render. That is the whole point:
   MCP server via `.codex/config.toml` — the slash commands, skills,
   agents and hook are Claude Code plugin components.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
-  Windows, `install.sh` (brew) on Mac; both check/install Git, Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
+  Windows, `install.sh` (brew) on Mac; both check/install Git, Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac login-shell profile: ~/.zprofile, ~/.bash_profile or fish config) and run the doctor.
 - **Zero dependencies in the core** (optional extras: `[transcribe]`, `[tracking]`) — standard library only; FFmpeg does the
   heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 - **Studio planner** — `reelforge studio` turns a transcript into a
@@ -232,9 +270,15 @@ not like, you edit one number and re-render. That is the whole point:
 
 ## Quick start (Windows)
 
+Clean machine (no Git yet)? `git clone` cannot be your first step:
+run the remote one-command installer first —
+`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex`
+— then reopen PowerShell so it sees the new PATH, and only then clone:
+
 ```powershell
 git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
 cd reelforge-claude-code
+New-Item -ItemType Directory -Force input, work, output | Out-Null
 powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
 ```
 
@@ -269,18 +313,27 @@ the full pipeline on the bundled example transcript.
 
 ## Quick start (Mac)
 
+Clean machine (no Git yet)? `git clone` cannot be your first step:
+run the remote one-command installer first —
+`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash`
+— then reopen Terminal so it sees the new PATH, and only then clone:
+
 ```bash
 git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
 cd reelforge-claude-code
-./install.sh   # brew installs Git/Python 3.11+/FFmpeg if missing, then pip install + reelforge doctor
+mkdir -p input work output
+./install.sh   # brew installs Python 3.11+/FFmpeg if missing (Git may come with the Command Line Tools), then pip install + reelforge doctor
 ```
 
 That one command already installs the package and runs the doctor —
 no separate `pip install` or `reelforge doctor` step after it.
 
 Then reopen **Claude Code Desktop** or **Codex Desktop**, open this
-folder, drop a video in `input/`, and ask for the edit as above
-(`/reelforge-claude-code:edit-video` in Claude Code; in Codex, describe the mode in chat).
+folder, drop a video in `input/`, and ask for the edit as above.
+Inside this clone the Claude Code command takes its short form,
+`/edit-video` (the namespaced `/reelforge-claude-code:edit-video`
+form only exists after installing the plugin); in Codex, describe
+the mode in chat.
 The by-hand pipeline is identical, with the plain `reelforge` command
 and forward-slash paths. (`.venv/bin/reelforge` only applies if you
 created a `.venv` yourself — the Mac flow does not create one.)
@@ -318,13 +371,14 @@ tests/                Unit tests (python -m unittest discover -s tests)
 
 ## Honest status
 
-ReelForge is at **v6.4.25 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.30 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (439 unit tests; CI also runs a
+render, verify — works and is tested (671 unit tests; CI also runs a
 basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
-FFmpeg render smoke test — plan, captions, render, probe — on Ubuntu
-only. Broader render paths such as a tracked auto-reframe crop and a
+FFmpeg render smoke test — plan, captions, render, probe — on
+Windows, macOS and Ubuntu. The one-command installers are only
+syntax/parse-checked in CI, never executed on a clean machine there. Broader render paths such as a tracked auto-reframe crop and a
 ducked music/SFX mix were verified in manual render smokes recorded on
 2026-12-16, not in CI; stacked ASS layers, B-roll PiP and cover renders
 are covered by unit tests of their command construction, not by an
@@ -350,5 +404,6 @@ and transcription adapters.
 ## License
 
 MIT © 2026 Roger Pimentel. ReelForge is an independent open-source
-project and is not affiliated with or endorsed by Anthropic. Claude
-and Claude Code are trademarks of Anthropic.
+project and is not affiliated with or endorsed by Anthropic or OpenAI.
+Claude and Claude Code are trademarks of Anthropic; Codex is a trademark
+of OpenAI.

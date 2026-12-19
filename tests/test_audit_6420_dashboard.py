@@ -61,7 +61,7 @@ class Dashboard6420(unittest.TestCase):
         self.assertIn("`# reelforge transcribe input/source.mp4", DASH)
         self.assertNotIn("\n`reelforge transcribe input/source.mp4", DASH)
         self.assertIn("QA do plano (antes do render; não confere o MP4)", DASH)
-        self.assertIn("capa ASS + SEO (depois do render)", DASH)
+        self.assertIn("capa ASS (arquivo separado sempre 1080×1920, mesmo com outro preset) + SEO (depois do render)", DASH)
 
     def test_style_chips_own_output_preset_and_title(self):
         self.assertIn('output/estilo-"+s+".mp4 --preset "', DASH)
@@ -76,7 +76,7 @@ class Dashboard6420(unittest.TestCase):
                         "pode diferir em fonte e métricas",
                         "a CLI não verifica assinatura nem bloqueia",
                         "requires_consent_manifest",
-                        "a síntese não é embutida"]:
+                        "A síntese em si é de provedores não embutidos"]:
             self.assertIn(present, DASH, present)
         for absent in ["768 cenas jogáveis", "todas as 768 são jogáveis",
                        "geradas pelo motor cinema do repositório",
@@ -91,9 +91,9 @@ class Dashboard6420(unittest.TestCase):
                         "núcleo só stdlib + FFmpeg (extras opcionais à parte)",
                         "planos em JSON e camadas de legenda/motion em ASS revisáveis",
                         "planos JSON/camadas ASS revisáveis",
-                        "não instala o plugin do Claude Code (passo 3)",
+                        "não instala o plugin do Claude Code (passo 4)",
                         "o MCP chama o executável <code>reelforge</code>, que precisa estar no PATH",
-                        "Three.js via CDN (rede na primeira abertura), sem instalar"]:
+                        "Three.js via CDN, sem instalar (rede na primeira abertura; aberturas seguintes dependem do cache do navegador, que não é garantido)"]:
             self.assertIn(present, DASH, present)
         for absent in ["match semântico por frase", "; só FFmpeg</td>",
                        "com cada decisão em JSON revisável",

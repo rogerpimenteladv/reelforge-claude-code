@@ -90,7 +90,7 @@ class InitAndCliTests(unittest.TestCase):
 
 class EscapeTests(unittest.TestCase):
     def test_cover_ass_escapes(self):
-        out = distribute.cover_ass("{\\pos(0,0)}hack", "sub\nDialogue: evil")
+        out = distribute.cover_ass("{\\pos}hack", "sub\nDialogue: evil")
         self.assertNotIn("{\\pos", out)
         self.assertEqual(sum(1 for l in out.splitlines() if l.startswith("Dialogue:")), 2)
 

@@ -151,9 +151,12 @@ class TestAllowedTools6422(unittest.TestCase):
                          read(".claude/commands/studio.md"), re.M).group(0)
         for sub in ("doctor", "probe", "extract-audio", "transcribe",
                     "plan", "captions", "preview", "render", "studio",
-                    "kinetic", "motion", "broll", "voice", "3d", "qa",
+                    "kinetic", "motion", "broll", "3d", "qa",
                     "approval"):
             self.assertIn(f"Bash(reelforge {sub}:*)", line, sub)
+        # voice consent is NOT pre-approved (prompt = consent gate)
+        self.assertNotIn("Bash(reelforge voice:*)", line)
+        self.assertIn("Bash(reelforge voice plan:*)", line)
 
     def test_skills_and_agents_scoped_by_subcommand(self):
         for path in list((ROOT / ".claude/skills").glob("*/SKILL.md")) + \

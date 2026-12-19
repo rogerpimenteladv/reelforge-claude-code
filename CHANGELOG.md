@@ -1,5 +1,157 @@
 # Changelog
 
+## 6.4.30
+
+- Audit loop (6 parallel fronts incl. CI; CI #63 + Publish #34 green at
+  6.4.25, local 6.4.26-6.4.29 never published — GitHub/PyPI still served
+  6.4.25; this release supersedes all four). Code: b-roll plan match
+  cache + posting-scan budget with search_truncated, retakes bisect +
+  candidate-generation budget, approval frame-path pre-validation,
+  tracking loudnorm atrim + audio/video duration verify, b-roll scan
+  token/field caps (scan->plan round-trip), sub-ms slot refusal, QA
+  empty-dict inputs honoured, atomic output directory pre-check, SRT
+  ASS-override escape, UTF-16 (PowerShell 5.1) JSON reads, cover/title
+  un-wrappable word refusal, render-timeout giant-int, overlay cap,
+  Haar detect downscale. Dashboard v53: QA review verdict pauses
+  instead of failing Block 1, preview times cover lower-third/B-roll,
+  approval pause lists broll.json and caption truth, prompt warnings
+  mirrored, portrait 9:16 wording, [tracking] extra, doctor version
+  check, music preflight, footer disclosure, palette scroll/focus
+  trap, tooltip/aria-pressed sync, EN pipeline/share, claim
+  qualifiers. Docs: README.pt-BR install parity, CINEMA render-scope
+  qualifier. Plugin/installers: winget retry by execution, install.ps1
+  ErrorActionPreference restore, hook UTF-8 stdin, install.sh pinned
+  binary preference, quoted PATH shadow, example version probe. CI:
+  checkout/setup-python SHA pins, persist-credentials off, publish
+  concurrency/permissions, build/twine pins, dependabot, pip cache
+  path. Guards: tests/test_audit_6430_{code,dashboard,surfaces}.py;
+  671 tests.
+
+## 6.4.29
+
+- Audit loop (6 parallel fronts incl. CI; CI #63 + Publish #34 green at
+  6.4.25, but local 6.4.26-6.4.28 had never been published — GitHub/PyPI
+  still served 6.4.25; this release supersedes all three). 41 findings
+  fixed. Code: retakes/b-roll quadratic scans bounded (inverted index,
+  posting caps, search_truncated flag), tracking frame-dimension cap
+  before OpenCV decode, --render-timeout on every rendering command
+  (default 6h, stuck FFmpeg killed), batch NFC+casefold name folding,
+  CLI utf-8 errors=replace, CalledProcessError empty-stderr guard,
+  ffmpeg resolved via shutil.which, voice dump_plan validates before
+  side effects, prompt registry returns copies, consent manifest
+  bool/caps/strip_c0, invalid transcript segments are errors (no
+  silent loss), per-command duration caps, CMX3600 title strip_c0,
+  3D None paths normalized, MCP oversized-line drain cap, filter-path
+  space escape. Dashboard v52: EN toggle really translates prompt
+  categories/palette/toast/demo aria, builder equivalent prompt now
+  instructs cinema/title/lower/kinetic/punch-in/progress, cinema cards
+  show the full copied command, non-vertical preview uses
+  --no-safe-zones, caption simulator timer guard, real buttons instead
+  of role=button cards (keyboard a11y), footer discloses GitHub/PyPI
+  stats fetches, Windows absolute-path example. Docs: render smoke on
+  Windows/macOS/Ubuntu (not Ubuntu-only) + installer parse-only limit
+  stated, CLAUDE.md first-interaction order and root-installer route,
+  README.pt-BR structural parity with EN, absolute hero URL,
+  allowed-tools argument-trust honesty, pyproject Documentation URL.
+  Plugin/installers: install.ps1 Machine-PATH shadow detection,
+  WM_SETTINGCHANGE broadcast after PATH write, winget user scope for
+  Python/FFmpeg, venv installs report INCOMPLETE, doctor MCP-shadow
+  logic corrected, reference-analyst scoped to analysis. CI: publish
+  concurrency, removeprefix tag gate, twine check, pypa publish action
+  pinned by SHA, workflow_dispatch main-only, pip cache, render-smoke
+  failure artifacts. 635 tests.
+
+## 6.4.28
+
+- Audit loop (6 parallel fronts incl. CI; CI #63 green 7/7 and
+  Publish #34 green at 6.4.25, but local 6.4.26+6.4.27 had never been
+  published — GitHub/PyPI still served 6.4.25; this release supersedes
+  both). 47 findings fixed. Code: tracking crop x/y cap + declared crop
+  size, retakes threshold floor (0 deleted legitimate phrases), b-roll
+  blank-license scan->plan round-trip, image2 sequence-pattern and
+  control-char paths refused, sub-millisecond EDL segments refused,
+  MCP prompt search matches CLI fields, duck threshold floor, caption
+  grouping sorts words, title caps, --music regular file, no "-0"
+  counter, kinetic cap during iteration, voice None paths refused,
+  atomic_write umask lock, cinema player first-scene/gap validation,
+  3D model extension validation, detections directory error, MCP
+  docstring, b-roll sidecar_error keeps the reason. Dashboard v51:
+  Mac install card + qualified Homebrew prerequisite, EN toggle labels
+  survive builder changes (dynamic buttons translated), benchmark star
+  dates scoped, Anthropic+OpenAI trademark footer, voice providers
+  named local vs cloud, Codex own-project route, QA caption-size
+  qualifier + builder flag, cinema/cover always-1080x1920 warning,
+  palette aria-activedescendant, probe/verify naming, local-pipeline
+  qualifier, simulator title at 16%. Docs: Homebrew/winget
+  prerequisites stated, engine-before-MCP in AGENTS/ECOSYSTEM/
+  WORKFLOWS, README.pt-BR route B order, STUDIO analyze->qa sequence,
+  plugin route installs the engine, ecosystem-before-modes order.
+  Plugin/installers: install.ps1 exit no longer closes an irm|iex
+  session, user PATH written from the raw registry value (ExpandString
+  preserved), install.sh persists PATH in the login shell's profile
+  (zsh/bash/fish), three agents preload their skills, QA hook survives
+  non-dict payloads and fires on sudo / -m reelforge.cli. CI:
+  actions/checkout+setup-python v7 (Node 24, kills the deprecation
+  warning), FFmpeg render smoke on Windows/macOS/Ubuntu, installer
+  syntax job, Python 3.13 in the matrix, publish tag==pyproject gate
+  + confirmed workflow_dispatch, permissions/timeouts/concurrency.
+  581 tests.
+
+## 6.4.27
+
+- Audit loop (6 parallel fronts incl. CI; CI green 7/7 at 6.4.25, local
+  6.4.26 had never been published — this release supersedes it).
+  Code: voice sample file handle closed, forged B-roll catalog raises
+  ValueError naming the field, symlink rejection explained consistently,
+  bounded text reader is FIFO/TOCTOU-safe, approval frame cleanup never
+  deletes user files, cinema title and tracking keyframe caps, explicit
+  source_duration=0 rejected, hook words ordered, tiny duration and
+  broken-FFmpeg doctor messages fixed, Blender empty-import guard,
+  grade_filter allowlist, dead imports removed. Dashboard v50: builder
+  tracking output basename matches the EDL source (was unrenderable),
+  safe-zone wording corrected, EN builder labels reflect QA state,
+  preview comment qualified. Docs: cinema demos qualified as canvas
+  previews in both READMEs, STUDIO subcommands, Anthropic+OpenAI
+  trademark note, audit-log limits moved to the top. Plugin: voice
+  consent gate explained where cited, installers copy AGENTS+CLAUDE,
+  doctor shows the Claude MCP registration, Setup honesty fixed.
+  525 tests.
+
+## 6.4.26
+
+- Audit loop (6 parallel fronts incl. CI; CI green 7/7 and publication
+  clean at 6.4.25; dashboard/docs/code/plugin found 44 issues).
+  Code: remap_words and plan_broll no longer quadratic inside their
+  caps (bisect + inverted token index), tracking detect validates the
+  container format before OpenCV (playlist disguise refused), frame
+  cap and empty-cascade check, case-insensitive output=input guard,
+  approval frame traversal + validate-before-promote, filter-script
+  registry never silently discards pending graphs and materializes
+  twice, giant-int OverflowError becomes ValueError naming the field,
+  tracking rotation with explicit dimensions, streaming caps in
+  batch/transcribe, mix --sfx-dir symlink refused, voice QA FIFO /
+  TOCTOU-safe regular-file reads, empty studio/captions/kinetic
+  refused, b-roll sidecar types + unreadable-folder warning + asset
+  extension whitelist, Path/unhashable API robustness, UTF-16 name
+  limit, MCP extra-arg rejection, broll --folder/--catalog conflict,
+  three_d accent and distribute --niche now effective, EDL render
+  segment cap, init validates before side effects. Dashboard v49:
+  PowerShell try/finally, B-roll license manifest before the approval
+  pause, fear/greed demo fits, narrow-viewport modal/grid, honest
+  lang + translated aria/builder labels, accessible palette,
+  aria-pressed/current, accent-folded search, honest copy feedback,
+  guarded localStorage, noscript/print/reduced-motion, qualified
+  face/privacy claims, unambiguous Codex install card. Docs: Codex
+  clone vs own-project routes separated, clean-machine quickstarts,
+  raw AGENTS/CLAUDE source, Windows Git prerequisite, orchestrator
+  Claude-only, manual install check prompt, studio captions/approval
+  order. Plugin: dead Write()/Glob() permission rules replaced with
+  Edit()/Read(), claude mcp add --scope user + project-shadow warning,
+  namespaced agent skills, Git-without-winget no longer aborts,
+  broken-shim shadow diagnosis, ~/.zprofile persist failure is
+  incomplete, onboard/voice-consent not pre-approved, FFmpeg
+  capability remediation, honest script messages. 500 tests.
+
 ## 6.4.25
 
 - Audit loop (6 parallel fronts incl. CI; CI #62 green 7/7 and

@@ -1,6 +1,6 @@
 ---
 description: Cover, SEO pack, caption and hashtags for distribution
-allowed-tools: Bash(reelforge cover:*), PowerShell(reelforge cover:*), Bash(reelforge export:*), PowerShell(reelforge export:*), Bash(reelforge seo:*), PowerShell(reelforge seo:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge cover:*), PowerShell(reelforge cover:*), Bash(reelforge export:*), PowerShell(reelforge export:*), Bash(reelforge seo:*), PowerShell(reelforge seo:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
 argument-hint: [details]
 ---
 

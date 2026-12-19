@@ -1,6 +1,6 @@
 ---
 description: Apply one of the 24 one-command ReelForge editing styles
-allowed-tools: Bash(reelforge styles:*), PowerShell(reelforge styles:*), Bash(reelforge render:*), PowerShell(reelforge render:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(output/**)
+allowed-tools: Bash(reelforge styles:*), PowerShell(reelforge styles:*), Bash(reelforge render:*), PowerShell(reelforge render:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(output/**)
 argument-hint: [details]
 ---
 

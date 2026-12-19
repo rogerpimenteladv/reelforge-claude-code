@@ -14,6 +14,13 @@ from typing import Iterable
 
 from .core import MAX_WORDS, Word, ass_timestamp, strip_c0
 
+
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
+
 GOLD = "&H0000D7FF"
 WHITE = "&H00FFFFFF"
 BLACK = "&H00000000"
@@ -60,20 +67,22 @@ def _timing(start: float, duration: float, width: int, height: int) -> None:
             or not isinstance(start, (int, float)) \
             or not isinstance(duration, (int, float)):
         raise ValueError("start/duration must be numbers, not bool")
-    if not math.isfinite(start) or not 0 <= start <= 86400:
+    if not _finite(start) or not 0 <= start <= 86400:
         raise ValueError(f"start must be finite and within 0-86400: {start!r}")
-    if not math.isfinite(duration) or not 0 < duration <= 3600:
+    if not _finite(duration) or not 0 < duration <= 3600:
         raise ValueError(f"duration must be finite and within (0, 3600]: {duration!r}")
 
 
 def format_pt_br(value: float, decimals: int = 0) -> str:
     """1234567.89 -> '1.234.567,89' (thousands '.', decimal ',')."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
-            or not math.isfinite(value):
+            or not _finite(value):
         raise ValueError(f"value must be a finite number: {value!r}")
     if isinstance(decimals, bool) or not isinstance(decimals, int) \
             or not 0 <= decimals <= 10:
         raise ValueError(f"decimals must be an integer 0-10: {decimals!r}")
+    if round(value, decimals) == 0:
+        value = 0.0  # never "-0" / "-0,00" (counter first frame)
     text = f"{value:,.{decimals}f}"  # en-US grouping first
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
@@ -126,7 +135,7 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
     _require_text(suffix, "counter suffix")
     _timing(start, duration, width, height)
     if isinstance(target, bool) or not isinstance(target, (int, float)) \
-            or not math.isfinite(target) or abs(target) > 1e15:
+            or not _finite(target) or abs(target) > 1e15:
         raise ValueError(f"counter target must be finite within +-1e15: {target!r}")
     if isinstance(decimals, bool) or not isinstance(decimals, int) \
             or not 0 <= decimals <= 4:
@@ -183,7 +192,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         if not str(label).strip():
             raise ValueError("bar chart labels must not be empty")
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
-                or not math.isfinite(value) or abs(value) > 1e15:
+                or not _finite(value) or abs(value) > 1e15:
             raise ValueError(f"bar chart value must be finite within +-1e15: {value!r}")
     max_value = max(abs(v) for _, v in items) or 1.0
     left, top = int(width * 0.10), int(height * 0.30)
@@ -219,7 +228,7 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     if isinstance(x, bool) or isinstance(y, bool) \
             or not isinstance(x, (int, float)) \
             or not isinstance(y, (int, float)) \
-            or not (math.isfinite(x) and math.isfinite(y)) or not 0 <= x <= 1 \
+            or not (_finite(x) and _finite(y)) or not 0 <= x <= 1 \
             or not 0 <= y <= 1:
         raise ValueError(f"callout x/y must be within 0-1: x={x!r} y={y!r}")
     cx, cy = int(width * x), int(height * y)
@@ -262,9 +271,15 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     _check_canvas(width, height)
     cx, cy = width // 2, int(height * 0.42)
     lines = [_header(width, height, "ReelForge kinetic typography")]
-    words = list(words)
-    if len(words) > MAX_WORDS:
-        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
+    collected = []
+    for word in words:
+        collected.append(word)
+        if len(collected) > MAX_WORDS:
+            raise ValueError(
+                f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    words = collected
+    if not words or not any(w.text.strip() for w in words):
+        raise ValueError("kinetic typography needs at least one word")
     for i, word in enumerate(words):
         clean = word.text.strip()
         if not clean:

@@ -44,8 +44,8 @@ class Dashboard6422(unittest.TestCase):
                        "reelforge broll plan --catalog work/catalog.json",
                        "reelforge seo work/transcript.json --edl ${edl}",
                        "reelforge approval --source ${renderSource}",
-                       "reelforge preview ${current} --times 0.5 --out-dir work/preview-final",
-                       "tipografia ASS manual para queimar sobre um frame"]:
+                       'reelforge preview ${current} --times ${previewTimes.join(",")}${nonVert?" --no-safe-zones":""} --out-dir work/preview-final',
+                       "tipografia ASS manual, arquivo separado sempre 1080×1920, mesmo com outro preset, para queimar sobre um frame escolhido"]:
             self.assertIn(needle, DASH, needle)
         self.assertNotIn("broll plan --folder", DASH)
 
@@ -68,7 +68,7 @@ class Dashboard6422(unittest.TestCase):
         self.assertEqual(DASH.count("até passar"), DASH.count("até passar ou você parar"))
         self.assertIn("meta do fluxo, não garantia", DASH)
         self.assertIn("só imprime o plano em JSON", DASH)
-        self.assertIn("provedor externo", DASH)
+        self.assertIn("provedores não embutidos (locais: XTTS, F5-TTS, OpenVoice; nuvem: ElevenLabs)", DASH)
         self.assertIn("sem trava técnica na CLI", DASH)
 
     def test_prompts_honest_everywhere(self):
@@ -90,7 +90,7 @@ class Dashboard6422(unittest.TestCase):
 
     def test_codex_order_brew_and_install_lead(self):
         self.assertIn("Ordem única nos dois apps", DASH)
-        self.assertIn("Homebrew é pré-requisito", DASH)
+        self.assertIn("Homebrew só é necessário se faltar Python 3.11+/FFmpeg", DASH)
         self.assertIn("quando possível (se o pip falhar no extra", DASH)
         self.assertNotIn("extra <code>[transcribe]</code> incluído", DASH)
 
@@ -112,7 +112,10 @@ class Dashboard6422(unittest.TestCase):
     def test_accessibility(self):
         self.assertIn('class="tblwrap"', DASH)
         self.assertIn("scroll-margin-top:76px", DASH)
-        self.assertIn('tabindex="0" role="button"', DASH)
+        # v6.4.29: cards no longer use role=button (heading semantics);
+        # real inner buttons carry the action instead.
+        self.assertIn('promptCopy', DASH)
+        self.assertIn('capToggle', DASH)
         self.assertIn('e.key==="Enter"||e.key===" "', DASH)
         for fid in ["osSel", "preset", "fit", "style", "q", "sceneQ"]:
             self.assertIn(f'<label for="{fid}">', DASH, fid)

@@ -1,6 +1,6 @@
 ---
 name: voice-cloning
-allowed-tools: Bash(reelforge voice:*), PowerShell(reelforge voice:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge voice plan:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice plan:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
 description: Clone the user's voice with consent using VoiceStudio/Qwen3-TTS class engines, QA in Portuguese, AI label. Use in mode 1.
 ---
 
@@ -11,7 +11,9 @@ description: Clone the user's voice with consent using VoiceStudio/Qwen3-TTS cla
    --purpose "<purpose>" --sample work/voice-sample.wav
    -o work/consent.json`, then sample QA:
    `reelforge voice qa --sample work/voice-sample.wav`
-   (both fail without those flags — never run them bare).
+   (both fail without those flags — never run them bare). Voice consent is
+   deliberately not pre-approved: the permission prompt is the user's
+   consent gate, not an error.
 2. Engine: VoiceStudio (AGPL, external tool) or local TTS; segment narration naturally.
 3. Verify intelligibility word by word; similarity is judged by the user listening.
 4. Remind about the platform AI label before posting. Never clone third parties without documented authorization.

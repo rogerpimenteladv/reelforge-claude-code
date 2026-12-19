@@ -15,10 +15,18 @@ anything.
 
 ## Non-negotiable editing rules
 
-1. Run `reelforge doctor` first. If FFmpeg is missing: on Windows point
-   the user to `scripts/windows/Setup-ReelForge.ps1 -Install`, on Mac to
-   `./install.sh` (brew); tell them to reopen Claude Code Desktop /
-   Codex Desktop afterwards (PATH inheritance).
+1. Run `reelforge doctor` first. If FFmpeg is missing: point the user
+   to the one-command installer at the repo root — `install.ps1` on
+   Windows, `./install.sh` on Mac (brew); `scripts/windows/Setup-ReelForge.ps1`
+   is only for developing inside a repo clone (it creates a local
+   `.venv` and does not persist PATH, so plugin commands calling plain
+   `reelforge` would not resolve from it) — but Homebrew (`brew`) is only needed if
+   Python 3.11+ or FFmpeg is missing; on a clean Mac both are missing,
+   so in practice they must install Homebrew first from https://brew.sh
+   (the installer uses `brew` but does not install Homebrew itself;
+   Git may already come with Apple's Command Line Tools). Tell them to
+   reopen Claude Code Desktop / Codex Desktop afterwards (PATH
+   inheritance).
 2. Probe the source (`reelforge probe`) before promising anything
    about resolution, duration or audio.
 3. Never cut inside a word. Pause removal comes from word timings via
@@ -56,12 +64,17 @@ anything.
 - Doc paths use forward slashes (valid in PowerShell and the Mac
   terminal alike); code uses `pathlib` and must
   keep working with spaces and accents in folder names.
+- Plugin `allowed-tools` honesty: the pre-approved `Bash(reelforge …:*)`
+  prefixes trust the CLI arguments — an `-o`/input path passed to a
+  pre-approved command can read/write outside `input|work|output`, so
+  the `Read(...)`/`Edit(...)` scopes in commands/skills are a
+  convention, not a sandbox. Keep paths inside the project folders.
 - Keep the CLI honest: a flag that exists must work; a feature that
   does not exist belongs in `docs/ROADMAP.md`, not in the README.
 
 ## Cinema, commands, skills, agents (v6)
 
-First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-with-reference, 3 from scratch) and the companion ecosystem (`reelforge ecosystem catalog`, consent before install, AGPL external only). Orchestrator agent owns fan-out + QA loop. Same rules in Codex Desktop via AGENTS.md.
+First interaction: install first, then offer the companion ecosystem (`reelforge ecosystem catalog`, consent before install, AGPL external only), and only then offer the 3 modes (1 reference+narration+voice clone, 2 edit-with-reference, 3 from scratch). In Claude Code, the orchestrator agent owns fan-out + QA loop — the orchestrator, the other agents, the skills, the slash commands and the QA hook are Claude Code plugin components only. Codex Desktop runs the same sequence and the same rules in chat via `AGENTS.md` + the MCP server, without agents, hook, skills or slash commands.
 
 - 52 cinema templates: `reelforge cinema templates|plan|player|render`.
   One idea per scene, easing on every movement, original assets only.
@@ -74,11 +87,16 @@ First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code` for the CLI/MCP
+  marketplace, or `pip install reelforge-claude-code==6.4.30` (pinned to match the
+  plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;
   pip alone does not install the plugin, and in Codex the global route
-  also needs `AGENTS.md` + `CLAUDE.md` copied and the MCP registered).
+  also needs the MCP registered globally plus `AGENTS.md` + `CLAUDE.md`
+  in the project root, downloadable without a clone from
+  https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md
+  and
+  https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/CLAUDE.md).
   FFmpeg must be on PATH on Windows and Mac alike.
 
 

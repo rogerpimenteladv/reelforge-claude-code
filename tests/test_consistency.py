@@ -332,12 +332,12 @@ class Consistency(unittest.TestCase):
                        'studio?" --studio work/studio.json":""',
                        'render input/source.mp4 output/estilo-',
                        'button:not(#langBtn)', '"Ecossistema":"Ecosystem"',
-                       '["Instalação","#install"]', 'sceneCopy',
+                       '["Instalação","#install","Install"]', 'sceneCopy',
                        'PYTHONPATH=src python3 -m unittest discover']:
             self.assertIn(needle, dash, needle)
         self.assertNotIn('preview jogável · clique copia o prompt</p></div>`).join("")||', dash)
         ps1 = (ROOT/'install.ps1').read_text(encoding='utf-8')
-        for needle in ['SetEnvironmentVariable("Path"', 'Assert-LastExit',
+        for needle in ['RegistryValueKind]::ExpandString', 'Assert-LastExit',
                        '/plugin install reelforge-claude-code@reelforge',
                        'Get-Command reelforge']:
             self.assertIn(needle, ps1, needle)

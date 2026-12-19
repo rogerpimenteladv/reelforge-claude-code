@@ -7,12 +7,15 @@ sidecar ``<file>.json`` with title/tags/license/source into the catalog.
 
 from __future__ import annotations
 
+import errno
+import heapq
 import json
 import math
 import os
 import re
 import shutil
 import stat
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
@@ -22,6 +25,18 @@ from .core import PRESETS, Word, group_words
 MEDIA_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_CATALOG_ASSETS = 100_000
 MAX_SCAN_VISITED = 250_000
+# Per-asset token bounds: scan_catalog emits title+tags+stem tokens
+# (tags capped at 1000 sidecar strings), so a forged catalog entry
+# with millions of tokens is not one this tool produced — and each
+# token becomes an inverted-index posting in plan_broll.
+MAX_TOKENS_PER_ASSET = 8192
+MAX_TOKEN_CHARS = 256
+# Posting cap per token in plan_broll's inverted index: a token in
+# every asset (100k postings) would make each phrase scan the whole
+# catalog again. Postings are path-sorted before pruning, so the
+# survivors are exactly the assets the (-score, path) top-3 would
+# prefer among single-token matches.
+MAX_POSTING = 4096
 STOPWORDS = {
     "a", "o", "e", "de", "do", "da", "em", "no", "na", "que", "para", "com",
     "um", "uma", "você", "voce", "se", "por", "ao", "os", "as", "the", "and",
@@ -34,6 +49,51 @@ def _safe(path):
     from .core import validate_local_path
     text = validate_local_path(path)
     return "./" + text if text.startswith("-") else text
+
+
+def _finite(value: Any) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
+
+
+def _validate_catalog_asset(asset: Any) -> Any:
+    """Forged catalog entries fail naming the field, never KeyError
+    (plan read matches[0]["license"]) or TypeError (sorting a
+    non-string path against strings). scan_catalog always emits
+    non-empty string path/license; anything else is not a catalog
+    this tool produced."""
+    if not isinstance(asset, dict):
+        raise ValueError(
+            f"b-roll catalog entry must be an object with 'path' and "
+            f"'license' fields: {asset!r}; regenerate it with "
+            "`reelforge broll scan`")
+    for field in ("path", "license"):
+        value = asset.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(
+                f"b-roll catalog entry field '{field}' must be a "
+                f"non-empty string: {asset!r}; regenerate it with "
+                "`reelforge broll scan`")
+    tokens = asset.get("tokens", [])
+    if isinstance(tokens, str) \
+            or not isinstance(tokens, (list, tuple, set)):
+        raise ValueError(
+            f"b-roll catalog entry field 'tokens' must be a list: "
+            f"{asset!r}; regenerate it with `reelforge broll scan`")
+    if len(tokens) > MAX_TOKENS_PER_ASSET:
+        raise ValueError(
+            f"b-roll catalog entry has too many tokens: "
+            f"{len(tokens)} (cap {MAX_TOKENS_PER_ASSET}); regenerate "
+            "it with `reelforge broll scan`")
+    for token in tokens:
+        if not isinstance(token, str) or len(token) > MAX_TOKEN_CHARS:
+            raise ValueError(
+                f"b-roll catalog entry token must be a string up to "
+                f"{MAX_TOKEN_CHARS} chars: {token!r}; regenerate it "
+                "with `reelforge broll scan`")
+    return tokens
 
 
 def _tokens(text: str) -> set[str]:
@@ -83,10 +143,14 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                                 "b-roll catalog too large "
                                 f"(cap {MAX_CATALOG_ASSETS} assets)")
                         media_paths.append(Path(entry.path))
-        except OSError:
+        except OSError as error:
             if folder == root:
                 raise
-            continue  # unreadable subfolder: skip, keep cataloging
+            # Never silently incomplete: name the skipped subfolder.
+            print(f"WARNING: b-roll subfolder skipped (unreadable): "
+                  f"{folder} ({error}); catalog is incomplete",
+                  file=sys.stderr)
+            continue
     for path in sorted(media_paths):
         meta: dict[str, Any] = {}
         sidecar = path.with_suffix(path.suffix + ".json")
@@ -94,32 +158,76 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
             try:
                 # Regular file only, never a link/fifo/device, and a
                 # bounded read (stat-then-read races a growing file).
-                info = sidecar.lstat()
-                if not stat.S_ISREG(info.st_mode):
-                    raise ValueError("sidecar is not a regular file")
-                with open(sidecar, "rb") as handle:
-                    raw_sidecar = handle.read(1024 * 1024 + 1)
+                # O_NONBLOCK + fstat on the fd: a swap to symlink/FIFO
+                # between lstat and open must not block or escape.
+                flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
+                    | getattr(os, "O_NOFOLLOW", 0)
+                fd = os.open(sidecar, flags)
+                try:
+                    if not stat.S_ISREG(os.fstat(fd).st_mode):
+                        raise ValueError("sidecar is not a regular file")
+                    with os.fdopen(fd, "rb") as handle:
+                        fd = -1
+                        raw_sidecar = handle.read(1024 * 1024 + 1)
+                finally:
+                    if fd >= 0:
+                        os.close(fd)
                 if len(raw_sidecar) > 1024 * 1024:
                     raise ValueError("sidecar too large (>1 MiB)")
-                meta = json.loads(raw_sidecar.decode("utf-8-sig"))
+                meta = json.loads(raw_sidecar.decode(
+                    "utf-16" if raw_sidecar[:2] in (b"\xff\xfe", b"\xfe\xff")
+                    else "utf-8-sig"))
                 if not isinstance(meta, dict):
                     raise ValueError("sidecar is not a JSON object")
                 if not isinstance(meta.get("tags", []), list) \
-                        or len(meta.get("tags", [])) > 1000:
+                        or len(meta.get("tags", [])) > 1000 \
+                        or not all(isinstance(t, str)
+                                   for t in meta.get("tags", [])):
                     raise ValueError("sidecar tags must be a list of strings")
-            except (ValueError, OSError, RecursionError, UnicodeDecodeError):
-                meta = {"sidecar_error": str(sidecar)}
-        title = str(meta.get("title") or path.stem.replace("-", " ").replace("_", " "))
+                for field in ("title", "license", "source", "credit"):
+                    if field in meta and not isinstance(meta[field], str):
+                        raise ValueError(
+                            f"sidecar {field} must be a string")
+                    if field in meta and len(meta[field]) > 2000:
+                        raise ValueError(
+                            f"sidecar {field} too long (cap 2000 chars)")
+            except (ValueError, OSError, RecursionError,
+                    UnicodeDecodeError) as error:
+                # Same clear symlink wording as tracking/voice; the
+                # scan stays non-fatal per-asset (sidecar_error), but
+                # never a bare ELOOP / silent metadata loss.
+                if isinstance(error, OSError) \
+                        and error.errno == errno.ELOOP:
+                    meta = {"sidecar_error":
+                            "symlink não aceito; passe arquivo real "
+                            f"(não o link): {sidecar}"}
+                else:
+                    # Keep the reason (bad JSON vs too large vs wrong
+                    # type): the path alone is not actionable.
+                    meta = {"sidecar_error": f"{sidecar}: {error}"}
+        raw_title = meta.get("title")
+        title = (raw_title.strip() if isinstance(raw_title, str)
+                 and raw_title.strip()
+                 else path.stem.replace("-", " ").replace("_", " "))
         tags = [str(t) for t in meta.get("tags", [])]
         assets.append({
             "path": str(path),
             "kind": "image" if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} else "video",
             "title": title,
             "tags": tags,
-            "license": meta.get("license", "unknown — verify before publishing"),
-            "source": meta.get("source", "local"),
-            "credit": meta.get("credit", ""),
-            "tokens": sorted(_tokens(title + " " + " ".join(tags) + " " + path.stem)),
+            # Blank sidecar strings fall back to the defaults: an
+            # emitted license "" would break the scan->plan round-trip
+            # (_validate_catalog_asset requires non-empty) with a
+            # "regenerate" hint that reproduces the same error.
+            "license": (meta.get("license") or "").strip()
+                       or "unknown — verify before publishing",
+            "source": (meta.get("source") or "").strip() or "local",
+            "credit": (meta.get("credit") or "").strip(),
+            # Round-trip invariant: scan must never emit a catalog that
+            # plan/match then refuse (token count/length caps).
+            "tokens": sorted(t for t in _tokens(
+                title + " " + " ".join(tags) + " " + path.stem)
+                if len(t) <= MAX_TOKEN_CHARS)[:MAX_TOKENS_PER_ASSET],
             **({"sidecar_error": meta["sidecar_error"]}
                if "sidecar_error" in meta else {}),
         })
@@ -133,21 +241,31 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
         raise ValueError(f"limit must be an integer 0-1000: {limit!r}")
     if not isinstance(text, str):
         raise ValueError(f"match text must be a string: {text!r}")
+    if len(text) > 100_000:
+        raise ValueError(
+            f"match text too long: {len(text)} chars (cap 100000)")
     wanted = _tokens(text)
     scored = []
+    # Same catalog cap as plan_broll, counted while iterating so a
+    # generator catalog cannot stream forever either.
+    count = 0
     for asset in catalog:
-        if not isinstance(asset, dict) or not asset.get("path"):
+        count += 1
+        if count > MAX_CATALOG_ASSETS:
             raise ValueError(
-                f"b-roll catalog entry lacks a 'path': {asset!r}; "
-                "regenerate it with `reelforge broll scan`")
-        tokens = asset.get("tokens", [])
-        if isinstance(tokens, str) or not isinstance(tokens, (list, tuple, set)):
-            raise ValueError(
-                f"b-roll catalog tokens must be a list: {asset!r}; "
-                "regenerate it with `reelforge broll scan`")
-        overlap = wanted & {str(t) for t in tokens}
+                f"b-roll catalog too large: >{MAX_CATALOG_ASSETS} "
+                f"(cap {MAX_CATALOG_ASSETS})")
+        tokens = _validate_catalog_asset(asset)
+        if not limit:
+            continue
+        overlap = wanted & set(tokens)
         if overlap:
             scored.append({**asset, "score": len(overlap), "matched": sorted(overlap)})
+            if len(scored) > max(limit * 4, 1024):
+                # Top-k pruning: never materialize a scored copy of
+                # the whole catalog just to keep `limit` rows.
+                scored.sort(key=lambda a: (-a["score"], a["path"]))
+                del scored[limit:]
     scored.sort(key=lambda a: (-a["score"], a["path"]))
     return scored[:limit]
 
@@ -164,25 +282,69 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
         raise ValueError("mode must be pip, fullscreen or split")
     if isinstance(every_seconds, bool) \
             or not isinstance(every_seconds, (int, float)) \
-            or not math.isfinite(every_seconds) or not 0 < every_seconds <= 3600:
+            or not _finite(every_seconds) or not 0 < every_seconds <= 3600:
         raise ValueError("every_seconds must be finite and within (0, 3600]")
     if isinstance(slot_duration, bool) \
             or not isinstance(slot_duration, (int, float)) \
-            or not math.isfinite(slot_duration) or not 0 < slot_duration <= 3600:
+            or not _finite(slot_duration) or not 0 < slot_duration <= 3600:
         raise ValueError("slot_duration must be finite and within (0, 3600]")
-    if isinstance(catalog, list) and len(catalog) > 100_000:
-        raise ValueError(f"b-roll catalog too large: {len(catalog)} (cap 100000)")
+    if isinstance(catalog, list) and len(catalog) > MAX_CATALOG_ASSETS:
+        raise ValueError(
+            f"b-roll catalog too large: {len(catalog)} "
+            f"(cap {MAX_CATALOG_ASSETS})")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     if len(phrases) > 10_000:
         raise ValueError(f"too many b-roll phrases: {len(phrases)} (cap 10000)")
+    # Inverted index token -> catalog positions, built once: matching
+    # each phrase against the whole catalog is phrases x catalog
+    # (10k x 100k at the caps = hours).
+    index: dict[str, list[int]] = {}
+    for pos, asset in enumerate(catalog):
+        if pos >= MAX_CATALOG_ASSETS:
+            raise ValueError(
+                f"b-roll catalog too large: >{MAX_CATALOG_ASSETS} "
+                f"(cap {MAX_CATALOG_ASSETS})")
+        tokens = _validate_catalog_asset(asset)
+        for token in set(tokens):
+            index.setdefault(token, []).append(pos)
+    # Posting cap with top-k pruning (see MAX_POSTING): path-sort
+    # each over-long posting once, keep the head the ranking prefers.
+    for token, posting in index.items():
+        if len(posting) > MAX_POSTING:
+            posting.sort(key=lambda pos: catalog[pos]["path"])
+            del posting[MAX_POSTING:]
     slots: list[dict[str, Any]] = []
+    match_cache: dict[frozenset, list[dict[str, Any]]] = {}
+    scan_budget = 2_000_000  # total posting visits across all phrases
+    search_truncated = False
     next_allowed = 3.0
     for phrase in phrases:
         start, end = phrase[0].start, phrase[-1].end
         if start < next_allowed:
             continue
         text = " ".join(w.text for w in phrase)
-        matches = match_assets(text, catalog)
+        wanted = _tokens(text)
+        cache_key = frozenset(wanted)
+        if cache_key in match_cache:
+            matches = match_cache[cache_key]
+        else:
+            overlap: dict[int, set[str]] = {}
+            for token in wanted:
+                posting = index.get(token, ())
+                if len(posting) > scan_budget:
+                    search_truncated = True
+                    posting = posting[:max(scan_budget, 0)]
+                scan_budget -= len(posting)
+                for pos in posting:  # only assets sharing a token
+                    overlap.setdefault(pos, set()).add(token)
+            # nsmallest top-3, never a full sort of every overlapping
+            # asset (a common token overlaps thousands) per phrase.
+            best = heapq.nsmallest(
+                3, overlap.items(),
+                key=lambda item: (-len(item[1]), catalog[item[0]]["path"]))
+            matches = [{**catalog[pos], "score": len(toks),
+                        "matched": sorted(toks)} for pos, toks in best]
+            match_cache[cache_key] = matches
         slot_end = min(max(w.end for w in phrase), start + slot_duration)
         if slot_end - start < 0.4:
             continue  # sub-0.4s flash: never emit a slot that just blinks
@@ -203,6 +365,7 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
         "mode": mode,
         "slots": slots,
         "unmatched": sum(1 for s in slots if s["needs_asset"]),
+        "search_truncated": search_truncated,
         "license_manifest": [
             {"asset": s["asset"], "license": s["license"]}
             for s in slots if s["asset"]
@@ -241,7 +404,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     if base_duration is not None and (
             isinstance(base_duration, bool)
             or not isinstance(base_duration, (int, float))
-            or not math.isfinite(base_duration)
+            or not _finite(base_duration)
             or not 0 < base_duration <= 7 * 24 * 3600):
         raise ValueError(
             f"b-roll base duration must be finite within (0, 7d]: "
@@ -257,16 +420,21 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             continue
         if not isinstance(raw_slot["asset"], str):
             raise ValueError(f"b-roll slot asset must be a path string: {raw_slot!r}")
+        if Path(raw_slot["asset"]).suffix.lower() not in MEDIA_SUFFIXES:
+            raise ValueError(
+                f"b-roll slot asset must be a media file "
+                f"({sorted(MEDIA_SUFFIXES)}): {raw_slot['asset']!r}")
         # Normalize string timings ("1.5") to floats once: later
         # arithmetic (end-start) must not die with a bare TypeError.
         try:
             start, end = float(raw_slot["start"]), float(raw_slot["end"])
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, OverflowError) as error:
             raise ValueError(f"b-roll slot lacks numeric start/end: {raw_slot!r}") from error
         if isinstance(raw_slot["start"], bool) or isinstance(raw_slot["end"], bool) \
-                or not (math.isfinite(start) and math.isfinite(end)) \
+                or not (_finite(start) and _finite(end)) \
                 or start < 0 or start > 7 * 24 * 3600 \
-                or end <= start or end - start > 3600:
+                or end <= start or end - start > 3600 \
+                or round(end, 3) <= round(start, 3):
             raise ValueError(
                 "b-roll slot must satisfy 0 <= start <= 7d < end "
                 f"(finite, <=1h long): {raw_slot!r}")
@@ -281,7 +449,8 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 f"at {slots[-1]['end']}s")
         slot = {**raw_slot, "start": start, "end": end}
         slot_mode = mode or slot.get("mode", plan.get("mode", "pip"))
-        if slot_mode not in {"pip", "fullscreen", "split"}:
+        if not isinstance(slot_mode, str) \
+                or slot_mode not in {"pip", "fullscreen", "split"}:
             raise ValueError(
                 f"unknown b-roll mode {slot_mode!r}; use pip, fullscreen or split")
         slots.append(slot)

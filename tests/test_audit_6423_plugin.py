@@ -42,7 +42,8 @@ class TestPowerShellParity6423(unittest.TestCase):
         # Unrestricted Grep reads .env/credentials, bypassing scoped Read.
         for path in (ROOT / ".claude/agents").glob("*.md"):
             self.assertNotIn("Grep", tool_entries(path), str(path))
-            self.assertIn("Glob(input/**)", tool_entries(path), str(path))
+            self.assertIn("Read(input/**)", tool_entries(path), str(path))
+            self.assertNotIn("Glob(input/**)", tool_entries(path), str(path))
 
     def test_agents_have_tools_their_body_promises(self):
         orch = tool_entries(ROOT / ".claude/agents/orchestrator.md")
@@ -54,16 +55,16 @@ class TestPowerShellParity6423(unittest.TestCase):
         for sub in ("probe", "preview"):
             self.assertIn(f"Bash(reelforge {sub}:*)", analyst)
             self.assertIn(f"PowerShell(reelforge {sub}:*)", analyst)
-        self.assertIn("skills: cinema-films",
+        self.assertIn("skills: reelforge-claude-code:cinema-films",
                       read(".claude/agents/cinema-director.md"))
-        self.assertIn("skills: video-editing",
+        self.assertIn("skills: reelforge-claude-code:video-editing",
                       read(".claude/agents/reelforge-editor.md"))
 
 
 class TestInstallers6423(unittest.TestCase):
     def test_macos_mcp_absolute_and_reopen_not_promised(self):
         sh = read("install.sh")
-        self.assertIn('claude mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
+        self.assertIn('claude mcp add --scope user reelforge -- \\"$EXPECTED\\" mcp', sh)
         self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
         self.assertIn("reopening alone does", sh)
         self.assertIn("does not read ~/.zprofile", sh)

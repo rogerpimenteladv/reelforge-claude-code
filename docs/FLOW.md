@@ -5,36 +5,62 @@ Windows or Mac**. It is not a standalone Windows program.
 
 ## Step 0 — Install (once)
 Clean machine first (no Git/Python 3.11+/FFmpeg yet): run the
-one-command installer before the plugin — `install.ps1` on Windows
-(winget) or `install.sh` on Mac (brew); each checks/installs Git,
-Python 3.11+ and FFmpeg, pip-installs ReelForge (trying the
-`[transcribe]` extra, falling back to the core package with a warning
-if it cannot install), persists PATH and runs the doctor. Reopen the
-app afterwards so it inherits the new PATH.
-Then, Claude Code Desktop: `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
-then `/plugin install reelforge-claude-code@reelforge`.
-Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
-3 modes and rules, `.codex/config.toml` registers the MCP server
-(the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
-Code plugin components, not loaded by Codex). In your own project
-instead of the clone, register the MCP server globally with
-`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
-`AGENTS.md` **and** `CLAUDE.md` into the project (`AGENTS.md` points
-to `CLAUDE.md` for the full rules). Already have Git/Python/FFmpeg?
-The pip route is engine-only and does not finish the setup by itself:
+one-command installer before the plugin and before any `git clone` —
+`install.ps1` on Windows (winget) or `install.sh` on Mac (brew);
+each checks Git (on Mac it may come with Apple's Command Line Tools)
+and checks/installs Python 3.11+ and FFmpeg, pip-installs
+ReelForge (trying the `[transcribe]` extra, falling back to the core
+package with a warning if it cannot install), persists PATH and runs
+the doctor. Reopen the app afterwards so it inherits the new PATH.
+Windows: Requires winget (App Installer from the Microsoft Store, standard
+on Windows 11); without it, install Python 3.11+ and FFmpeg
+manually first.
+Mac: Homebrew (`brew`) is only needed if Python 3.11+ or FFmpeg is
+missing — on a clean Mac both are missing, so in practice install
+Homebrew first from https://brew.sh before running the installer.
+The installer uses `brew` but does not install Homebrew itself.
+Git may already come with Apple's Command Line Tools.
+Already have Python 3.11+/FFmpeg? The pip route is engine-only and
+does not finish the setup by itself:
 `pip install reelforge-claude-code` (add `[transcribe]` for local
 transcription) — mind PATH (the `reelforge` script folder may not be
 on PATH; reopen the app after fixing it) and PEP 668 (on an
 externally-managed Python, e.g. Homebrew/Debian, pip refuses: use
 `pipx install reelforge-claude-code` + `pipx ensurepath`, a virtualenv,
 or the one-command installer). Then close the branch for your app:
-Claude Code Desktop still needs the plugin above
-(`/plugin marketplace add ...` + `/plugin install ...`) for the slash
-commands/skills/agents/hook — pip alone gives only CLI + MCP — then
-restart the app and run `/reelforge-claude-code:doctor` (plain
-`/doctor` is Claude Code's built-in); Codex Desktop needs the global
-MCP registration + copied `AGENTS.md`/`CLAUDE.md` above, then ask it
+
+- **Claude Code Desktop:** `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
+  then `/plugin install reelforge-claude-code@reelforge` (needs Git;
+  on a clean machine the one-command installer above brings it).
+  Pip alone gives only CLI + MCP — the slash commands/skills/agents/
+  hook come from the plugin. Restart the app and run
+  `/reelforge-claude-code:doctor` (plain `/doctor` is Claude Code's
+  built-in).
+- **Codex Desktop, route A — repo clone:** clone the repo and open
+  it in Codex. `AGENTS.md` carries the 3 modes and rules and
+  `.codex/config.toml` registers the MCP server, so this route needs
+  **no** global MCP registration and **no** copied files. The clone
+  alone does not install the engine: on a clean machine the
+  one-command installer above already did; otherwise run
+  `pip install reelforge-claude-code`. Then reopen Codex Desktop (so
+  it inherits the updated PATH) and ask it to run
+  `reelforge doctor`.
+- **Codex Desktop, route B — your own project (no clone):** install
+  the engine (`pip install reelforge-claude-code`, or the clean-machine
+  installer above), register the MCP server globally with
+  `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH), and put **both**
+  `AGENTS.md` **and** `CLAUDE.md` in your project root, downloaded
+  straight from GitHub (no clone required):
+  https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md
+  and
+  https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/CLAUDE.md
+  (`AGENTS.md` points to `CLAUDE.md` for the full rules; keep the
+  `AGENTS.md`/`CLAUDE.md` pair together in the project root). Then reopen
+  Codex Desktop and ask it
 to run `reelforge doctor`.
+
+(The 15 slash commands, 6 skills, 6 agents and QA hook are Claude
+Code plugin components, not loaded by Codex on either route.)
 
 ## Step 1 — First interaction: ecosystem + mode
 The orchestrator (Claude Code agent; in Codex, the same flow via

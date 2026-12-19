@@ -19,13 +19,20 @@ import re
 from typing import Any
 
 
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
+
+
 def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
                      duration: float = 6.0) -> str:
     """Three.js hero scene (import map + module script; loads Three.js
 
     from the unpkg CDN, so first open needs network — not self-contained)."""
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
-            or not math.isfinite(duration) or not 0 < duration <= 3600:
+            or not _finite(duration) or not 0 < duration <= 3600:
         raise ValueError("3d duration must be finite and within (0, 3600]")
     if not isinstance(title, str) or not isinstance(subtitle, str):
         raise ValueError("3d title/subtitle must be strings")
@@ -43,7 +50,8 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
     # Only #rgb / #rrggbb are CSS hex colours here; #12345 (5 digits)
     # is invalid and must not reach the stylesheet.
     if not re.fullmatch(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})", accent):
-        accent = "#ffd700"
+        raise ValueError(
+            f"accent must be a #rgb or #rrggbb colour: {accent!r}")
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>{html.escape(title)} — ReelForge 3D</title>
@@ -116,18 +124,41 @@ addEventListener('resize', ()=>{{camera.aspect=innerWidth/innerHeight;
 """
 
 
-def blender_script(title: str, *, model_path: str = "", hdri_path: str = "",
+def _optional_path(label: str, value: str | None) -> str:
+    """None means "no asset" exactly like "" — normalized once here
+    so MODEL=None / "model": null never leak into outputs; any
+    other non-string is a clear type error naming the field."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"{label} path must be a string: {value!r}")
+    return value
+
+
+def _validate_model_extension(model_path: str) -> None:
+    """Only formats the Blender script actually imports; anything else
+    (.stl, .blend) used to fall into the OBJ importer and fail cryptic."""
+    if model_path and not model_path.lower().endswith(
+            (".glb", ".gltf", ".fbx", ".obj")):
+        raise ValueError(
+            f"3d model must be .glb/.gltf/.fbx/.obj: {model_path!r}; "
+            "re-export it in one of those formats")
+
+
+def blender_script(title: str, *, model_path: str | None = "",
+                   hdri_path: str | None = "",
                    frames: int = 180, fps: int = 30,
                    width: int = 1080, height: int = 1920) -> str:
     """Blender Python: Cycles product/hero shot with cinematic camera."""
     if not isinstance(title, str) or len(title) > 200:
         raise ValueError("3d title must be a string up to 200 chars")
+    model_path = _optional_path("model", model_path)
+    hdri_path = _optional_path("hdri", hdri_path)
     for label, value in (("model", model_path), ("hdri", hdri_path)):
         if value:
-            if not isinstance(value, str):
-                raise ValueError(f"{label} path must be a string: {value!r}")
             from .core import validate_local_path
             validate_local_path(value, label=f"3d {label}")
+    _validate_model_extension(model_path)
     for name, value, low, high in (("frames", frames, 1, 1_000_000),
                                    ("fps", fps, 1, 240),
                                    ("width", width, 16, 8192),
@@ -188,6 +219,11 @@ if MODEL:
         bpy.ops.import_scene.fbx(filepath=MODEL)
     else:
         bpy.ops.import_scene.obj(filepath=MODEL)
+    if not bpy.context.selected_objects:
+        raise RuntimeError(
+            "model import produced no selected objects: " + MODEL
+            + "; check the model file (empty scene or unsupported "
+            "format) and re-export it")
     hero = bpy.context.selected_objects[0]
 else:
     bpy.ops.mesh.primitive_torus_knot_add(major_radius=1.1, minor_radius=0.34)
@@ -238,18 +274,20 @@ print("ReelForge Blender scene ready:", {title!r})
 
 
 def shot_list(title: str, *, duration: float = 6.0,
-              model_path: str = "", hdri_path: str = "") -> dict[str, Any]:
+              model_path: str | None = "",
+              hdri_path: str | None = "") -> dict[str, Any]:
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
-            or not math.isfinite(duration) or not 0 < duration <= 3600:
+            or not _finite(duration) or not 0 < duration <= 3600:
         raise ValueError("3d duration must be finite and within (0, 3600]")
     if not isinstance(title, str) or len(title) > 200:
         raise ValueError("3d title must be a string up to 200 chars")
+    model_path = _optional_path("model", model_path)
+    hdri_path = _optional_path("hdri", hdri_path)
     for _label, _value in (("model", model_path), ("hdri", hdri_path)):
         if _value:
-            if not isinstance(_value, str):
-                raise ValueError(f"{_label} path must be a string: {_value!r}")
             from .core import validate_local_path
             validate_local_path(_value, label=f"3d {_label}")
+    _validate_model_extension(model_path)
     """Cinematic shot plan + realism requirements, stated plainly."""
     from pathlib import Path as _Path
     warnings = []

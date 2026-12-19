@@ -18,11 +18,21 @@ from pathlib import Path
 from typing import Any
 
 from .core import (PRESETS, Segment, cleanup_filter_scripts,
-                   filter_complex_args, local_input_args,
+                   filter_complex_args, finite_float, local_input_args,
                    materialize_filter_scripts, validate_local_path,
                    validate_output_extension, validate_windows_output_path)
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
+# Generous default render ceiling (6h): a hung FFmpeg must not hang
+# the agent session forever, but a legitimate long/high-res render
+# is never cut short by a tight cap. Callers may pass a smaller
+# timeout, or None to wait indefinitely (explicit opt-out).
+DEFAULT_RENDER_TIMEOUT = 6 * 3600.0
+MAX_RENDER_TIMEOUT = 7 * 24 * 3600.0
+# Practical EDL render cap: every segment becomes split/trim/concat
+# branches in one filter graph; beyond this FFmpeg graph build/memory
+# explodes long before the 100k EDL parse cap. Split the edit.
+MAX_RENDER_SEGMENTS = 4096
 
 
 class ToolMissing(RuntimeError):
@@ -102,44 +112,80 @@ def probe(path: str | Path) -> dict[str, Any]:
          and s.get("codec_type") == "audio"), {}
     )
 
-    def _seconds(value: object) -> float:
+    def _seconds(value: object, field: str) -> float:
         if isinstance(value, bool):
             return 0.0
+        if isinstance(value, int):
+            # Giant int (10**400) in forged ffprobe JSON: float()
+            # OverflowError must surface as ValueError naming the
+            # field, not crash probe with an unnamed overflow.
+            number = finite_float(value, field=field)
+            return number if number > 0 else 0.0
         try:
             number = float(value or 0)  # type: ignore[arg-type]
+        except OverflowError as error:
+            raise ValueError(
+                f"{field} must be a finite number: {value!r}") from error
         except (TypeError, ValueError):
             return 0.0
         return number if math.isfinite(number) and number > 0 else 0.0
 
-    def _dimension(value: object) -> int | None:
+    def _dimension(value: object, field: str) -> int | None:
         # Forged ffprobe JSON: "1920" coerces, "wide"/True/12.5 do not
-        # become a width downstream code trusts.
+        # become a width downstream code trusts. A giant int is not a
+        # dimension at all: refuse it naming the field.
         if isinstance(value, bool):
             return None
         if isinstance(value, int):
+            if value > 1_000_000:
+                raise ValueError(
+                    f"{field} must be a plausible dimension: {value!r}")
             return value if value > 0 else None
         if isinstance(value, str) and value.strip().isdigit():
-            number = int(value.strip())
+            digits = value.strip().lstrip("0") or "0"
+            if len(digits) > 7:
+                raise ValueError(
+                    f"{field} must be a plausible dimension: {value!r}")
+            number = int(digits)
+            if number > 1_000_000:
+                raise ValueError(
+                    f"{field} must be a plausible dimension: {value!r}")
             return number if number > 0 else None
         return None
 
     def _codec(value: object) -> str | None:
         return value if isinstance(value, str) and value else None
 
-    format_duration = _seconds(fmt.get("duration"))
+    format_duration = _seconds(fmt.get("duration"), "format.duration")
     # Segment/EDL checks must use the VIDEO stream duration: a file
     # whose audio track runs longer than the picture would otherwise
     # pass segments that render past the last frame.
-    video_duration = _seconds(video.get("duration")) or (
+    video_duration = _seconds(video.get("duration"), "video.duration") or (
         format_duration if video else 0.0)
-    audio_duration = _seconds(audio.get("duration")) or (
+    audio_duration = _seconds(audio.get("duration"), "audio.duration") or (
         format_duration if audio else 0.0)
     duration = format_duration or video_duration or audio_duration
-    try:
-        size_bytes = int(fmt.get("size") or 0) \
-            if not isinstance(fmt.get("size"), bool) else 0
-    except (TypeError, ValueError):
+    raw_size = fmt.get("size")
+    if isinstance(raw_size, bool) or raw_size is None:
         size_bytes = 0
+    elif isinstance(raw_size, int):
+        if raw_size > 10**18:
+            raise ValueError(
+                f"format.size must be a plausible byte count: {raw_size!r}")
+        size_bytes = raw_size
+    else:
+        try:
+            size_number = float(raw_size)  # type: ignore[arg-type]
+        except OverflowError as error:
+            raise ValueError(
+                f"format.size must be a finite number: {raw_size!r}"
+            ) from error
+        except (TypeError, ValueError):
+            size_number = 0.0
+        if not math.isfinite(size_number) or size_number > 10**18:
+            raise ValueError(
+                f"format.size must be a finite number: {raw_size!r}")
+        size_bytes = int(size_number)
     if size_bytes < 0:
         size_bytes = 0
     rotation = 0
@@ -150,8 +196,17 @@ def probe(path: str | Path) -> dict[str, Any]:
         candidates += [item.get("rotation") for item in side_data
                        if isinstance(item, dict)]
     for candidate in candidates:
+        if isinstance(candidate, bool) or candidate is None:
+            continue
+        if isinstance(candidate, int):
+            # int(float(10**400)) OverflowErrors; name the field.
+            finite_float(candidate, field="video.rotation")
         try:
             value = int(float(candidate))  # type: ignore[arg-type]
+        except OverflowError as error:
+            raise ValueError(
+                f"video.rotation must be a finite number: {candidate!r}"
+            ) from error
         except (TypeError, ValueError):
             continue
         if value % 90 == 0:
@@ -159,12 +214,14 @@ def probe(path: str | Path) -> dict[str, Any]:
             break
     return {
         "path": str(path),
+        "format_name": fmt.get("format_name") if isinstance(
+            fmt.get("format_name"), str) else "",
         "rotation": rotation,
         "duration": round(duration, 3),
         "video_duration": round(video_duration, 3),
         "audio_duration": round(audio_duration, 3),
-        "width": _dimension(video.get("width")),
-        "height": _dimension(video.get("height")),
+        "width": _dimension(video.get("width"), "video.width"),
+        "height": _dimension(video.get("height"), "video.height"),
         "video_codec": _codec(video.get("codec_name")),
         "audio_codec": _codec(audio.get("codec_name")),
         "has_audio": bool(audio),
@@ -196,7 +253,10 @@ def _escape_filter_path(path: str | Path) -> str:
     for char in text:
         if char == "\\":
             out.append("\\\\\\\\")
-        elif char in "'[];,=":
+        elif char in "'[];,= ":
+            # Space included: verified with real FFmpeg that a path
+            # with spaces works escaped and unescaped; escaping is
+            # the safe side across filtergraph parse levels.
             out.append("\\\\\\" + char)
         elif char == ":":
             out.append("\\\\:")
@@ -226,14 +286,27 @@ def build_filter_graph(
         raise ValueError("fit must be cover, contain or blur")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
         raise ValueError(f"fps must be an integer 1-240: {fps!r}")
-    if edited_duration is not None and (
-            isinstance(edited_duration, bool)
-            or not isinstance(edited_duration, (int, float))
-            or not math.isfinite(edited_duration) or edited_duration <= 0):
-        raise ValueError(
-            f"edited_duration must be finite and > 0: {edited_duration!r}")
+    if edited_duration is not None:
+        if isinstance(edited_duration, bool) \
+                or not isinstance(edited_duration, (int, float)):
+            raise ValueError(
+                f"edited_duration must be finite and > 0: {edited_duration!r}")
+        edited_duration = finite_float(
+            edited_duration, field="edited_duration")
+        if edited_duration <= 0:
+            raise ValueError(
+                f"edited_duration must be finite and > 0: {edited_duration!r}")
     if not isinstance(grade_filter, str):
         raise ValueError(f"grade_filter must be a string: {grade_filter!r}")
+    # Allowlist, not free text: grade_filter is interpolated raw into
+    # the filtergraph, so an API caller passing
+    # "eq=...,movie=/etc/passwd" would inject extra filters. Only
+    # the exact GRADES values styles.py ships are accepted.
+    from .styles import GRADES
+    if grade_filter not in GRADES.values():
+        raise ValueError(
+            f"grade_filter must be one of the GRADES values "
+            f"({sorted(GRADES)}): {grade_filter!r}")
     # Captions/overlay paths are validated BEFORE any graph is built:
     # a UNC/protocol subtitle path must never reach FFmpeg.
     _overlays = overlay_ass if isinstance(overlay_ass, list) else \
@@ -245,6 +318,11 @@ def build_filter_graph(
     width, height = PRESETS[preset]
     if segments is not None and len(segments) == 0:
         raise ValueError("EDL has no segments; refusing to render the whole video")
+    if segments is not None and len(segments) > MAX_RENDER_SEGMENTS:
+        raise ValueError(
+            f"EDL has too many segments to render in one filter graph: "
+            f"{len(segments)} (cap {MAX_RENDER_SEGMENTS}); split the "
+            "edit into parts and render each part")
     parts: list[str] = []
 
     if segments:
@@ -342,6 +420,8 @@ def build_filter_graph(
     if grade_filter:
         video_chain += f",{grade_filter}"
     overlays = overlay_ass if isinstance(overlay_ass, list) else ([overlay_ass] if overlay_ass else [])
+    if len(overlays) > 32:
+        raise ValueError(f"too many ASS overlays: {len(overlays)} (cap 32)")
     for overlay in overlays:
         video_chain += f",subtitles={_escape_filter_path(overlay)}"
     if captions:
@@ -462,6 +542,12 @@ def atomic_media_output(output: str | Path, verify=None):
     """
     target = Path(output)
     validate_windows_output_path(target, label="media output")
+    if target.exists() and not target.is_file():
+        # Fail before the render, not after it (os.replace onto a
+        # directory only fails once the whole encode is done).
+        raise ValueError(
+            f"media output exists and is not a regular file: {target}; "
+            "choose another output path")
     target.parent.mkdir(parents=True, exist_ok=True)
     # Render inside a private 0700 subdir of the target's parent: a
     # predictable temp sibling in a shared directory could be swapped
@@ -505,16 +591,42 @@ def _retarget_output(command: list[str], output: Path, tmp: Path) -> list[str]:
         f"FFmpeg command does not write to the declared output {output}")
 
 
+def _check_render_timeout(timeout: float | None) -> float | None:
+    if timeout is None:
+        return None
+    try:
+        finite = math.isfinite(timeout)  # type: ignore[arg-type]
+    except (TypeError, OverflowError):
+        finite = False
+    if isinstance(timeout, bool) \
+            or not isinstance(timeout, (int, float)) \
+            or not finite \
+            or not 0 < timeout <= MAX_RENDER_TIMEOUT:
+        raise ValueError(
+            f"render timeout must be finite within "
+            f"(0, {MAX_RENDER_TIMEOUT:.0f}] seconds or None: "
+            f"{timeout!r}")
+    return float(timeout)
+
+
 def run_render(command: list[str], output: str | Path | None = None,
-               verify=None) -> None:
+               verify=None,
+               timeout: float | None = DEFAULT_RENDER_TIMEOUT) -> None:
     """Run FFmpeg with stdin closed; when ``output`` is given the media
     is written atomically (temp sibling + verify + replace), so a
-    failed render never destroys a previous good output."""
+    failed render never destroys a previous good output.
+
+    ``timeout`` bounds the FFmpeg process: on expiry subprocess.run
+    kills the process and raises TimeoutExpired (the atomic wrapper
+    then discards the temp output). The default is generous (6h,
+    see DEFAULT_RENDER_TIMEOUT); pass None to wait indefinitely."""
+    timeout = _check_render_timeout(timeout)
     require_tool("ffmpeg")
     if output is None:
         cmd = materialize_filter_scripts(_with_nostdin(command))
         try:
-            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL,
+                           timeout=timeout)
         finally:
             cleanup_filter_scripts(cmd)
         return
@@ -523,7 +635,8 @@ def run_render(command: list[str], output: str | Path | None = None,
         cmd = materialize_filter_scripts(
             _retarget_output(command, target, tmp))
         try:
-            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL,
+                           timeout=timeout)
         finally:
             cleanup_filter_scripts(cmd)
 
@@ -566,8 +679,10 @@ def preview_command(
     validate_output_extension(output, {".png", ".jpg", ".jpeg", ".webp"},
                               label="preview output")
     if isinstance(at_seconds, bool) \
-            or not isinstance(at_seconds, (int, float)) \
-            or not math.isfinite(at_seconds) or at_seconds < 0:
+            or not isinstance(at_seconds, (int, float)):
+        raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
+    at_seconds = finite_float(at_seconds, field="preview time")
+    if at_seconds < 0:
         raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [

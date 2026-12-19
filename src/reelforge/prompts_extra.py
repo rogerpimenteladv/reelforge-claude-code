@@ -69,7 +69,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "Motion graphics",
         "title": "Lower third cinematográfico",
         "goal": "Nome e área animados",
-        "prompt": "Gere um lower third com reelforge motion lower-third com meu nome e área, fora das zonas seguras, e me mostre um frame antes do render."
+        "prompt": "Gere um lower third com reelforge motion lower-third com meu nome e área, dentro da zona segura, fora das faixas cobertas, e me mostre um frame antes do render."
     },
     {
         "id": "motion-contador-dinheiro",

@@ -52,8 +52,9 @@ if [ -n "$VIRTUAL_ENV" ]; then
     exit 1
   fi
   echo "WARNING: a virtualenv is active ($VIRTUAL_ENV). ReelForge will install"
-  echo "into $PY and its bin/ will NOT be persisted to ~/.zprofile; deactivate"
+  echo "into $PY and its bin/ will NOT be persisted to your shell profile; deactivate"
   echo "and rerun for a permanent user install."
+  VENV_INSTALL=1
 else
   # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default.
   for cand in python3.12 python3.11 python3; do
@@ -65,14 +66,15 @@ fi
 # A venv can be on PATH without VIRTUAL_ENV set (activated in another
 # shell, or python3.12 pointing into one): detect by prefix, not env var,
 # or pip gets --break-system-packages inside the venv and its bin/ gets
-# persisted to ~/.zprofile as a ghost entry.
+# persisted to the shell profile as a ghost entry.
 IN_VENV=""
 if [ -n "$VIRTUAL_ENV" ]; then IN_VENV=1
 elif [ -n "$PY" ] && "$PY" -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)' 2>/dev/null; then
   IN_VENV=1
   echo "WARNING: $PY is inside a virtualenv (VIRTUAL_ENV is not set). ReelForge"
   echo "will install into that venv and its bin/ will NOT be persisted to"
-  echo "~/.zprofile; rerun with a non-venv Python for a permanent user install."
+  echo "your shell profile; rerun with a non-venv Python for a permanent user install."
+  VENV_INSTALL=1
 fi
 INCOMPLETE=""
 note_incomplete() { INCOMPLETE="${INCOMPLETE}
@@ -98,6 +100,10 @@ ffmpeg_ok() {
   command -v ffmpeg >/dev/null && ffmpeg -version >/dev/null 2>&1 \
     && command -v ffprobe >/dev/null && ffprobe -version >/dev/null 2>&1
 }
+
+if [ -n "${VENV_INSTALL:-}" ]; then
+  note_incomplete "Installed into a venv: PATH was not persisted, so plain 'reelforge' will not resolve in new terminals/apps and the absolute MCP registration points inside a deletable venv. Deactivate and rerun for a permanent user install."
+fi
 if ! ffmpeg_ok; then
   need_brew "FFmpeg (ffmpeg + ffprobe)"
   "$BREW" install ffmpeg || {
@@ -168,50 +174,84 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.25" \
-   && ! { echo "Pinned 6.4.25 not installable yet; trying latest [transcribe]..."; \
+if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.30" \
+   && ! { echo "Pinned 6.4.30 not installable yet; trying latest [transcribe]..."; \
           "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.25\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.30\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.25" \
+  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.30" \
     || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
-# PATH (user-site or the brew prefix). Persist it in ~/.zprofile
-# (idempotent: keyed on the exact export line) and use it this session.
+# PATH (user-site or the brew prefix). Persist it in the login shell's
+# profile (zsh ~/.zprofile, bash ~/.bash_profile, fish config.fish;
+# idempotent: keyed on the exact line) and use it this session.
 # Locate the REAL executable: framework Python without write access
 # falls back to a user install (~/Library/Python/3.x/bin), which the
 # default scripts scheme does not report.
 SCRIPTS="$("$PY" -c '
-import os, site, sysconfig
+import os, site, subprocess, sysconfig
+PIN = "6.4.30"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
 except Exception:
     pass
 cands.append(os.path.join(site.getuserbase(), "bin"))
-for c in cands:
-    if c and os.path.isfile(os.path.join(c, "reelforge")):
+existing = [c for c in dict.fromkeys(cands)
+            if c and os.path.isfile(os.path.join(c, "reelforge"))]
+# Prefer the candidate whose reelforge actually reports the pinned
+# version: a stale install in an earlier candidate dir must not win
+# over the one pip just installed. Fall back to the first existing.
+for c in existing:
+    try:
+        out = subprocess.run([os.path.join(c, "reelforge"), "--version"],
+                             capture_output=True, text=True, timeout=10)
+    except Exception:
+        continue
+    if out.returncode == 0 and out.stdout.strip() == PIN:
         print(c); break
 else:
-    print(cands[0])
+    print(existing[0] if existing else cands[0])
 ')"
 if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$IN_VENV" ]; then
-  ZPROFILE="$HOME/.zprofile"
+  # $SHELL is the login shell even under curl|bash. Writing only
+  # ~/.zprofile silently failed bash/fish users: success printed,
+  # 'reelforge' unresolved in their new terminals.
+  LOGIN_SHELL=$(basename "${SHELL:-zsh}")
+  case "$LOGIN_SHELL" in
+    zsh) PROFILE="$HOME/.zprofile"; PROFILE_NAME="~/.zprofile" ;;
+    bash) PROFILE="$HOME/.bash_profile"; PROFILE_NAME="~/.bash_profile" ;;
+    fish) PROFILE="$HOME/.config/fish/config.fish"; PROFILE_NAME="~/.config/fish/config.fish" ;;
+    *) PROFILE=""; PROFILE_NAME="" ;;
+  esac
   ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
-  EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
+  if [ "$LOGIN_SHELL" = "fish" ]; then
+    EXPORT_LINE="fish_add_path '$ESCAPED'"
+  else
+    EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
+  fi
+  if [ -z "$PROFILE" ]; then
+    echo "WARNING: unknown login shell '$LOGIN_SHELL'; PATH was not persisted. Add this line to your shell profile manually:"
+    echo "  $EXPORT_LINE"
+    note_incomplete "PATH was not persisted (unknown login shell $LOGIN_SHELL); add the line above manually or plain 'reelforge' will not resolve in new terminals/apps."
   # A COMMENTED-OUT copy of the line does not count as installed.
-  if ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$ZPROFILE" 2>/dev/null; then
-    if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$ZPROFILE" 2>/dev/null; then
-      echo "Added $SCRIPTS to PATH in ~/.zprofile (new terminal sessions; zsh login shells)."
+  elif ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+    mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
+    if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$PROFILE" 2>/dev/null; then
+      echo "Added $SCRIPTS to PATH in $PROFILE_NAME (new terminal sessions; $LOGIN_SHELL login shells)."
     else
-      echo "WARNING: could not write $ZPROFILE; add this line to your shell profile manually:"
+      echo "WARNING: could not write $PROFILE; add this line to your shell profile manually:"
       echo "  $EXPORT_LINE"
+      note_incomplete "PATH was not persisted to $PROFILE_NAME; add the export line above manually or plain 'reelforge' will not resolve in new terminals/apps."
     fi
   fi
+elif [ -z "$IN_VENV" ]; then
+  echo "WARNING: HOME or scripts dir could not be determined; PATH was not persisted to your shell profile."
+  note_incomplete "PATH was not persisted to your shell profile (HOME/scripts unknown); plain 'reelforge' may not resolve in new terminals/apps."
 fi
 # Session PATH: PREPEND segment-exact (also for a venv install, whose
 # bin/ is not persisted) so an older reelforge cannot shadow this one.
@@ -236,11 +276,11 @@ INSTALLED_VERSION="$("$EXPECTED" --version)" || {
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.25" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.25 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.25; rerun the installer once 6.4.25 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.30" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.30 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.30; rerun the installer once 6.4.30 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.25)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.30)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -248,7 +288,7 @@ DOCTOR_EXIT=0
 "$EXPECTED" doctor || DOCTOR_EXIT=$?
 if [ "$DOCTOR_EXIT" -ne 0 ]; then
   echo "WARNING: reelforge doctor failed (exit $DOCTOR_EXIT); see its output above."
-  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): fix the items it reported, then rerun 'reelforge doctor'."
+  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - install a full build (brew install ffmpeg) and make sure it precedes the lean one on PATH; then rerun 'reelforge doctor'."
 fi
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
@@ -258,11 +298,13 @@ echo "Codex Desktop (no plugin): in your own project, register the MCP server gl
 echo "  codex mcp add reelforge -- \"$EXPECTED\" mcp"
 echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"
 echo "shell PATH or ~/.zprofile, so plain 'reelforge' may not resolve inside it.)"
-echo "and copy AGENTS.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
+echo "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
 echo "Claude Code (MCP, absolute path): the plugin .mcp.json calls plain 'reelforge',"
 echo "which a Finder/launchd-launched app may not resolve (it does not read ~/.zprofile"
 echo "or inherit your shell PATH). Register the server with the absolute path instead:"
-echo "  claude mcp add reelforge -- \"$EXPECTED\" mcp"
+echo "  claude mcp add --scope user reelforge -- \"$EXPECTED\" mcp"
+echo "(--scope user = global; without it the registration is local to one project.)"
+echo "Note: inside a repo clone, the project .mcp.json / .codex/config.toml (plain 'reelforge') shadows this global absolute-path registration - open your own project, or fix PATH, if plain reelforge does not resolve in the GUI app."
 echo "IMPORTANT: close and reopen Claude Code Desktop / Codex Desktop now so an"
 echo "already-open app picks up the new PATH/registration - but reopening alone does"
 echo "NOT guarantee a Finder-launched app sees ~/.zprofile; if plain 'reelforge' still"
@@ -271,6 +313,6 @@ echo "(Claude and Codex) or launch the app from a terminal where 'reelforge' res
 echo "Then open Claude Code Desktop or Codex Desktop and choose mode 1, 2 or 3."
 if [ -n "$INCOMPLETE" ]; then
   echo ""
-  echo "INCOMPLETE INSTALL - the CLI works, but these items still need attention:$INCOMPLETE"
+  echo "INCOMPLETE INSTALL - these items still need attention (if doctor failed above, the CLI is NOT fully working yet):$INCOMPLETE"
   exit 2
 fi

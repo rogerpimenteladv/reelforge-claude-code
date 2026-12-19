@@ -47,7 +47,9 @@ class DashboardTests(unittest.TestCase):
 
     def test_scene_card_plain_click_opens_preview(self):
         self.assertNotIn("e.altKey", self.html)
-        self.assertIn('!e.target.closest("button")', self.html)
+        # v6.4.29: scene card plain-click removed for keyboard a11y;
+        # the Preview button is the action.
+        self.assertIn('scenePrev', self.html)
 
     def test_builder_broll_fit_and_mix_studio_warnings(self):
         self.assertIn("B-roll × fit=", self.html)
@@ -60,7 +62,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_pipeline_and_transcribe_claims_qualified(self):
         self.assertNotIn("Cada etapa gera um arquivo", self.html)
-        self.assertIn("probe e verify imprimem o JSON", self.html)
+        self.assertIn("probe (etapas probe e verify) imprime o JSON", self.html)
         self.assertIn("analyze work/transcript.json -o work/analysis.json",
                       self.html)
         self.assertNotIn("Nada sai da sua máquina", self.html)
@@ -97,6 +99,7 @@ class DocsTests(unittest.TestCase):
         studio = read("docs/STUDIO.md")
         self.assertIn("reelforge approval --source", studio)
         self.assertIn("reelforge qa --edl work/edl.json "
+                      "--analysis work/analysis.json "
                       "--studio work/studio.json", studio)
 
     def test_prompt_os_neutral_aliases(self):
@@ -133,7 +136,9 @@ class PluginTests(unittest.TestCase):
         for path in (ROOT / ".claude" / "agents").glob("*.md"):
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, r", Glob\n", path.name)
-            self.assertIn("Glob(input/**)", text, path.name)
+            self.assertIn("Read(input/**)", text, path.name)
+            self.assertNotIn("Glob(", text, path.name)
+            self.assertNotIn("Write(", text, path.name)
 
     def test_install_sh_venv_ffmpeg_and_quoting(self):
         sh = read("install.sh")
@@ -142,7 +147,7 @@ class PluginTests(unittest.TestCase):
         self.assertIn('[ -z "$IN_VENV" ]', sh)
         self.assertIn("ffmpeg -version >/dev/null", sh)
         self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
-        self.assertIn('claude mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
+        self.assertIn('claude mcp add --scope user reelforge -- \\"$EXPECTED\\" mcp', sh)
         self.assertIn("--version failed", sh)
 
     def test_example_scripts_validate_ffmpeg_by_running(self):

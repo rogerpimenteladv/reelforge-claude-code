@@ -1,7 +1,7 @@
 ---
 name: cinema-director
-tools: Bash(reelforge cinema:*), PowerShell(reelforge cinema:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Write(work/**), Write(output/**), Glob(input/**), Glob(work/**), Glob(output/**)
-skills: cinema-films
+tools: Bash(reelforge cinema:*), PowerShell(reelforge cinema:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
+skills: reelforge-claude-code:cinema-films
 description: 'Directs cinematic product films from the 52 ReelForge cinema templates: scene story, easing, camera, palette.'
 ---
 

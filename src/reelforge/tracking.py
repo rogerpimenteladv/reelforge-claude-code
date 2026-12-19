@@ -9,8 +9,10 @@ machine and no identity recognition is performed — boxes only.
 
 from __future__ import annotations
 
+import errno
 import json
 import math
+import os
 import shutil
 import stat
 from pathlib import Path
@@ -29,11 +31,18 @@ MAX_DETECTION_T = 7 * 24 * 3600  # 7 days, matching other timeline caps
 MAX_FRAME_DIM = 16384
 
 
+def _finite(value: Any) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
+
+
 def _check_duration(duration: Any) -> float | None:
     if duration is None:
         return None
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
-            or not math.isfinite(duration) \
+            or not _finite(duration) \
             or not 0 < duration <= MAX_DETECTION_T:
         raise ValueError(
             f"source duration must be finite within (0, 7d]: {duration!r}")
@@ -54,7 +63,7 @@ def _display_dimensions(source_width: int, source_height: int,
         return source_width, source_height
     if isinstance(rotation, bool) \
             or not isinstance(rotation, (int, float)) \
-            or not math.isfinite(rotation):
+            or not _finite(rotation):
         raise ValueError(f"rotation must be a finite number: {rotation!r}")
     if int(round(rotation)) % 360 in (90, 270):
         return source_height, source_width
@@ -70,7 +79,7 @@ def _validate_detection(row: Any, index: int = 0, *,
         value = row.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"detection #{index} {key} must be a number: {value!r}")
-        if not math.isfinite(value):
+        if not _finite(value):
             raise ValueError(f"detection #{index} {key} must be finite: {value!r}")
         det[key] = float(value)
     # Absolute caps: a forged t=1e12 or w=1e9 must not reach crop math
@@ -99,17 +108,41 @@ def load_detections(path: str | Path, *,
     cap = 64 * 1024 * 1024
     # Regular file + bounded read: a fifo/device would block forever,
     # and stat-then-read races a file growing past the cap.
-    info = Path(path).stat()
-    if not stat.S_ISREG(info.st_mode):
-        raise ValueError(f"detections path is not a regular file: {path}")
-    if info.st_size > cap:
-        raise ValueError(f"detections file too large (>64 MiB): {path}")
-    with open(path, "rb") as handle:
-        raw = handle.read(cap + 1)
+    # O_NONBLOCK + fstat on the fd: stat-then-open races a swap to
+    # symlink/FIFO, which would block forever.
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
+        | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(
+                "symlink não aceito; passe arquivo real "
+                f"(não o link): {path}") from error
+        if error.errno == errno.ENOENT:
+            raise ValueError(f"detections file not found: {path}") from error
+        if Path(path).is_dir():
+            # Windows os.open on a directory raises PermissionError
+            # instead of yielding an fd for the fstat check below.
+            raise ValueError(
+                f"detections path is not a regular file: {path}") from error
+        raise
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"detections path is not a regular file: {path}")
+        if info.st_size > cap:
+            raise ValueError(f"detections file too large (>64 MiB): {path}")
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            raw = handle.read(cap + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if len(raw) > cap:
         raise ValueError(f"detections file too large (>64 MiB): {path}")
     try:
-        text = raw.decode("utf-8-sig")
+        text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"detections file is not valid UTF-8: {path} ({error})") from error
     try:
@@ -143,11 +176,11 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
                 duration: float | None = None) -> list[dict[str, float]]:
     """Exponential smoothing + deadband so the crop never jitters."""
     if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) \
-            or not math.isfinite(alpha) or not 0 < alpha <= 1:
+            or not _finite(alpha) or not 0 < alpha <= 1:
         raise ValueError("alpha must be finite and within (0, 1]")
     if isinstance(deadband_px, bool) \
             or not isinstance(deadband_px, (int, float)) \
-            or not math.isfinite(deadband_px) or deadband_px < 0:
+            or not _finite(deadband_px) or deadband_px < 0:
         raise ValueError("deadband_px must be finite and >= 0")
     if not detections:
         raise ValueError("no face detections to smooth")
@@ -186,7 +219,7 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
                 or not 2 <= value <= 16384:
             raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
     if isinstance(headroom, bool) or not isinstance(headroom, (int, float)) \
-            or not math.isfinite(headroom) or not 0 <= headroom <= 1:
+            or not _finite(headroom) or not 0 <= headroom <= 1:
         raise ValueError(f"headroom must be finite within 0-1: {headroom!r}")
     # Display-space dimensions: rot90/270 swaps stored width/height.
     source_width, source_height = _display_dimensions(
@@ -254,11 +287,13 @@ def crop_expression(path: dict[str, Any]) -> str:
         for key in ("t", "x", "y", "w", "h"):
             value = frame.get(key)
             if isinstance(value, bool) or not isinstance(value, (int, float)) \
-                    or not math.isfinite(value):
+                    or not _finite(value):
                 raise ValueError(
                     f"crop keyframe #{index} {key} must be a finite number: {value!r}")
             clean[key] = float(value)
-        if clean["t"] < 0 or clean["x"] < 0 or clean["y"] < 0 \
+        if not 0 <= clean["t"] <= MAX_DETECTION_T \
+                or not 0 <= clean["x"] <= 16384 \
+                or not 0 <= clean["y"] <= 16384 \
                 or not 2 <= clean["w"] <= 16384 or not 2 <= clean["h"] <= 16384:
             raise ValueError(f"crop keyframe #{index} out of range: {frame!r}")
         if previous_t is not None and clean["t"] < previous_t:
@@ -272,7 +307,10 @@ def crop_expression(path: dict[str, Any]) -> str:
         step = (len(frames) - 1) / 119
         frames = [frames[round(i * step)] for i in range(120)]
     if len(frames) == 1:
-        return f"crop={frames[0]['w']}:{frames[0]['h']}:{frames[0]['x']}:{frames[0]['y']}"
+        # Declared crop size wins (same as the multi-keyframe path);
+        # the keyframe w/h is the detection box, not the output crop.
+        return (f"crop={crop['width']}:{crop['height']}:"
+                f"{frames[0]['x']}:{frames[0]['y']}")
 
     def axis(key: str) -> str:
         expr = str(frames[-1][key])
@@ -289,7 +327,8 @@ def crop_expression(path: dict[str, Any]) -> str:
 def build_tracked_render_command(source: str | Path, output: str | Path,
                                  path: dict[str, Any], *,
                                  preset: str = "reels", fps: int = 30,
-                                 has_audio: bool = True) -> list[str]:
+                                  has_audio: bool = True,
+                                 duration: float | None = None) -> list[str]:
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
@@ -304,9 +343,17 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     # itself, so every tracked render with audio was malformed.
     graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
              f"setsar=1,format=yuv420p[vout]")
+    if duration is not None and (isinstance(duration, bool)
+            or not isinstance(duration, (int, float))
+            or not _finite(duration) or not 0 < duration <= 7 * 24 * 3600):
+        raise ValueError(f"tracking duration must be finite within (0, 7d]: {duration!r}")
     if has_audio:
+        # loudnorm pads ~0.1s: trim back to the picture duration, as
+        # render/mix already do, or audio outlives video.
+        trim = (f",atrim=0:{float(duration):.3f},asetpts=PTS-STARTPTS"
+                if duration else "")
         graph += (";[0:a]aresample=48000,"
-                  "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+                  f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000{trim}[aout]")
     from .core import filter_complex_args, local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
                *local_input_args(), "-i", _safe(source),
@@ -343,7 +390,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
     validate_local_path(source, label="tracking source")
     if isinstance(every_seconds, bool) \
             or not isinstance(every_seconds, (int, float)) \
-            or not math.isfinite(every_seconds) \
+            or not _finite(every_seconds) \
             or not 0 < every_seconds <= 3600:
         raise ValueError(
             f"every_seconds must be finite and within (0, 3600]: {every_seconds!r}")
@@ -357,8 +404,45 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             "pip install opencv-python — detection then runs 100% locally, "
             "bounding boxes only, no identity recognition."
         ) from error
+    # OpenCV opens the file in its own FFmpeg backend, bypassing the
+    # protocol/format whitelist every CLI -i uses: a playlist
+    # (HLS/ffconcat) disguised as .mp4 would fetch remote segments /
+    # read local files. Probe the container format first and refuse
+    # anything that is not a plain local media container.
+    from .ffmpeg_tools import probe as _probe
+    try:
+        _info = _probe(source)
+    except Exception as error:
+        raise ValueError(
+            f"could not probe tracking source {source}: {error}") from error
+    _fmt = str(_info.get("format_name", "")).lower()
+    _allowed = {"mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska",
+                "webm", "avi", "mpeg", "mpg", "asf", "wmv", "flv"}
+    if not _fmt or not (set(_fmt.split(",")) & _allowed):
+        raise ValueError(
+            f"tracking source format {_fmt!r} is not a plain local "
+            "video container (playlists/HLS/ffconcat are refused): "
+            f"{source}")
+    # A forged/corrupt header claiming gigantic dimensions must be
+    # refused before OpenCV allocates a frame buffer for it.
+    for _dim in ("width", "height"):
+        _value = _info.get(_dim)
+        if _value is None:
+            continue  # probe omitted it; frame.shape is checked below
+        if isinstance(_value, bool) \
+                or not isinstance(_value, (int, float)) \
+                or not _finite(_value) \
+                or not 0 < _value <= MAX_FRAME_DIM:
+            raise ValueError(
+                f"tracking source {_dim} {_value!r} is outside "
+                f"1-{MAX_FRAME_DIM}; refusing to decode it: {source}")
     cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    if cascade.empty():
+        raise RuntimeError(
+            "OpenCV Haar cascade XML is missing/empty "
+            "(haarcascade_frontalface_default.xml); reinstall "
+            "opencv-python")
     capture = cv2.VideoCapture(str(source))
     if not capture.isOpened():
         capture.release()
@@ -366,7 +450,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             f"could not open video for face detection: {source} "
             "(corrupt file or unsupported codec)")
     fps = capture.get(cv2.CAP_PROP_FPS)
-    if not fps or not math.isfinite(fps) or fps <= 0:
+    if not fps or not _finite(fps) or fps <= 0:
         fps = 30
     step = max(int(fps * every_seconds), 1)
     detections, index = [], 0
@@ -376,10 +460,37 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             if not ok:
                 break
             if index % step == 0:
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                faces = cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60))
+                # Never trust the decoder's frame blindly: shape is
+                # checked against the same cap as the probe header
+                # before cvtColor allocates its output.
+                shape = getattr(frame, "shape", None)
+                if not shape or len(shape) < 2 \
+                        or not 0 < shape[0] <= MAX_FRAME_DIM \
+                        or not 0 < shape[1] <= MAX_FRAME_DIM \
+                        or (len(shape) > 2 and shape[2] not in (1, 3, 4)):
+                    raise ValueError(
+                        f"decoded frame has implausible shape "
+                        f"{shape!r} (cap {MAX_FRAME_DIM}px per side): "
+                        f"{source}")
+                if len(shape) == 2 or shape[2] == 1:
+                    gray = frame if len(shape) == 2 else frame[:, :, 0]
+                elif shape[2] == 4:
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGRA2GRAY)
+                else:
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                # Haar at full 4K/8K resolution is the scan bottleneck:
+                # detect on a <=1280px-wide copy, rescale boxes back.
+                scale = min(1.0, 1280 / shape[1]) if shape[1] else 1.0
+                small = (cv2.resize(gray, (max(1, int(shape[1] * scale)),
+                                           max(1, int(shape[0] * scale))))
+                         if scale < 1.0 else gray)
+                faces = cascade.detectMultiScale(
+                    small, 1.1, 5,
+                    minSize=(max(1, int(60 * scale)),) * 2)
                 if len(faces):
-                    x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+                    fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
+                    x, y, w, h = (fx / scale, fy / scale,
+                                  fw / scale, fh / scale)
                     detections.append({"t": round(index / fps, 3), "x": int(x),
                                        "y": int(y), "w": int(w), "h": int(h)})
                     if len(detections) > 200_000:
@@ -387,6 +498,11 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
                             "too many detections (cap 200000); "
                             "raise every_seconds")
             index += 1
+            if index > 2_000_000:
+                raise ValueError(
+                    "tracking source too long to scan "
+                    "(cap 2000000 frames read); trim it or raise "
+                    "every_seconds")
     finally:
         capture.release()
     if not detections:

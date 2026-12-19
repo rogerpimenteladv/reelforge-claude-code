@@ -10,7 +10,6 @@ and DaVinci Resolve.
 from __future__ import annotations
 
 import html
-import math
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -26,7 +25,7 @@ def xml_escape(text, entities=None):
     (\x01 etc. make the whole FCPXML not well-formed)."""
     return _xml_escape_raw(_XML_INVALID.sub("", str(text)), entities or {})
 
-from .core import segments_from_edl
+from .core import finite_float, segments_from_edl, strip_c0
 
 
 def self_check(*, edl: dict[str, Any] | None = None,
@@ -39,18 +38,24 @@ def self_check(*, edl: dict[str, Any] | None = None,
     def add(name, ok, detail):
         checks.append({"check": name, "pass": bool(ok), "detail": detail})
 
-    if edl:
+    if edl is not None:
         segments = segments_from_edl(edl)  # normalized; never trust totals
         kept = sum(s.duration for s in segments)
-        source = edl.get("source_duration", 0) or kept or 1
-        if isinstance(source, bool) or not isinstance(source, (int, float)) \
-                or not math.isfinite(source) or source <= 0:
+        # An explicit source_duration=0 is forged data to reject
+        # below, not a falsy value to silently replace with kept/1;
+        # only a genuinely absent field falls back.
+        source = edl["source_duration"] \
+            if "source_duration" in edl else (kept or 1)
+        if isinstance(source, bool) or not isinstance(source, (int, float)):
+            raise ValueError(f"EDL source_duration must be finite and > 0: {source!r}")
+        source = finite_float(source, field="EDL source_duration")
+        if source <= 0:
             raise ValueError(f"EDL source_duration must be finite and > 0: {source!r}")
         add("pause-cut ratio sane", 0.3 <= kept / source <= 1.0,
             f"kept {kept:.1f}s of {source:.1f}s ({kept / source:.0%})")
         longest = max((s.duration for s in segments), default=0)
         add("no dead segment > 12s", longest <= 12, f"longest segment {longest:.1f}s")
-    if analysis:
+    if analysis is not None:
         if not isinstance(analysis, dict):
             raise ValueError("analysis must be a JSON object")
         hook = analysis.get("hook_first_3s", "")
@@ -58,30 +63,43 @@ def self_check(*, edl: dict[str, Any] | None = None,
             raise ValueError("analysis hook_first_3s must be a string")
         add("hook in first 3s", bool(hook.strip()), f'"{hook}"')
         wpm = analysis.get("words_per_minute", 0)
-        if isinstance(wpm, bool) or not isinstance(wpm, (int, float)) \
-                or not math.isfinite(wpm):
+        if isinstance(wpm, bool) or not isinstance(wpm, (int, float)):
             raise ValueError(f"analysis words_per_minute must be a number: {wpm!r}")
+        wpm = finite_float(wpm, field="analysis words_per_minute")
         add("speaking pace", 110 <= wpm <= 210, f"{wpm} wpm")
         filler_map = analysis.get("filler_words", {})
-        if not isinstance(filler_map, dict) or not all(
-                isinstance(v, (int, float)) and not isinstance(v, bool)
-                and math.isfinite(v) and v >= 0 for v in filler_map.values()):
+        if not isinstance(filler_map, dict):
             raise ValueError("analysis filler_words must map words to counts")
-        fillers = sum(filler_map.values())
+        fillers = 0.0
+        for filler_word, filler_count in filler_map.items():
+            if isinstance(filler_count, bool) \
+                    or not isinstance(filler_count, (int, float)):
+                raise ValueError(
+                    "analysis filler_words must map words to counts")
+            count = finite_float(
+                filler_count,
+                field=f"analysis filler_words[{filler_word!r}]")
+            if count < 0:
+                raise ValueError(
+                    "analysis filler_words must map words to counts")
+            fillers += count
+        fillers = finite_float(fillers, field="analysis filler_words total")
         add("filler budget", fillers <= 6, f"{fillers} fillers")
     if isinstance(caption_font_size, bool) \
             or not isinstance(caption_font_size, int) \
             or not 1 <= caption_font_size <= 512:
         raise ValueError(
             f"caption_font_size must be an integer 1-512: {caption_font_size!r}")
-    if isinstance(target_lufs, bool) or not isinstance(target_lufs, (int, float)) \
-            or not math.isfinite(target_lufs) or not -70 <= target_lufs <= 0:
+    if isinstance(target_lufs, bool) or not isinstance(target_lufs, (int, float)):
+        raise ValueError(f"target_lufs must be finite within -70..0: {target_lufs!r}")
+    target_lufs = finite_float(target_lufs, field="target_lufs")
+    if not -70 <= target_lufs <= 0:
         raise ValueError(f"target_lufs must be finite within -70..0: {target_lufs!r}")
     add("caption size legible", caption_font_size >= 48,
         f"font size {caption_font_size} at 1080 wide")
     add("loudness target set", -16 <= target_lufs <= -12,
         f"{target_lufs} LUFS (Reels/TikTok/Shorts band)")
-    if studio:
+    if studio is not None:
         if not isinstance(studio, dict) or not isinstance(studio.get("scenes", []), list):
             raise ValueError("studio plan must be an object with a scenes list")
         scenes = studio.get("scenes", [])
@@ -89,32 +107,38 @@ def self_check(*, edl: dict[str, Any] | None = None,
             raise ValueError(f"studio plan has too many scenes: {len(scenes)} (cap 10000)")
         if not all(isinstance(scene, dict) for scene in scenes):
             raise ValueError("studio scenes must be objects")
-        broll = [s for s in scenes if s.get("job") == "broll"]
-        ratio = len(broll) / max(len(scenes), 1)
-        add("B-roll budget <= 40% of scenes", ratio <= 0.4,
-            f"{len(broll)}/{len(scenes)} scenes are B-roll")
-        add("every scene has a job", all(s.get("job") for s in scenes),
-            f"{len(scenes)} scenes planned")
-        if len(scenes) >= 3:
-            add("CTA present", any(s.get("job") == "cta" for s in scenes),
-                "send/save CTA scene required")
+        if not scenes:
+            # Vacuous truth is not a pass: an empty studio plan has
+            # no B-roll ratio, no jobs and no CTA to approve.
+            add("studio plan has scenes", False,
+                "studio plan is empty (0 scenes); plan scenes before QA")
+        else:
+            broll = [s for s in scenes if s.get("job") == "broll"]
+            ratio = len(broll) / len(scenes)
+            add("B-roll budget <= 40% of scenes", ratio <= 0.4,
+                f"{len(broll)}/{len(scenes)} scenes are B-roll")
+            add("every scene has a job", all(s.get("job") for s in scenes),
+                f"{len(scenes)} scenes planned")
+            if len(scenes) >= 3:
+                add("CTA present", any(s.get("job") == "cta" for s in scenes),
+                    "send/save CTA scene required")
     warnings = []
-    if not (edl or analysis or studio):
+    if edl is None and analysis is None and studio is None:
         add("at least one input provided", False,
             "pass --edl, --analysis or --studio; defaults alone prove nothing")
     # Honest verdict: caption size + loudness defaults alone can never
     # prove "ready". Without an analysis (hook/pace/fillers unchecked)
     # the verdict is at best "review", with the gap named as a warning.
-    if not analysis:
+    if analysis is None:
         warnings.append(
             "no transcript analysis provided: hook, speaking pace and "
             "fillers were NOT checked (run `reelforge analyze` and pass "
             "--analysis); verdict cannot be 'ready' without it")
-    if not edl:
+    if edl is None:
         warnings.append(
             "no EDL provided: pause-cut ratio and dead segments were NOT checked")
     passed = sum(c["pass"] for c in checks)
-    ready = passed == len(checks) and bool(analysis) and bool(edl)
+    ready = passed == len(checks) and analysis is not None and edl is not None
     return {"checks": checks, "passed": passed, "total": len(checks),
             "warnings": warnings,
             "verdict": "ready" if ready else "review"}
@@ -153,7 +177,8 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
         # Frames are local relative paths only: a scheme (https:, data:,
         # file:), a protocol-relative //host, or backslashes would turn
         # the approval sheet into an external/tracking load.
-        if not frame.strip() or "\\" in frame or frame.startswith("//") \
+        if not frame.strip() or "\\" in frame or frame.startswith("/") \
+                or ".." in frame.split("/") \
                 or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", frame) \
                 or any(ord(c) < 0x20 for c in frame):
             raise ValueError(
@@ -202,7 +227,10 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
         raise ValueError(f"export title must be a string: {title!r}")
     edl = _with_timeline(edl)
     _validated_source(edl)
-    clean = lambda text: re.sub(r"[\r\n]+", " ", str(text))
+    # strip_c0 first (ESC/NUL/etc. smuggle terminal escapes and
+    # corrupt the EDL), then CR/LF — strip_c0 keeps those for the
+    # caller to map, and a raw newline would forge EDL lines.
+    clean = lambda text: re.sub(r"[\r\n]+", " ", strip_c0(str(text)))
     lines = [f"TITLE: {clean(title)}", "FCM: NON-DROP FRAME", ""]
     for segment in edl.get("segments", []):
         n = int(segment.get("index", 0)) + 1
@@ -235,8 +263,12 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
     total = edl["edited_duration"]
     source_duration = edl.get("source_duration", total)
     if isinstance(source_duration, bool) \
-            or not isinstance(source_duration, (int, float)) \
-            or not math.isfinite(source_duration) or source_duration <= 0:
+            or not isinstance(source_duration, (int, float)):
+        raise ValueError(
+            f"EDL source_duration must be finite and > 0: {source_duration!r}")
+    source_duration = finite_float(
+        source_duration, field="EDL source_duration")
+    if source_duration <= 0:
         raise ValueError(
             f"EDL source_duration must be finite and > 0: {source_duration!r}")
     last_end = max((float(seg["end"]) for seg in edl.get("segments", [])),

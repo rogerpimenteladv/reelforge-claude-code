@@ -25,17 +25,31 @@ try {
 
     # Validate by execution, not existence: a broken shim must fail here.
     $ffmpegOk = $false; $ffprobeOk = $false
-    if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
-        ffmpeg -version *> $null; $ffmpegOk = ($LASTEXITCODE -eq 0)
-    }
-    if (Get-Command ffprobe -ErrorAction SilentlyContinue) {
-        ffprobe -version *> $null; $ffprobeOk = ($LASTEXITCODE -eq 0)
-    }
+    # PS 5.1 + Stop turns a broken shim's stderr into a terminating
+    # NativeCommandError; probe under Continue + try/catch instead.
+    $prevEAP = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
+            try { ffmpeg -version *> $null; $ffmpegOk = ($LASTEXITCODE -eq 0) } catch { $ffmpegOk = $false }
+        }
+        if (Get-Command ffprobe -ErrorAction SilentlyContinue) {
+            try { ffprobe -version *> $null; $ffprobeOk = ($LASTEXITCODE -eq 0) } catch { $ffprobeOk = $false }
+        }
+    } finally { $ErrorActionPreference = $prevEAP }
     if (-not $ffmpegOk -or -not $ffprobeOk) {
         throw "ffmpeg/ffprobe not found or not runnable: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
     }
-    if ($reelforge -eq "reelforge" -and -not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
-        throw "reelforge not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
+    # Probe by execution: a broken .venv/PATH shim passes existence
+    # checks but must fail here, before any render step.
+    $reelforgeOk = $false
+    $prevEAP = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        try { & $reelforge --version *> $null; $reelforgeOk = ($LASTEXITCODE -eq 0) } catch { $reelforgeOk = $false }
+    } finally { $ErrorActionPreference = $prevEAP }
+    if (-not $reelforgeOk) {
+        throw "reelforge not found or not runnable ('$reelforge --version' failed): run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
     }
     New-Item -ItemType Directory -Force input, work, output | Out-Null
 

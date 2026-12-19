@@ -119,7 +119,7 @@ Leia as palavras dos 3 primeiros segundos no analyze. Se o hook for fraco, propo
 _Promessa visual sem cobrir o rosto_
 
 ```text
-Crie um título ASS com reelforge title: texto curto de impacto, subtítulo com a promessa, 3 segundos, fora da zona segura superior. Preview antes do render final.
+Crie um título ASS com reelforge title: texto curto de impacto, subtítulo com a promessa, 3 segundos, dentro da zona segura, abaixo da faixa superior coberta. Preview antes do render final.
 ```
 
 ### Barra de progresso dourada (`barra-progresso`)
@@ -265,7 +265,7 @@ Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda)
 _Setup guiado com winget ou brew_
 
 ```text
-Me guie pela instalação no meu sistema (install.ps1 no Windows, install.sh no Mac): primeiro o check sem instalar, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
+Me guie pela instalação no meu sistema. Primeiro, só verificações manuais, sem instalar nada: rode git --version, python --version (no Windows, tente também py --version), ffmpeg -version e, se o ReelForge já estiver instalado, reelforge doctor; me diga o que falta e o que cada comando mostrou. Não rode install.ps1 nem install.sh nessa etapa de check — o instalador instala de verdade, ele não é um modo de verificação. Só depois do meu ok explícito, rode o instalador do meu sistema (install.ps1 no Windows, install.sh no Mac). No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
 ```
 
 ### Pasta com espaços e acentos (`pasta-com-espacos`)
@@ -365,7 +365,7 @@ Prepare o texto de divulgação de voz sintética e me lembre de ativar o rótul
 _Nome e área animados_
 
 ```text
-Gere um lower third com reelforge motion lower-third com meu nome e área, fora das zonas seguras, e me mostre um frame antes do render.
+Gere um lower third com reelforge motion lower-third com meu nome e área, dentro da zona segura, fora das faixas cobertas, e me mostre um frame antes do render.
 ```
 
 ### Contador de dinheiro (`motion-contador-dinheiro`)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reelforge-claude-code"
-version = "6.4.25"
+version = "6.4.30"
 description = "Code-only video editing inside Claude Code Desktop and Codex Desktop (Windows and Mac): 3 onboarding modes, pause cuts, word-highlighted captions, QA loop and FFmpeg renders driven by reviewable JSON."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,7 @@ reelforge = "reelforge.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/rogerpimenteladv/reelforge-claude-code"
+Documentation = "https://rogerpimenteladv.github.io/reelforge-claude-code/"
 Issues = "https://github.com/rogerpimenteladv/reelforge-claude-code/issues"
 
 [tool.setuptools.packages.find]

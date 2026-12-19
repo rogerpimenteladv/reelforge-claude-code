@@ -13,6 +13,13 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
+
 def _safe(path: str | Path) -> str:
     from .core import validate_local_path
     text = validate_local_path(path)
@@ -21,7 +28,7 @@ def _safe(path: str | Path) -> str:
 
 def _number(name: str, value: Any, low: float, high: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
-            or not math.isfinite(value) or not low <= value <= high:
+            or not _finite(value) or not low <= value <= high:
         raise ValueError(f"{name} must be a number within {low}-{high}: {value!r}")
     return float(value)
 
@@ -86,10 +93,12 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="mix output")
-    # Caps mirror the FFmpeg filters (sidechain threshold 0-1, ratio
-    # 1-20) and sane gain: 1e9 volume is a typo, not a mix decision.
+    # Caps mirror the FFmpeg filters (sidechaincompress threshold
+    # 0.000976563-1, ratio 1-20) and sane gain: 1e9 volume is a typo,
+    # not a mix decision.
     music_volume = _number("music_volume", music_volume, 0, 4)
-    duck_threshold = _number("duck_threshold", duck_threshold, 0, 1)
+    duck_threshold = _number("duck_threshold", duck_threshold,
+                             0.000976563, 1)
     duck_ratio = _number("duck_ratio", duck_ratio, 1, 20)
     if duration is not None:
         duration = _number("duration", duration, 0.001, 7 * 24 * 3600)
@@ -100,7 +109,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     for cue in cues or []:
         if not isinstance(cue, dict):
             raise ValueError(f"SFX cue is not an object: {cue!r}")
-        if not cue.get("path") and cue.get("kind") not in SFX_RECIPES:
+        if not cue.get("path") and (not isinstance(cue.get("kind"), str)
+                or cue.get("kind") not in SFX_RECIPES):
             raise ValueError(
                 f"SFX cue needs a known kind or a path: {cue!r}; "
                 f"choose from {sorted(SFX_RECIPES)}")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import bisect
+import bisect
 import difflib
 import math
 from collections import Counter
@@ -10,6 +12,13 @@ import unicodedata
 from typing import Any
 
 from .core import MAX_WORDS, Word, group_words, segments_from_edl
+
+
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
 
 
 def _normalize(text: str) -> str:
@@ -26,11 +35,14 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
     changed ending still matches its clean re-recording.
     """
     if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) \
-            or not math.isfinite(threshold) or not 0 <= threshold <= 1:
-        raise ValueError(f"threshold must be finite and within 0-1: {threshold!r}")
+            or not _finite(threshold) or not 0.3 < threshold <= 1:
+        # A near-zero threshold matches unrelated phrases (ratio >= 0
+        # is always true) and --edl would delete legitimate content.
+        raise ValueError(
+            f"threshold must be finite and within (0.3, 1]: {threshold!r}")
     if isinstance(window_seconds, bool) \
             or not isinstance(window_seconds, (int, float)) \
-            or not math.isfinite(window_seconds) \
+            or not _finite(window_seconds) \
             or not 0 <= window_seconds <= 3600:
         raise ValueError(
             f"window_seconds must be finite and within 0-3600: {window_seconds!r}")
@@ -55,20 +67,78 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
     prefix_bar = min(threshold, max(0.55, threshold - 0.17))
     removals: list[dict[str, Any]] = []
     removed_indexes: set[int] = set()
+    # Inverted index, never an all-pairs scan: at the 20k-phrase cap
+    # with a 3600s window the pair loop is quadratic (hours). A pair
+    # can only reach prefix_bar when it shares vocabulary, so index
+    # each phrase by its tokens, by each token's 4-char prefix (a
+    # re-take with every word slightly mis-heard still collides) and
+    # by the phrase prefix. Keys whose posting list explodes (a word
+    # in thousands of phrases carries no signal) are dropped from
+    # the index; a global comparison budget bounds the rest. Either
+    # cut sets search_truncated so the report never claims an
+    # exhaustive search it did not do.
+    max_posting = 512
+    max_candidate_pairs = 500_000
+    max_full_comparisons = 50_000
+
+    def _keys(entry: dict[str, Any]) -> set[str]:
+        keys = {"t:" + token for token in entry["tokens"]}
+        keys |= {"p:" + token[:4] for token in entry["tokens"]
+                 if len(token) >= 4}
+        if entry["prefix"]:
+            keys.add("x:" + entry["prefix"])
+        return keys
+
+    index: dict[str, list[int]] = {}
+    for pos, entry in enumerate(entries):
+        if len(entry["tokens"]) < 3:
+            continue
+        for key in _keys(entry):
+            index.setdefault(key, []).append(pos)
+    # Exact repeats bypass the posting cap: only the next occurrence
+    # is ever needed, so this index stays O(1) per phrase.
+    exact: dict[str, list[int]] = {}
+    for pos, entry in enumerate(entries):
+        if len(entry["tokens"]) >= 3 and entry["norm"]:
+            exact.setdefault(entry["norm"], []).append(pos)
+    truncated = False
+    for key in [k for k, posting in index.items()
+                if len(posting) > max_posting]:
+        del index[key]
+        truncated = True
+    candidate_pairs = 0
+    full_comparisons = 0
     for i, earlier in enumerate(entries):
         if i in removed_indexes or len(earlier["tokens"]) < 3:
             continue
-        # Full SequenceMatcher.ratio() on every pair is quadratic and
-        # slow (200 phrases ~25s). Cheap upper bounds first — length
-        # ratio and character-multiset overlap both cap the true
-        # ratio — and a hard cap on full comparisons per phrase;
-        # exact repeats are always caught without the matcher.
-        full_comparisons = 0
-        for later in entries[i + 1:]:
+        candidates: set[int] = set()
+        for key in _keys(earlier):
+            posting = index.get(key, [])
+            start_at = bisect.bisect_right(posting, i)
+            # Candidate generation itself counts against the budget:
+            # scanning whole postings per phrase was quadratic work
+            # the pair counter never saw.
+            room = max_candidate_pairs - candidate_pairs
+            if len(posting) - start_at > room:
+                truncated = True
+                candidates.update(posting[start_at:start_at + max(room, 0)])
+                candidate_pairs = max_candidate_pairs
+            else:
+                candidates.update(posting[start_at:])
+                candidate_pairs += len(posting) - start_at
+        exact_posting = exact.get(earlier["norm"], [])
+        exact_at = bisect.bisect_right(exact_posting, i)
+        if exact_at < len(exact_posting):
+            candidates.add(exact_posting[exact_at])
+        # Chronological candidate order keeps "keeping the later
+        # take" semantics identical to the old forward scan.
+        for j in sorted(candidates):
+            later = entries[j]
             if later["start"] - earlier["end"] > window_seconds:
-                break
-            if len(later["tokens"]) < 3:
                 continue
+            if candidate_pairs > max_candidate_pairs:
+                truncated = True
+                break
             if later["norm"] == earlier["norm"]:
                 ratio = 1.0
             else:
@@ -78,7 +148,8 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
                 shared = sum((earlier["chars"] & later["chars"]).values())
                 if 2 * shared / (len_a + len_b) < prefix_bar:
                     continue
-                if full_comparisons >= 64:
+                if full_comparisons >= max_full_comparisons:
+                    truncated = True
                     continue
                 full_comparisons += 1
                 ratio = difflib.SequenceMatcher(
@@ -101,11 +172,15 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
     return {
         "version": 1, "threshold": threshold,
         "phrases": len(entries), "retakes_found": len(removals),
+        "search_truncated": truncated,
         "removals": removals,
         "removed_seconds": round(
             sum(r["remove_end"] - r["remove_start"] for r in removals), 3),
         "note": "Review before cutting: intentional repetition (rhetoric, "
-                "chorus, emphasis) looks identical to a retake.",
+                "chorus, emphasis) looks identical to a retake."
+                + (" Search was truncated by the comparison budget / "
+                   "common-token posting cap: some retakes may be "
+                   "missing (search_truncated)." if truncated else ""),
     }
 
 
@@ -127,8 +202,8 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
         except (KeyError, TypeError) as error:
             raise ValueError(f"retake removal lacks remove_start/remove_end: {entry!r}") from error
         if any(isinstance(v, bool) or not isinstance(v, (int, float))
-               for v in (start, end)) or not (math.isfinite(start)
-               and math.isfinite(end)) or not 0 <= start < end:
+               for v in (start, end)) or not (_finite(start)
+               and _finite(end)) or not 0 <= start < end:
             raise ValueError(f"invalid retake removal range: {entry!r}")
         removals.append((float(start), float(end)))
     # Merge removals ONCE and sweep segments/removals together:
@@ -197,7 +272,7 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     source_duration = edl.get("source_duration", edited)
     if isinstance(source_duration, bool) \
             or not isinstance(source_duration, (int, float)) \
-            or not math.isfinite(source_duration) or source_duration <= 0:
+            or not _finite(source_duration) or source_duration <= 0:
         source_duration = edited
     return {
         **edl, "segments": kept,

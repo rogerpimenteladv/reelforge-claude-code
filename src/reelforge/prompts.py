@@ -59,7 +59,7 @@ PROMPTS: list[dict[str, str]] = [
      "prompt": "Leia as palavras dos 3 primeiros segundos no analyze. Se o hook for fraco, proponha começar o vídeo numa frase posterior mais forte, mostre o EDL alternativo e só renderize após meu ok."},
     {"id": "titulo-impacto", "category": "Hook e retenção", "title": "Título de impacto no topo",
      "goal": "Promessa visual sem cobrir o rosto",
-     "prompt": "Crie um título ASS com reelforge title: texto curto de impacto, subtítulo com a promessa, 3 segundos, fora da zona segura superior. Preview antes do render final."},
+     "prompt": "Crie um título ASS com reelforge title: texto curto de impacto, subtítulo com a promessa, 3 segundos, dentro da zona segura, abaixo da faixa superior coberta. Preview antes do render final."},
     {"id": "barra-progresso", "category": "Hook e retenção", "title": "Barra de progresso dourada",
      "goal": "Sinal visual de 'falta pouco'",
      "prompt": "Renderize com --progress-bar e confirme no preview que a barra não briga com a legenda nem com a interface do Instagram."},
@@ -115,7 +115,7 @@ PROMPTS: list[dict[str, str]] = [
     # --- Windows, Mac e apps desktop -------------------------------------
     {"id": "instalar-windows", "category": "Windows, Mac e apps desktop", "title": "Instalar do zero (Windows e Mac)",
      "goal": "Setup guiado com winget ou brew",
-     "prompt": "Me guie pela instalação no meu sistema (install.ps1 no Windows, install.sh no Mac): primeiro o check sem instalar, explique o que falta, e só instale com meu ok. No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop)."},
+     "prompt": "Me guie pela instalação no meu sistema. Primeiro, só verificações manuais, sem instalar nada: rode git --version, python --version (no Windows, tente também py --version), ffmpeg -version e, se o ReelForge já estiver instalado, reelforge doctor; me diga o que falta e o que cada comando mostrou. Não rode install.ps1 nem install.sh nessa etapa de check — o instalador instala de verdade, ele não é um modo de verificação. Só depois do meu ok explícito, rode o instalador do meu sistema (install.ps1 no Windows, install.sh no Mac). No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop)."},
     {"id": "pasta-com-espacos", "category": "Windows, Mac e apps desktop", "title": "Pasta com espaços e acentos",
      "goal": "Caminhos reais no Windows e no Mac",
      "prompt": "Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos do meu terminal (PowerShell no Windows, Terminal no Mac) com aspas corretas e confirme com probe antes de editar."},
@@ -131,10 +131,13 @@ PROMPTS.extend(EXTRA_PROMPTS)
 
 
 def list_prompts(category: str | None = None) -> list[dict[str, str]]:
+    # Copies, never the shared dicts: a caller mutating a returned
+    # prompt must not rewrite the bank for every later caller.
     if category is None:
-        return list(PROMPTS)
+        return [dict(p) for p in PROMPTS]
     needle = category.lower()
-    return [p for p in PROMPTS if needle in p["category"].lower()]
+    return [dict(p) for p in PROMPTS
+            if needle in p["category"].lower()]
 
 
 # OS-neutral aliases for the two briefs whose legacy ids say "windows"
@@ -147,7 +150,7 @@ def get_prompt(prompt_id: str) -> dict[str, str]:
     prompt_id = PROMPT_ALIASES.get(prompt_id, prompt_id)
     for prompt in PROMPTS:
         if prompt["id"] == prompt_id:
-            return prompt
+            return dict(prompt)
     raise ValueError(
         f"unknown prompt {prompt_id!r}; run `reelforge prompts list`"
     )
@@ -156,7 +159,7 @@ def get_prompt(prompt_id: str) -> dict[str, str]:
 def search_prompts(term: str) -> list[dict[str, str]]:
     needle = term.lower()
     return [
-        p
+        dict(p)
         for p in PROMPTS
         if needle in (p["id"] + p["title"] + p["goal"] + p["prompt"]).lower()
     ]

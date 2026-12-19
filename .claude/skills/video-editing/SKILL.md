@@ -1,6 +1,6 @@
 ---
 name: video-editing
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge extract-audio:*), PowerShell(reelforge extract-audio:*), Bash(reelforge transcribe:*), PowerShell(reelforge transcribe:*), Bash(reelforge plan:*), PowerShell(reelforge plan:*), Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge render:*), PowerShell(reelforge render:*), Bash(reelforge studio:*), PowerShell(reelforge studio:*), Bash(reelforge kinetic:*), PowerShell(reelforge kinetic:*), Bash(reelforge motion:*), PowerShell(reelforge motion:*), Bash(reelforge broll:*), PowerShell(reelforge broll:*), Bash(reelforge voice:*), PowerShell(reelforge voice:*), Bash(reelforge 3d:*), PowerShell(reelforge 3d:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge extract-audio:*), PowerShell(reelforge extract-audio:*), Bash(reelforge transcribe:*), PowerShell(reelforge transcribe:*), Bash(reelforge plan:*), PowerShell(reelforge plan:*), Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge render:*), PowerShell(reelforge render:*), Bash(reelforge studio:*), PowerShell(reelforge studio:*), Bash(reelforge kinetic:*), PowerShell(reelforge kinetic:*), Bash(reelforge motion:*), PowerShell(reelforge motion:*), Bash(reelforge broll:*), PowerShell(reelforge broll:*), Bash(reelforge voice plan:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice plan:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Bash(reelforge 3d:*), PowerShell(reelforge 3d:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Read(input/**), Read(work/**), Read(output/**)
 description: Edit and create talking-head video 100% through code with ReelForge Studio — probe, pause cuts, captions, storyboard, kinetic typography, motion graphics, B-roll, voice-clone workflow, 3D scenes, FFmpeg renders and verification. Use whenever the user asks to edit, cut, caption, animate, dub, add B-roll/3D or render a video in this repository.
 ---
 
@@ -35,7 +35,9 @@ description: Edit and create talking-head video 100% through code with ReelForge
    `reelforge motion` for ASS layers stacked via repeatable
    `--overlay-ass`; `reelforge broll scan|plan|render` with the license
    manifest checked; `reelforge voice consent|qa|plan` — consent first,
-   never clone without documented authorization; `reelforge 3d
+   never clone without documented authorization (voice consent is
+   deliberately not pre-approved: the permission prompt is the user's
+   consent gate, not an error); `reelforge 3d
    three|blender|shotlist` for 3D inserts, stating asset/GPU needs.
 8. **Verify.** `reelforge probe output/final.mp4`; report duration,
    resolution, size. Offer a `--dry-run` command if asked how it works.
@@ -49,3 +51,5 @@ description: Edit and create talking-head video 100% through code with ReelForge
 - No promises about views, virality or followers.
 - Voice/face clones only with a consent manifest; label synthetic media.
 - B-roll only with a recorded license; unknown means verify first.
+
+Note: the first `reelforge transcribe` run downloads the faster-whisper model (network, hundreds of MB) — warn the user before that first run.

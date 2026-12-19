@@ -43,7 +43,12 @@ class CiPython311Tests(unittest.TestCase):
                                   f"{path.name}:{i}: {line.strip()}")
 
     def test_fcpxml_drops_xml_control_chars(self):
-        edl = {"source": "a\x01b.mp4", "source_duration": 2,
+        # v6.4.28: control chars in the source path are refused.
+        with self.assertRaises(ValueError):
+            qa.export_fcpxml({"source": "a\x01b.mp4",
+                              "source_duration": 2,
+                              "segments": [{"start": 0, "end": 1}]})
+        edl = {"source": "ab.mp4", "source_duration": 2,
                "segments": [{"start": 0, "end": 1}]}
         xml = qa.export_fcpxml(edl)
         self.assertNotIn("\x01", xml)
@@ -202,11 +207,11 @@ class SurfaceGuardTests(unittest.TestCase):
         self.assertNotIn("retakes work/transcript.json --edl work/edl.json "
                          "-o work/edl.json", html)
         self.assertIn("approval --source ${renderSource}", html)
-        self.assertIn('renderSource="work/tracked.mp4"', html)
+        self.assertIn('renderSource="work/source.mp4"', html)
         self.assertNotIn("approval --source ${current}", html)
         self.assertIn("tracking render --source input/source.mp4", html)
         self.assertNotIn("tracking render --source ${current}", html)
-        self.assertIn("opencv-python", html)
+        self.assertIn("reelforge-claude-code[tracking]", html)
         self.assertNotIn("18 filmes", html)
         self.assertIn("issues + PRs abertos", html)
 

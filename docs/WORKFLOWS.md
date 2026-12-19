@@ -27,9 +27,12 @@ PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|
 - Codex Desktop (Windows/Mac): open the repo — `AGENTS.md` (3 modes
   and rules) + MCP via `.codex/config.toml`; it does not load the
   Claude plugin's commands/skills/agents/hook. In your own project,
-  register the MCP server globally with
+  install the engine first — `pip install reelforge-claude-code`
+  or the one-command installer — before registering the MCP server:
+  the MCP registration and `reelforge doctor` both need the
+  `reelforge` binary, which copying these files does not provide. Then register the MCP server globally with
   `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
   `AGENTS.md` **and** `CLAUDE.md` into the project root (`AGENTS.md`
-  points to `CLAUDE.md` for the full editing rules).
+  points to `CLAUDE.md` for the full editing rules; download both from https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md and https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/CLAUDE.md if you have no clone).
 - Companion connectors: ecosystem catalog (13 repos) offered at first
   run; AGPL/unclear-license tools external only.

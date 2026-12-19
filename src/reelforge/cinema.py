@@ -8,9 +8,16 @@ a self-contained HTML5 canvas player and an FFmpeg filtergraph render.
 No third-party footage, text or assets are used.
 """
 from __future__ import annotations
-import html, json, math, os, re, sys
+import html, json, math, os, re, shutil, sys
 from pathlib import Path
 from dataclasses import dataclass, asdict
+
+
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(value)
+    except (TypeError, OverflowError):
+        return False
 
 EASINGS = {
     "linear": lambda t: t,
@@ -91,7 +98,7 @@ CROSSFADE_SECONDS = 0.5
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:
     import math
     if isinstance(seconds_each, bool) or not isinstance(seconds_each, (int, float)) \
-            or not math.isfinite(seconds_each) or not 0.5 < seconds_each <= 120:
+            or not _finite(seconds_each) or not 0.5 < seconds_each <= 120:
         raise ValueError(
             "cinema --seconds must be finite and within (0.5, 120] "
             "(0.5s crossfade between scenes)")
@@ -193,11 +200,17 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                 f"cinema scene #{i} palette must be 3 #rrggbb colours: {palette!r}")
         duration = s.get("duration")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
-                or not math.isfinite(duration) or not 0.5 < duration <= 120:
+                or not _finite(duration) or not 0.5 < duration <= 120:
             raise ValueError(
                 f"cinema scene #{i} duration must be within (0.5, 120]: {duration!r}")
         if not isinstance(s.get("title"), str) or not s["title"].strip():
             raise ValueError(f"cinema scene #{i} title must be a non-empty string")
+        if len(s["title"]) > 200:
+            # Same cap build_plan/html_player enforce: a forged plan
+            # must not push an unbounded title into drawtext.
+            raise ValueError(
+                f"cinema scene #{i} title too long: "
+                f"{len(s['title'])} chars (cap 200)")
         c = s["palette"][1].lstrip("#")
         parts.append(
             f"gradients=s=1080x1920:c0=0x{s['palette'][0].lstrip('#')}:c1=0x{c}:"
@@ -214,12 +227,14 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         prev = out; offset += plan["scenes"][i]["duration"] - 0.5
     return graph
 
-def render_command(plan: dict, output: str) -> list[str]:
+def render_command(plan: dict, output) -> list[str]:
+    output = str(output)
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="cinema output")
     from .core import filter_complex_args
-    return ["ffmpeg", "-nostdin", "-hide_banner", "-y",
+    return [shutil.which("ffmpeg") or "ffmpeg",
+            "-nostdin", "-hide_banner", "-y",
             *filter_complex_args(ffmpeg_filtergraph(plan)),
             "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-r", "30",
@@ -247,7 +262,7 @@ def _validate_player_plan(plan: dict) -> dict:
     total = plan.get("duration")
     max_total = len(TEMPLATES) * 120
     if isinstance(total, bool) or not isinstance(total, (int, float)) \
-            or not math.isfinite(total) or not 0 < total <= max_total:
+            or not _finite(total) or not 0 < total <= max_total:
         raise ValueError(
             f"cinema plan duration must be finite within (0, {max_total}]: "
             f"{total!r}")
@@ -268,12 +283,12 @@ def _validate_player_plan(plan: dict) -> dict:
                 f"cinema scene #{i} template must be a string up to 200 chars")
         start, duration = scene.get("start"), scene.get("duration")
         if isinstance(start, bool) or not isinstance(start, (int, float)) \
-                or not math.isfinite(start) or not 0 <= start <= max_total:
+                or not _finite(start) or not 0 <= start <= max_total:
             raise ValueError(
                 f"cinema scene #{i} start must be finite and >= 0: {start!r}")
         if isinstance(duration, bool) \
                 or not isinstance(duration, (int, float)) \
-                or not math.isfinite(duration) \
+                or not _finite(duration) \
                 or not 0.5 < duration <= 120:
             raise ValueError(
                 f"cinema scene #{i} duration must be within (0.5, 120]: "
@@ -288,6 +303,16 @@ def _validate_player_plan(plan: dict) -> dict:
                 f"{palette!r}")
         if start < previous_start:
             raise ValueError("cinema scenes must be in chronological order")
+        if i == 0 and float(start) > 0.05:
+            # The player falls back to scenes[0] before its start and
+            # progress goes negative (arc radius < 0 kills the frame).
+            raise ValueError(
+                "cinema first scene must start at 0s: "
+                f"got {float(start):.3f}s")
+        if i > 0 and float(start) > computed_end + 0.05:
+            raise ValueError(
+                f"cinema scene #{i} leaves a gap (starts "
+                f"{float(start):.3f}s, previous ends {computed_end:.3f}s)")
         previous_start = float(start)
         computed_end = max(computed_end, float(start) + float(duration))
         scenes.append({"template": template, "title": scene_title,
@@ -318,7 +343,7 @@ def html_player(plan: dict) -> str:
             "function ease(t){return 1-Math.pow(1-t,3)}"
             "function frame(now){let t=(now-t0)/1000%PLAN.duration;"
             "let s=[...PLAN.scenes].reverse().find(x=>t>=x.start&&t<x.start+x.duration)||PLAN.scenes[0];"
-            "let p=ease(Math.min(1,(t-s.start)/s.duration));"
+            "let p=ease(Math.max(0,Math.min(1,(t-s.start)/s.duration)));"
             "let g=c.createLinearGradient(0,0,540,960);g.addColorStop(0,s.palette[0]);"
             "g.addColorStop(.6,s.palette[1]);g.addColorStop(1,s.palette[2]);"
             "c.fillStyle=g;c.fillRect(0,0,540,960);"

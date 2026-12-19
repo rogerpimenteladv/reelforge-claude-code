@@ -1,8 +1,9 @@
 """MCP server (stdio, JSON-RPC 2.0) exposing ReelForge to any agent.
 
-Tools: prompts search, scene search/show, benchmark, styles, SEO pack
-shape and self-check. Read-only planning surface — renders stay in the
-CLI so a human approves every heavy operation.
+Tools: prompts search, scene search/show, benchmark, styles, library
+stats, cinema templates/plan and the ecosystem catalog. Read-only
+planning surface — renders stay in the CLI so a human approves every
+heavy operation.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import sys
 from typing import Any
 
 from .benchmark import benchmark_report
-from .prompts import PROMPTS as all_prompts_list
+from .prompts import PROMPTS as all_prompts_list, search_prompts
 
 def all_prompts():
     return all_prompts_list
@@ -22,30 +23,30 @@ from .styles import STYLES
 
 TOOLS = [
     {"name": "reelforge_prompts_search", "description": "Search the 100 curated briefs",
-     "inputSchema": {"type": "object", "properties": {"term": {"type": "string"}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"term": {"type": "string"}},
                      "required": ["term"]}},
     {"name": "reelforge_scenes_search", "description": "Search the 768-scene library",
-     "inputSchema": {"type": "object", "properties": {"term": {"type": "string"}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"term": {"type": "string"}},
                      "required": ["term"]}},
     {"name": "reelforge_scene_show", "description": "Full prompt for one scene id",
-     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"id": {"type": "string"}},
                      "required": ["id"]}},
     {"name": "reelforge_benchmark", "description": "Feature checklist vs adoption",
-     "inputSchema": {"type": "object", "properties": {}}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "reelforge_styles", "description": "24 one-command editing styles",
-     "inputSchema": {"type": "object", "properties": {}}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "reelforge_stats", "description": "Library counts",
-     "inputSchema": {"type": "object", "properties": {}}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "reelforge_cinema_templates",
      "description": "52 cinema product-film templates",
-     "inputSchema": {"type": "object", "properties": {}}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "reelforge_ecosystem",
      "description": "3 onboarding modes + companion repo catalog (consent-gated)",
-     "inputSchema": {"type": "object", "properties": {
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "mode": {"type": "integer"}}}},
     {"name": "reelforge_cinema_plan",
      "description": "Build a cinema scene plan from template names",
-     "inputSchema": {"type": "object", "properties": {
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "templates": {"type": "array", "items": {"type": "string"}},
          "title": {"type": "string"}}, "required": ["templates"]}},
 ]
@@ -53,6 +54,10 @@ TOOLS = [
 
 MAX_TERM_CHARS = 200
 MAX_LINE_CHARS = 1_000_000
+# Draining an oversized line is itself bounded: a peer streaming
+# forever without "\n" must not pin the server in the drain loop.
+# Past this many drained bytes the server answers -32600 and exits.
+MAX_DRAIN_BYTES = 16 * MAX_LINE_CHARS
 # Protocol versions this tools-only server can speak, newest first.
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
@@ -72,10 +77,18 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         raise ValueError(f"tool name must be a non-empty string: {name!r}")
     if not isinstance(arguments, dict):
         raise ValueError(f"tool arguments must be an object: {arguments!r}")
+    _allowed = {tool["name"]: set(tool["inputSchema"].get("properties", {}))
+                for tool in TOOLS}
+    if name in _allowed:
+        _extra = sorted(set(arguments) - _allowed[name])
+        if _extra:
+            raise ValueError(
+                f"unknown argument(s) for {name}: {_extra}; "
+                f"allowed: {sorted(_allowed[name])}")
     if name == "reelforge_prompts_search":
-        term = _require_str(arguments, "term").lower()
-        return [p for p in all_prompts()
-                if term in (p["id"] + p["title"] + p["category"]).lower()][:20]
+        # Same search as the CLI (id+title+goal+prompt): searching
+        # only id/title/category hid briefs the CLI finds.
+        return search_prompts(_require_str(arguments, "term"))[:20]
     if name == "reelforge_scenes_search":
         return search_scenes(_require_str(arguments, "term"))[:20]
     if name == "reelforge_scene_show":
@@ -223,10 +236,18 @@ def serve() -> int:
             if not raw:
                 break
             oversized = len(raw) > MAX_LINE_CHARS and not raw.endswith(b"\n")
+            drained = 0
             while oversized:  # drain the rest of the oversized line
                 chunk = buffer.readline(MAX_LINE_CHARS + 2)
                 if not chunk or chunk.endswith(b"\n"):
                     break
+                drained += len(chunk)
+                if drained > MAX_DRAIN_BYTES:
+                    safe_send({"jsonrpc": "2.0", "id": None,
+                               "error": {"code": -32600,
+                                         "message": "request too large; "
+                                         "closing connection"}})
+                    return 0
             try:
                 line = raw.decode("utf-8")
             except UnicodeDecodeError:
@@ -240,10 +261,18 @@ def serve() -> int:
             if not line:
                 break
             oversized = len(line) > MAX_LINE_CHARS and not line.endswith("\n")
+            drained = 0
             while oversized:
                 chunk = sys.stdin.readline(MAX_LINE_CHARS + 2)
                 if not chunk or chunk.endswith("\n"):
                     break
+                drained += len(chunk)
+                if drained > MAX_DRAIN_BYTES:
+                    safe_send({"jsonrpc": "2.0", "id": None,
+                               "error": {"code": -32600,
+                                         "message": "request too large; "
+                                         "closing connection"}})
+                    return 0
         line = line.strip()
         if not line and not oversized:
             continue

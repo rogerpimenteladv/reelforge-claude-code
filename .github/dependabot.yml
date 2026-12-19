@@ -1,0 +1,8 @@
+# Keep the SHA-pinned GitHub Actions current: Dependabot opens PRs
+# bumping the pinned commits (with their version comments) weekly.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

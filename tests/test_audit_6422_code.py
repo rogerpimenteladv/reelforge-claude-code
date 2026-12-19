@@ -213,20 +213,25 @@ class TrackingDetectTests(TmpCase):
 
         def fake_cv2(capture):
             module = mock.MagicMock()
-            module.CascadeClassifier.return_value = mock.MagicMock()
+            module.CascadeClassifier.return_value = mock.MagicMock(
+                **{"empty.return_value": False})
             module.data.haarcascades = "/fake/"
             module.VideoCapture.return_value = capture
             module.CAP_PROP_FPS = 5
             return module
 
-        with mock.patch.dict(sys.modules,
-                             {"cv2": fake_cv2(Capture(opened=False))}):
+        with mock.patch("reelforge.ffmpeg_tools.probe",
+                        return_value={"format_name": "mov,mp4"}), \
+                mock.patch.dict(sys.modules,
+                                {"cv2": fake_cv2(Capture(opened=False))}):
             with self.assertRaises(ValueError):
                 tracking.detect_faces_opencv(source)
         self.assertEqual(released, [True])
         released.clear()
-        with mock.patch.dict(sys.modules,
-                             {"cv2": fake_cv2(Capture(explode=True))}):
+        with mock.patch("reelforge.ffmpeg_tools.probe",
+                        return_value={"format_name": "mov,mp4"}), \
+                mock.patch.dict(sys.modules,
+                                {"cv2": fake_cv2(Capture(explode=True))}):
             with self.assertRaises(RuntimeError):
                 tracking.detect_faces_opencv(source)
         self.assertEqual(released, [True])  # finally: always released

@@ -9,12 +9,13 @@ without ever cloning a voice without documented permission.
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
 import re
 import shlex
-import subprocess
+import stat
 import sys
 import wave
 from array import array
@@ -90,7 +91,24 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
     if not isinstance(speaker, str) or not isinstance(owner, str) \
             or not isinstance(purpose, str) or not isinstance(sample, str):
         raise ValueError("speaker, owner, purpose and sample must be strings")
-    if not speaker.strip() or not owner.strip() or not purpose.strip():
+    if not isinstance(commercial, bool):
+        # "false"/0/1 from a forged caller must not silently become
+        # a truthy commercial_use in a consent record.
+        raise ValueError(
+            f"commercial must be a boolean: {commercial!r}")
+    from .core import strip_c0
+    # Control chars (terminal escapes, forged log lines) never belong
+    # in a consent record; caps keep the manifest a record, not a blob.
+    speaker = " ".join(strip_c0(speaker).split())
+    owner = " ".join(strip_c0(owner).split())
+    purpose = strip_c0(purpose).strip()
+    for label, value, cap in (("speaker", speaker, 200),
+                              ("owner", owner, 200),
+                              ("purpose", purpose, 1000)):
+        if len(value) > cap:
+            raise ValueError(
+                f"{label} too long: {len(value)} chars (cap {cap})")
+    if not speaker or not owner or not purpose:
         raise ValueError("speaker, owner and purpose are required for voice consent")
     if not sample.strip():
         raise ValueError("a reference sample path is required for voice consent")
@@ -126,68 +144,97 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     validate_local_path(path, label="voice sample")
     frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
+    # Regular file via O_NONBLOCK+fstat: wave.open on a FIFO blocks
+    # forever, and stat-then-open races a swap to symlink/FIFO.
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
+        | getattr(os, "O_NOFOLLOW", 0)
     try:
-        handle_cm = wave.open(str(path), "rb")
-    except (wave.Error, EOFError) as error:
+        fd = os.open(path, flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(
+                "symlink não aceito; passe arquivo real "
+                f"(não o link): {path}") from error
         raise ValueError(f"invalid WAV sample: {error}") from error
-    with handle_cm as handle:
-        channels, width, rate = (
-            handle.getnchannels(), handle.getsampwidth(),
-            handle.getframerate(),
-        )
-        if channels <= 0 or channels > 64:
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError(
-                f"reference sample channel count out of range: {channels}")
-        if rate <= 0 or rate > 768_000:
-            raise ValueError(
-                f"reference sample has an invalid sample rate: {rate}")
-        if width != 2:
-            raise ValueError("reference sample must be 16-bit PCM WAV")
-        # A reference sample is 30-120s of speech; cap QA at 15 min so
-        # a multi-GB WAV cannot pin the CLI. Checked by file size first
-        # (fast reject), then by frames actually read (forged headers).
-        max_frames = rate * 15 * 60
+                f"voice sample is not a regular file: {path}")
+        raw_file = os.fdopen(fd, "rb")
+        fd = -1
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    # wave.open(fileobj) does NOT close a caller-supplied file object
+    # (only a path it opened itself): raw_file must be closed on the
+    # success path and on every validation error inside the with.
+    try:
         try:
-            file_size = Path(path).stat().st_size
-        except OSError:
-            file_size = 0
-        max_bytes = max_frames * channels * width + 1024 * 1024
-        if file_size > max_bytes:
-            raise ValueError(
-                f"reference sample too large: {file_size} bytes "
-                f"(cap 15 min at {rate} Hz/{channels}ch = {max_bytes} "
-                "bytes); trim it to 30-120s of clean speech")
-        # Duration/stats come from samples actually read, in chunks: a
-        # forged header claiming hours over a tiny file must not pass.
-        while True:
-            raw = handle.readframes(65536)
-            if not raw:
-                break
-            usable_bytes = len(raw) - len(raw) % (2 * channels)
-            samples = array("h")
-            samples.frombytes(raw[:usable_bytes])
-            if sys.byteorder == "big":
-                samples.byteswap()
-            # ALL channels: a clipped/muted right channel must not hide
-            # behind a clean left one. count stays in frames.
-            frames += len(samples) // channels
-            if frames > max_frames:
+            handle_cm = wave.open(raw_file, "rb")
+        except (wave.Error, EOFError) as error:
+            raise ValueError(f"invalid WAV sample: {error}") from error
+        with handle_cm as handle:
+            channels, width, rate = (
+                handle.getnchannels(), handle.getsampwidth(),
+                handle.getframerate(),
+            )
+            if channels <= 0 or channels > 64:
                 raise ValueError(
-                    "reference sample longer than 15 min "
-                    f"({frames / rate:.0f}s at {rate} Hz); trim it to "
-                    "30-120s of clean speech")
-            # Block statistics over distinct values (<=65536 per chunk,
-            # C-accelerated counting) instead of a per-sample loop.
-            counts = Counter(samples)
-            samples_n += len(samples)
-            if counts:
-                peak = max(peak, max(counts), -min(counts))
-            for value, count in counts.items():
-                sumsq += value * value * count
-                if value >= 32760 or value <= -32760:
-                    clipped_n += count
-                if -328 < value < 328:
-                    silent_n += count
+                    f"reference sample channel count out of range: {channels}")
+            if rate <= 0 or rate > 768_000:
+                raise ValueError(
+                    f"reference sample has an invalid sample rate: {rate}")
+            if width != 2:
+                raise ValueError("reference sample must be 16-bit PCM WAV")
+            # A reference sample is 30-120s of speech; cap QA at 15 min so
+            # a multi-GB WAV cannot pin the CLI. Checked by file size first
+            # (fast reject), then by frames actually read (forged headers).
+            max_frames = rate * 15 * 60
+            try:
+                # fstat on the opened fd, not Path.stat(): the path
+                # could have been swapped after the O_NOFOLLOW open.
+                file_size = os.fstat(raw_file.fileno()).st_size
+            except OSError:
+                file_size = 0
+            max_bytes = max_frames * channels * width + 1024 * 1024
+            if file_size > max_bytes:
+                raise ValueError(
+                    f"reference sample too large: {file_size} bytes "
+                    f"(cap 15 min at {rate} Hz/{channels}ch = {max_bytes} "
+                    "bytes); trim it to 30-120s of clean speech")
+            # Duration/stats come from samples actually read, in chunks: a
+            # forged header claiming hours over a tiny file must not pass.
+            while True:
+                raw = handle.readframes(65536)
+                if not raw:
+                    break
+                usable_bytes = len(raw) - len(raw) % (2 * channels)
+                samples = array("h")
+                samples.frombytes(raw[:usable_bytes])
+                if sys.byteorder == "big":
+                    samples.byteswap()
+                # ALL channels: a clipped/muted right channel must not hide
+                # behind a clean left one. count stays in frames.
+                frames += len(samples) // channels
+                if frames > max_frames:
+                    raise ValueError(
+                        "reference sample longer than 15 min "
+                        f"({frames / rate:.0f}s at {rate} Hz); trim it to "
+                        "30-120s of clean speech")
+                # Block statistics over distinct values (<=65536 per chunk,
+                # C-accelerated counting) instead of a per-sample loop.
+                counts = Counter(samples)
+                samples_n += len(samples)
+                if counts:
+                    peak = max(peak, max(counts), -min(counts))
+                for value, count in counts.items():
+                    sumsq += value * value * count
+                    if value >= 32760 or value <= -32760:
+                        clipped_n += count
+                    if -328 < value < 328:
+                        silent_n += count
+    finally:
+        raw_file.close()
     if not frames:
         raise ValueError("empty audio sample")
     peak /= 32768
@@ -255,12 +302,20 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     ]
 
 
-def provider_plan(provider: str, *, sample: str, script: str,
-                  output: str = "output/voice.wav", language: str = "pt") -> dict[str, Any]:
+def provider_plan(provider: str, *, sample: str | Path, script: str,
+                  output: str | Path = "output/voice.wav",
+                  language: str = "pt") -> dict[str, Any]:
     """Exact commands/payloads to synthesize ``script`` in the cloned voice."""
     if not isinstance(provider, str) or provider not in PROVIDERS:
         raise ValueError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
-    if not isinstance(sample, str) or not sample.strip():
+    if not isinstance(sample, (str, Path)) \
+            or not isinstance(output, (str, Path)):
+        # str(None) used to become a literal "None" path in the plan.
+        raise ValueError(
+            f"voice sample/output must be paths: {sample!r} / {output!r}")
+    sample = str(sample)
+    output = str(output)
+    if not sample.strip():
         raise ValueError("voice plan needs a non-empty --sample reference path")
     from .core import validate_local_path, validate_output_extension
     validate_local_path(sample, label="voice sample")
@@ -275,11 +330,16 @@ def provider_plan(provider: str, *, sample: str, script: str,
     # The join step writes `output` by concatenating work/voice-NNN.wav
     # chunks: an output that IS one of those chunks (or the list file,
     # or the sample) would be overwritten/truncated by its own join.
-    _out = Path(output).resolve()
-    _reserved = {Path(f"work/voice-{c['index']:03d}.wav").resolve()
-                 for c in chunks}
-    _reserved.add(Path("work/voice-list.txt").resolve())
-    _reserved.add(Path(sample).resolve())
+    # normcase: NTFS/APFS are case-insensitive, so Voice.WAV vs
+    # voice.wav is the same file even before it exists.
+    _out = os.path.normcase(str(Path(output).resolve())).casefold()
+    _reserved = {os.path.normcase(
+        str(Path(f"work/voice-{c['index']:03d}.wav").resolve())).casefold()
+        for c in chunks}
+    _reserved.add(os.path.normcase(
+        str(Path("work/voice-list.txt").resolve())).casefold())
+    _reserved.add(os.path.normcase(
+        str(Path(sample).resolve())).casefold())
     if _out in _reserved:
         raise ValueError(
             f"voice output {output!r} collides with a synthesis chunk, "
@@ -406,9 +466,18 @@ def dubbing_plan(words_text: str, *, target_language: str) -> dict[str, Any]:
 
 
 def dump_plan(plan: dict[str, Any], path: str | Path) -> Path:
+    # Serialize/validate BEFORE any filesystem side effect: a forged
+    # plan (NaN, unserializable) must not leave a freshly created
+    # directory tree behind. atomic_write_text creates the parent.
+    if not isinstance(plan, dict):
+        raise ValueError(f"voice plan must be an object: {plan!r}")
+    try:
+        content = json.dumps(plan, ensure_ascii=False, indent=2,
+                             allow_nan=False) + "\n"
+    except (TypeError, ValueError, RecursionError) as error:
+        raise ValueError(f"voice plan is not JSON-serializable: {error}") from error
+    from .core import atomic_write_text, validate_local_path
+    validate_local_path(path, label="voice plan output")
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    from .core import atomic_write_text
-    atomic_write_text(json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                      target)
+    atomic_write_text(content, target)
     return target

@@ -350,7 +350,8 @@ class PlayerHtmlTests(unittest.TestCase):
     def test_scenes_must_be_list_and_accent_hex(self):
         with self.assertRaises(ValueError):
             cinema.html_player({"title": "x", "duration": 1, "scenes": "nope"})
-        self.assertNotIn("#12345", three_d.three_scene_html("x", accent="#12345"))
+        with self.assertRaises(ValueError):
+            three_d.three_scene_html("x", accent="#12345")
         self.assertIn("#abc", three_d.three_scene_html("x", accent="#abc"))
         self.assertIn("#a1b2c3", three_d.three_scene_html("x", accent="#a1b2c3"))
 

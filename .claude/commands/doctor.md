@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.25): if they differ, say so plainly — commands may call
+version (6.4.30): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -28,8 +28,8 @@ below to align them (never silently proceed on a skew).
   also exposes short forms, except where a built-in shadows them.)
 - Transcription needs the optional extra, pinned to this plugin's
   version and installed only with the user's explicit consent —
-  Windows: `py -3.12 -m pip install --user "reelforge-claude-code[transcribe]==6.4.25"`;
-  Mac: `python3.12 -m pip install --break-system-packages "reelforge-claude-code[transcribe]==6.4.25"`
+  Windows: `py -3.12 -m pip install --user "reelforge-claude-code[transcribe]==6.4.30"`;
+  Mac: `python3.12 -m pip install --break-system-packages "reelforge-claude-code[transcribe]==6.4.30"`
   (never bare `pip`, never bare `py -3`/`python3`: Store stub or a
   too-new Python on Windows, 3.9/PEP 668 on Mac; `--user` puts
   reelforge.exe in the user Scripts folder, `--break-system-packages`
@@ -45,8 +45,13 @@ below to align them (never silently proceed on a skew).
   PowerShell alternative simply never fires.
 - The MCP server (`.mcp.json` / `.codex/config.toml`) calls plain
   `reelforge` from the app's PATH. A GUI/launchd-launched app may not
-  inherit your shell PATH (`~/.zprofile` on Mac): if it does not
+  inherit your shell PATH (login-shell profile on Mac): if it does not
   start, register the absolute path the installer printed, e.g.
-  `codex mcp add reelforge -- /absolute/path/reelforge mcp`.
+  `codex mcp add reelforge -- /absolute/path/reelforge mcp` (Codex) or
+  `claude mcp add --scope user reelforge -- /absolute/path/reelforge mcp`
+  (Claude Code; `--scope user` = global, but inside a repo clone the
+  project `.mcp.json` (plain `reelforge`) still shadows this global
+  absolute-path registration — open your own project, or fix PATH so
+  plain `reelforge` resolves).
 
 Do not install anything without my approval.

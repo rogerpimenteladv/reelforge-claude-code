@@ -27,6 +27,14 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
     from .core import _check_canvas
     _check_canvas(width, height)
     words = title.upper().split()
+    if any(len(word) > 14 for word in words):
+        raise ValueError(
+            "cover title has a word longer than 14 chars that cannot "
+            "wrap inside the canvas; shorten it")
+    if any(len(word) > 36 for word in subtitle.split()):
+        raise ValueError(
+            "cover subtitle has a word longer than 36 chars that "
+            "cannot wrap inside the canvas; shorten it")
     lines, current = [], ""
     for word in words:
         if len(current) + len(word) > 14 and current:
@@ -84,11 +92,18 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÿ]{4,}", text)]
     keywords = [word for word, _ in Counter(
         t for t in tokens if t not in STOP).most_common(12)]
+    niche_words = [w for w in re.findall(r"[a-zà-ÿ]{3,}",
+                                        _sanitize_text(niche, cap=80).lower())
+                   if w not in keywords]
+    keywords = (niche_words + keywords)[:12]
     hook = _sanitize_text(" ".join(w.text for w in words[:9]), cap=120)
     if not hook:
         raise ValueError("transcript hook is empty after sanitization")
+    niche_clean = _sanitize_text(niche, cap=80)
+    niche_tag = "#" + re.sub(r"[^a-zà-ÿ0-9]", "", niche_clean.lower())
     hashtags: list[str] = []
-    for candidate in ["#" + re.sub(r"[^a-zà-ÿ0-9]", "", k) for k in keywords] \
+    for candidate in ([niche_tag] if len(niche_tag) > 1 else []) \
+            + ["#" + re.sub(r"[^a-zà-ÿ0-9]", "", k) for k in keywords] \
             + ["#reels", "#video", "#conteudo", "#dica", "#aprenda"]:
         if candidate != "#" and candidate not in hashtags:
             hashtags.append(candidate)
@@ -107,11 +122,13 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
         "seo_keywords": keywords,
         "hashtags_exactly_5": hashtags,
         "caption_skeleton": (
-            f"{hook}\n\nSalve para revisar e envie para quem precisa "
+            f"{hook}\n\n"
+            + (f"Para quem vive de {niche_clean}: " if niche_clean else "")
+            + "salve para revisar e envie para quem precisa "
             f"ouvir isso hoje.\n\n" + " ".join(hashtags[:5])),
         "pinned_comment": "Qual parte mais te surpreendeu? Comenta aqui.",
         "chapters": chapters,
-        "niche": _sanitize_text(niche, cap=80),
+        "niche": niche_clean,
         "note": "Keyword in the first caption line; send/save CTA; no "
                 "comment-to-receive automation required.",
     }

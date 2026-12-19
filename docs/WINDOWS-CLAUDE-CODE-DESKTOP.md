@@ -8,9 +8,27 @@ systems — see [FLOW.md](FLOW.md) for the complete sequence and the
 
 ## 1. Install the prerequisites
 
-You need Python 3.11+ and FFmpeg (which provides `ffmpeg` and
-`ffprobe`). The setup script checks first and installs only with your
-explicit `-Install` flag:
+You need Git, Python 3.11+ and FFmpeg (which provides `ffmpeg` and
+`ffprobe`). Git is a hard prerequisite, not an optional extra: the
+plugin route below (`/plugin marketplace add ...`) clones the
+marketplace with Git, and the repo-clone route needs it too. On a
+clean machine (no Git yet) you cannot start from a clone or from the
+plugin: run the remote one-command installer first — it installs
+Git, Python 3.11+ and FFmpeg via winget, pip-installs ReelForge,
+persists PATH and runs the doctor. Requires winget (App Installer from the Microsoft Store, standard
+on Windows 11); without it, install Python 3.11+ and FFmpeg
+manually first:
+
+```powershell
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
+```
+
+Then reopen PowerShell and Claude Code Desktop so both see the new
+PATH, and only then clone the repo or add the plugin marketplace.
+
+If you already have this clone (so Git is present), the setup script
+checks Python/FFmpeg first and installs only with your explicit
+`-Install` flag:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1
@@ -35,11 +53,18 @@ install will not see FFmpeg.
 
 Two ways in — pick one:
 
-- **Plugin (recommended):** in Claude Code Desktop, run
+- **Plugin (recommended):** Git must already be installed (step 1 —
+  on a clean machine, the remote `install.ps1` above brings it
+  before you touch the plugin). In Claude Code Desktop, run
   `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`,
   then `/plugin install reelforge-claude-code@reelforge`. Plugin
   commands are namespaced: `/reelforge-claude-code:doctor`,
-  `/reelforge-claude-code:edit-video`, and so on.
+  `/reelforge-claude-code:edit-video`, and so on. The plugin does not
+  embed the CLI/MCP engine: if you did not run the one-command
+  installer above, also run `pip install reelforge-claude-code`
+  (with Python 3.11+ and FFmpeg on PATH) so the plugin commands and
+  the MCP server have the `reelforge` binary to call, then reopen
+  Claude Code Desktop.
 - **Repo clone, no plugin:** open this repository folder. Claude Code
   reads `CLAUDE.md`, the 6 skills in `.claude/skills/`, the 15 slash
   commands in `.claude/commands/` and the 6 agents in
@@ -50,7 +75,10 @@ Two ways in — pick one:
 
 ## 3. Edit a video by prompt
 
-1. Put your recording in `input\` (for example `input\source.mp4`).
+1. Create the working folders if they do not exist yet
+   (`New-Item -ItemType Directory -Force input, work, output | Out-Null`
+   in PowerShell, from the project root), then put your recording in
+   `input\` (for example `input\source.mp4`).
 2. Confirm the machine is ready once: with the plugin,
    `/reelforge-claude-code:doctor`; in a clone without the plugin,
    `reelforge doctor` in the terminal (plain `/doctor` is Claude

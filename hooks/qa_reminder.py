@@ -14,7 +14,8 @@ import sys
 # inside `echo reelforge render` or quoted text do not fire. Quoted
 # executable paths ("C:\\...\\reelforge.exe" render) and
 # `python -m reelforge render|batch` count.
-_POSITION = r"(?:^|[;&|\n(])\s*(?:[&|]\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*"
+_POSITION = (r"(?:^|[;&|\n(])\s*(?:[&|]\s*)?"
+             r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:sudo\s+)?")
 _SUBCOMMAND = r"(?:render|batch|(?:broll|mix|tracking|cinema)\s+render)\b"
 _EXE = (
     r"(?:\"[^\"]*reelforge(?:\.exe)?\""
@@ -27,7 +28,7 @@ _PYTHON = (
 RENDER = re.compile(
     _POSITION + _EXE + r"\s+" + _SUBCOMMAND
     + r"|" + _POSITION + _PYTHON
-    + r"\s+(?:-3(?:\.\d+)?\s+)?-m\s+reelforge\s+" + _SUBCOMMAND,
+    + r"\s+(?:-3(?:\.\d+)?\s+)?-m\s+reelforge(?:\.cli)?\s+" + _SUBCOMMAND,
     re.IGNORECASE)
 
 
@@ -110,13 +111,19 @@ def _message(cwd: str) -> str:
 
 def main() -> int:
     try:
-        data = json.load(sys.stdin)
+        # Hook payloads are UTF-8; decoding via sys.stdin's locale
+        # encoding (cp1252 on Windows) corrupts accented paths.
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except (ValueError, OSError):
+        return 0
+    if not isinstance(data, dict):
         return 0
     response = data.get("tool_response") or {}
     if isinstance(response, dict) and response.get("is_error"):
         return 0  # failed render: no QA reminder for output that is not there
-    command = str((data.get("tool_input") or {}).get("command", ""))
+    tool_input = data.get("tool_input")
+    command = str(tool_input.get("command", "")
+                  if isinstance(tool_input, dict) else "")
     # Per segment: a --dry-run/--help render must not mask a real render
     # later in the same compound command (and vice versa).
     segments = _split_segments(command)

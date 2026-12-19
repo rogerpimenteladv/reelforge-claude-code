@@ -154,7 +154,7 @@ class TestPipRouteAndFlowBranch(unittest.TestCase):
 
     def test_flow_pip_branch_closes_for_both_apps(self):
         flat = norm(read("docs/FLOW.md"))
-        self.assertIn("pip alone gives only CLI + MCP", flat)
+        self.assertIn("raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md", flat)
         self.assertIn("/plugin install", flat)
         self.assertIn("AGENTS.md`/`CLAUDE.md`", flat)
 

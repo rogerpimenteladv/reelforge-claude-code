@@ -57,14 +57,17 @@ class PowerShellInjectionTests(unittest.TestCase):
         self.assertTrue(quoted.startswith("tts --text "))
 
     def test_openvoice_comment_cannot_break_out(self):
+        # v6.4.28: newline in the sample path is refused outright.
+        with self.assertRaises(ValueError):
+            voice.provider_plan(
+                "openvoice", sample="a.wav\nRemove-Item C:\\ -Recurse",
+                script="Olá.\r\ncalc")
         plan = voice.provider_plan(
-            "openvoice", sample="a.wav\nRemove-Item C:\\ -Recurse",
-            script="Olá.\r\ncalc")
+            "openvoice", sample="a.wav", script="Olá.\r\ncalc")
         for command in plan["commands"]:
             self.assertNotIn("\n", command)
             self.assertNotIn("\r", command)
         self.assertIn("# 2) convert", plan["commands"][1])
-        self.assertIn("Remove-Item", plan["commands"][1])  # stays a comment
 
 
 class DistinctOutputTests(unittest.TestCase):
@@ -342,8 +345,12 @@ class NormalizedEdlTests(unittest.TestCase):
         self.assertNotIn("999", xml)
 
     def test_cmx3600_strips_cr_lf(self):
-        edl = {**self.EDL, "source": "a.mp4\r\n002  AX  evil"}
-        cmx = qa.export_cmx3600(edl, title="T\r\nFCM: DROP")
+        # v6.4.28: control chars in the source path are refused
+        # outright (stronger than stripping); the title is sanitized.
+        with self.assertRaises(ValueError):
+            qa.export_cmx3600({**self.EDL,
+                               "source": "a.mp4\r\n002  AX  evil"})
+        cmx = qa.export_cmx3600(self.EDL, title="T\r\nFCM: DROP")
         self.assertNotIn("\r", cmx)
         self.assertEqual(
             sum(1 for line in cmx.splitlines()

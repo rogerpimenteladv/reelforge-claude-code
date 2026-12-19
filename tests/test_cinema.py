@@ -18,5 +18,6 @@ class CinemaTests(unittest.TestCase):
     def test_player_and_command(self):
         p = build_plan("X", ["prompt-to-product"], 3)
         self.assertIn("PLAN=", html_player(p))
-        self.assertEqual(render_command(p, "o.mp4")[0], "ffmpeg")
+        # v6.4.29: resolved via shutil.which (Windows shim safety).
+        self.assertTrue(render_command(p, "o.mp4")[0].endswith("ffmpeg"))
 if __name__ == "__main__": unittest.main()

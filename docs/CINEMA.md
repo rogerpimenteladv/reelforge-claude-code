@@ -3,6 +3,12 @@
 Original scene engine distilled from studying premium product films.
 No third-party footage, text or assets: the techniques, reimplemented.
 
+Scope of the render: the FFmpeg render is an animated gradient plus a
+kinetic title per scene. Easing and camera moves live only in the
+plan/player metadata — they art-direct the plan and the HTML player,
+they are not motion in the rendered video. The dashboard's canvas
+demos are illustrative previews, not FFmpeg render output.
+
 ## Templates (52)
 morph-blob-hero · prompt-to-product · dot-matrix-reveal · dashboard-flythrough ·
 neon-finance · editorial-collage · color-morph · phone-calm · orbit-cards ·
@@ -27,5 +33,5 @@ reelforge cinema render --title "Meu Produto" --templates morph-blob-hero,prompt
 ```
 
 Every scene carries easing, camera move and palette in the plan JSON, so
-The agent — Claude Code Desktop or Codex Desktop — can art-direct
+the agent — Claude Code Desktop or Codex Desktop — can art-direct
 scene by scene and re-render deterministically.

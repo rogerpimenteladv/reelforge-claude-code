@@ -7,7 +7,8 @@ re-run every decision before a single frame is rendered.
 
 from __future__ import annotations
 
-import hashlib
+import bisect
+import errno
 import os
 import secrets
 import stat
@@ -15,6 +16,7 @@ import json
 import math
 import re
 import tempfile
+import threading
 import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -36,11 +38,38 @@ MAX_SEGMENTS = 100_000
 _PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 _C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f"
                     r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+_UMASK_LOCK = threading.Lock()
 _WINDOWS_RESERVED = (
     {"con", "prn", "aux", "nul"}
     | {f"com{i}" for i in range(1, 10)}
     | {f"lpt{i}" for i in range(1, 10)}
 )
+
+
+def _short_repr(value: object) -> str:
+    text = repr(value)
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
+def finite_float(value: object, *, field: str = "value") -> float:
+    """float(value) that is guaranteed finite, as a ValueError naming
+    the field. A giant int (10**400 from forged JSON) makes float()
+    and math.isfinite() raise OverflowError, which callers reading
+    "invalid input" as ValueError would miss; bool is never a number
+    here. Numeric strings keep float()'s usual acceptance."""
+    if isinstance(value, bool):
+        raise ValueError(
+            f"{field} must be a finite number: {_short_repr(value)}")
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(
+            f"{field} must be a finite number: {_short_repr(value)}"
+        ) from error
+    if not math.isfinite(number):
+        raise ValueError(
+            f"{field} must be a finite number: {_short_repr(value)}")
+    return number
 
 
 def strip_c0(text: str) -> str:
@@ -64,8 +93,17 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     text = str(path)
     if not text.strip():
         raise ValueError(f"{label} must not be empty")
-    if "\x00" in text:
-        raise ValueError(f"{label} must not contain NUL bytes: {text!r}")
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
+        # A newline/ESC in a path breaks the FFmpeg filtergraph parse
+        # (subtitles=/tmp/a<LF>b.ass) and smuggles terminal escapes.
+        raise ValueError(
+            f"{label} must not contain control characters: {text!r}")
+    if re.search(r"%\d*d", text):
+        # image2 sequence pattern (frame%03d.png): FFmpeg would read
+        # sibling files the caller never named.
+        raise ValueError(
+            f"{label} must not contain an image-sequence pattern "
+            f"(%03d-style): {text!r}")
     match = _PROTOCOL_RE.match(text)
     if match and len(match.group(1)) > 1:
         raise ValueError(
@@ -109,13 +147,51 @@ def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
 def read_bounded_text(path: str | Path, *, label: str = "file",
                       cap: int = 64 * 1024 * 1024,
                       encoding: str = "utf-8-sig") -> str:
-    """Read a regular file with a hard byte cap (stat+read_text races:
-    a FIFO blocks forever and a growing file slips past the cap)."""
-    target = require_regular_file(path, label=label)
-    with target.open("rb") as handle:
-        data = handle.read(cap + 1)
+    """Read a regular file with a hard byte cap.
+
+    Single os.open(O_NONBLOCK|O_NOFOLLOW) + fstat on the fd, the same
+    pattern as tracking/voice/broll: require_regular_file()+open()
+    raced a swap to FIFO/symlink between stat and open (FIFO then
+    blocks forever), and a growing file must not slip past the cap.
+    O_NONBLOCK/O_NOFOLLOW do not exist on Windows (getattr 0); the
+    fstat regular-file check still applies there."""
+    text = validate_local_path(path, label=label)
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
+        | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(text, flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(
+                "symlink não aceito; passe arquivo real "
+                f"(não o link): {path}") from error
+        if error.errno == errno.ENOENT:
+            raise ValueError(f"{label} not found: {text}") from error
+        if Path(text).is_dir():
+            # Windows os.open on a directory raises PermissionError
+            # instead of yielding an fd for the fstat check below.
+            raise ValueError(
+                f"{label} must be a regular file: {text}") from error
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"{label} must be a regular file: {text}")
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            data = handle.read(cap + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if len(data) > cap:
         raise ValueError(f"{label} too large (>{cap // (1024 * 1024)} MiB): {path}")
+    # PowerShell 5.1 `>`/Set-Content defaults to UTF-16 with BOM:
+    # accept it instead of a bare "not valid UTF-8" dead end.
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError as error:
+            raise ValueError(
+                f"{label} is not valid UTF-16: {path} ({error})") from error
     try:
         return data.decode(encoding)
     except UnicodeDecodeError as error:
@@ -147,10 +223,13 @@ def validate_windows_output_path(path: str | Path,
                 f"{label} component {component!r} contains characters "
                 "Windows forbids (<>: \" | ? * or control chars; a colon "
                 "also means an NTFS alternate data stream); rename it")
-        if len(component.encode("utf-8")) > 255:
+        # NTFS caps a component at 255 UTF-16 code units, not UTF-8
+        # bytes: "é"*200 (400 UTF-8 bytes, 200 units) is legal on
+        # Windows, and an astral emoji counts 2 units, not 4 bytes.
+        if len(component.encode("utf-16-le")) // 2 > 255:
             raise ValueError(
-                f"{label} component {component!r} exceeds the 255-byte "
-                "Windows filename limit; shorten it")
+                f"{label} component {component!r} exceeds the 255 "
+                "UTF-16 code-unit Windows filename limit; shorten it")
         if component != component.strip() or component.endswith("."):
             raise ValueError(
                 f"{label} component {component!r} has a trailing space/dot, "
@@ -168,17 +247,44 @@ def validate_windows_output_path(path: str | Path,
 # script file. The builder only names the file (dry-run shows the
 # path, creates nothing); run_render materializes it before FFmpeg.
 FILTER_SCRIPT_THRESHOLD = 24_000
+# Pending (built, not yet cleaned up) filter scripts. The old code
+# silently clear()ed the registry at 64 entries, so the 65th large
+# graph destroyed the first 64 pending ones and their renders failed
+# later with a misleading "not found". Nothing is ever discarded
+# silently now: entries live until cleanup_filter_scripts, with a
+# high explicit cap against unbounded retention in a long process.
+MAX_PENDING_FILTER_SCRIPTS = 4096
 _FILTER_SCRIPTS: dict[str, str] = {}
 _MATERIALIZED_SCRIPTS: set[str] = set()
+_MATERIALIZED_BY_PLACEHOLDER: dict[str, str] = {}
+# Bounded cache of cleaned-up scripts (placeholder -> (real, graph))
+# so retrying/re-materializing the same command after cleanup
+# recreates its script instead of breaking; pending entries above
+# are never evicted, only this already-used cache is LRU-capped.
+_CLEANED_FILTER_SCRIPTS: dict[str, tuple[str, str]] = {}
+_MAX_CLEANED_FILTER_SCRIPTS = 64
 
 
 def cleanup_filter_scripts(command: list[str]) -> None:
-    """Delete filter-script files materialize_filter_scripts created."""
+    """Delete filter-script files materialize_filter_scripts created
+    and release their registry entries."""
     for arg in command:
-        if str(arg) in _MATERIALIZED_SCRIPTS:
-            _MATERIALIZED_SCRIPTS.discard(str(arg))
+        real = str(arg)
+        if real in _MATERIALIZED_SCRIPTS:
+            _MATERIALIZED_SCRIPTS.discard(real)
+            for placeholder, mapped in list(
+                    _MATERIALIZED_BY_PLACEHOLDER.items()):
+                if mapped == real:
+                    del _MATERIALIZED_BY_PLACEHOLDER[placeholder]
+                    graph = _FILTER_SCRIPTS.pop(placeholder, None)
+                    if graph is not None:
+                        _CLEANED_FILTER_SCRIPTS[placeholder] = (real, graph)
+                        while len(_CLEANED_FILTER_SCRIPTS) > \
+                                _MAX_CLEANED_FILTER_SCRIPTS:
+                            _CLEANED_FILTER_SCRIPTS.pop(
+                                next(iter(_CLEANED_FILTER_SCRIPTS)))
             try:
-                os.unlink(str(arg))
+                os.unlink(real)
             except OSError:
                 pass
 
@@ -192,8 +298,11 @@ def filter_complex_args(graph: str) -> list[str]:
     # Random placeholder name: a predictable digest name in the shared
     # tempdir let a pre-planted symlink redirect the write. The real
     # file is created O_EXCL by materialize_filter_scripts.
-    if len(_FILTER_SCRIPTS) >= 64:
-        _FILTER_SCRIPTS.clear()
+    if len(_FILTER_SCRIPTS) >= MAX_PENDING_FILTER_SCRIPTS:
+        raise ValueError(
+            f"too many pending filter scripts "
+            f"(cap {MAX_PENDING_FILTER_SCRIPTS}); materialize and "
+            "clean up earlier commands before building more")
     script = str(Path(tempfile.gettempdir())
                  / f"reelforge-filter-{secrets.token_hex(16)}.txt")
     _FILTER_SCRIPTS[script] = graph
@@ -201,14 +310,49 @@ def filter_complex_args(graph: str) -> list[str]:
 
 
 def materialize_filter_scripts(command: list[str]) -> list[str]:
-    """Write any registered filter-script files a command references."""
+    """Write any registered filter-script files a command references.
+
+    Idempotent: materializing the same command twice (or the already
+    materialized command again) reuses/recreates the script instead
+    of failing because the first call consumed the registry entry.
+    Entries are released by cleanup_filter_scripts, not here."""
     cmd = [str(arg) for arg in command]
     for index, arg in enumerate(cmd[:-1]):
         if arg != "-filter_complex_script":
             continue
         script = cmd[index + 1]
-        graph = _FILTER_SCRIPTS.pop(script, None)
+        placeholder = script
+        graph = _FILTER_SCRIPTS.get(script)
+        if graph is None:
+            # Same command materialized again after cleanup (retry):
+            # promote the cached graph back to pending and recreate.
+            cleaned = _CLEANED_FILTER_SCRIPTS.pop(script, None)
+            if cleaned is None:
+                for candidate, (real, cached) in list(
+                        _CLEANED_FILTER_SCRIPTS.items()):
+                    if real == script:
+                        placeholder = candidate
+                        cleaned = _CLEANED_FILTER_SCRIPTS.pop(candidate)
+                        break
+            if cleaned is not None:
+                graph = cleaned[1]
+                _FILTER_SCRIPTS[placeholder] = graph
+        if graph is None and script in _MATERIALIZED_SCRIPTS:
+            # Already-materialized command passed again; if its file
+            # was deleted externally, recreate it from the retained
+            # graph instead of handing FFmpeg a missing path.
+            if Path(script).is_file():
+                continue
+            for candidate, mapped in _MATERIALIZED_BY_PLACEHOLDER.items():
+                if mapped == script:
+                    placeholder = candidate
+                    graph = _FILTER_SCRIPTS.get(candidate)
+                    break
         if graph is not None:
+            existing = _MATERIALIZED_BY_PLACEHOLDER.get(placeholder)
+            if existing and Path(existing).is_file():
+                cmd[index + 1] = existing
+                continue
             fd, real = tempfile.mkstemp(prefix="reelforge-filter-",
                                          suffix=".txt")
             try:
@@ -217,7 +361,10 @@ def materialize_filter_scripts(command: list[str]) -> list[str]:
             except BaseException:
                 os.unlink(real)
                 raise
+            if existing:
+                _MATERIALIZED_SCRIPTS.discard(existing)
             _MATERIALIZED_SCRIPTS.add(real)
+            _MATERIALIZED_BY_PLACEHOLDER[placeholder] = real
             cmd[index + 1] = real
         elif not Path(script).is_file():
             raise ValueError(
@@ -258,8 +405,8 @@ class Word:
         if any(isinstance(v, bool) or not isinstance(v, (int, float))
                for v in (self.start, self.end)):
             raise ValueError(f"word timings must be numbers (not bool): {self!r}")
-        if not (math.isfinite(self.start) and math.isfinite(self.end)):
-            raise ValueError(f"word timings must be finite: {self!r}")
+        finite_float(self.start, field="word start")
+        finite_float(self.end, field="word end")
         if self.end < self.start:
             raise ValueError(f"word ends before it starts: {self!r}")
         if self.start < 0:
@@ -278,8 +425,9 @@ class Segment:
         if any(isinstance(v, bool) or not isinstance(v, (int, float))
                for v in (self.start, self.end, self.zoom)):
             raise ValueError(f"segment values must be numbers (not bool): {self!r}")
-        if not all(math.isfinite(v) for v in (self.start, self.end, self.zoom)):
-            raise ValueError(f"segment values must be finite: {self!r}")
+        finite_float(self.start, field="segment start")
+        finite_float(self.end, field="segment end")
+        finite_float(self.zoom, field="segment zoom")
         if self.start < 0 or self.end <= self.start:
             raise ValueError(f"segment must satisfy 0 <= start < end: {self!r}")
         if self.end > MAX_TIMELINE_SECONDS:
@@ -338,9 +486,32 @@ def words_from_data(data: Any) -> list[Word]:
                 raise ValueError(
                     f"transcript has too many segments: "
                     f"{len(data['segments'])} (cap {MAX_SEGMENTS})")
-            for segment in data["segments"]:
+            for seg_index, segment in enumerate(data["segments"]):
                 if not isinstance(segment, dict):
-                    continue
+                    # Consistent with words: a forged segment is an
+                    # error naming it, never silently dropped speech.
+                    raise ValueError(
+                        f"transcript segment #{seg_index} is not an "
+                        f"object: {segment!r}")
+                if "start" in segment or "end" in segment:
+                    if isinstance(segment.get("start"), bool) \
+                            or isinstance(segment.get("end"), bool) \
+                            or "start" not in segment \
+                            or "end" not in segment:
+                        raise ValueError(
+                            f"transcript segment #{seg_index} lacks "
+                            f"numeric start/end: {segment!r}")
+                    seg_start = finite_float(
+                        segment["start"],
+                        field=f"transcript segment #{seg_index} start")
+                    seg_end = finite_float(
+                        segment["end"],
+                        field=f"transcript segment #{seg_index} end")
+                    if seg_end <= seg_start:
+                        raise ValueError(
+                            f"transcript segment #{seg_index} ends at "
+                            f"or before it starts "
+                            f"({seg_start}..{seg_end}): {segment!r}")
                 if isinstance(segment.get("words"), list) and segment["words"]:
                     extend_capped(segment["words"])
                 elif segment.get("text"):
@@ -369,12 +540,10 @@ def words_from_data(data: Any) -> list[Word]:
             raise ValueError(
                 f"transcript word #{index} contains unpaired surrogates"
             ) from error
-        try:
-            start, end = float(item["start"]), float(item["end"])
-        except (TypeError, ValueError) as error:
-            raise ValueError(
-                f"transcript word #{index} ({text!r}) has non-numeric timings"
-            ) from error
+        start = finite_float(
+            item["start"], field=f"transcript word #{index} start")
+        end = finite_float(
+            item["end"], field=f"transcript word #{index} end")
         words.append(Word(text=text, start=start, end=end))
     words.sort(key=lambda word: (word.start, word.end))
     if not words:
@@ -399,14 +568,16 @@ def _split_segment(segment: dict[str, Any],
     tokens = cleaned.split()
     if isinstance(segment.get("start"), bool) or isinstance(segment.get("end"), bool):
         raise ValueError("transcript segment has boolean timings")
-    try:
-        start, end = float(segment["start"]), float(segment["end"])
-    except (KeyError, TypeError, ValueError) as error:
+    if "start" not in segment or "end" not in segment:
         raise ValueError(
-            f"transcript segment lacks numeric start/end: {segment!r}") from error
-    if not (math.isfinite(start) and math.isfinite(end)):
-        raise ValueError(f"transcript segment has non-finite timings: {segment!r}")
-    if not tokens or end <= start:
+            f"transcript segment lacks numeric start/end: {segment!r}")
+    start = finite_float(segment["start"], field="transcript segment start")
+    end = finite_float(segment["end"], field="transcript segment end")
+    if end <= start:
+        raise ValueError(
+            f"transcript segment ends at or before it starts "
+            f"({start}..{end}): {segment!r}")
+    if not tokens:
         return []
     step = (end - start) / len(tokens)
     return [
@@ -440,14 +611,23 @@ def plan_keep_segments(
     if duration is not None and (isinstance(duration, bool)
                                   or not isinstance(duration, (int, float))):
         raise ValueError("duration must be a number, not bool")
-    if not (math.isfinite(max_gap) and math.isfinite(padding)) \
-            or not 0 <= max_gap <= 3600 or not 0 <= padding <= 60:
+    max_gap = finite_float(max_gap, field="max_gap")
+    padding = finite_float(padding, field="padding")
+    min_segment = finite_float(min_segment, field="min_segment")
+    if duration is not None:
+        duration = finite_float(duration, field="duration")
+    if not 0 <= max_gap <= 3600 or not 0 <= padding <= 60:
         raise ValueError("max_gap must be 0-3600 and padding 0-60 (finite)")
-    if not math.isfinite(min_segment) or not 0 < min_segment <= 60:
+    if not 0 < min_segment <= 60:
         raise ValueError("min_segment must be finite and within (0, 60]")
-    if duration is not None and (not math.isfinite(duration)
-                                  or not 0 < duration <= MAX_TIMELINE_SECONDS):
+    if duration is not None and not 0 < duration <= MAX_TIMELINE_SECONDS:
         raise ValueError("duration must be finite, > 0 and within 7 days")
+    if duration is not None and duration < 0.001:
+        # Below the 1ms timeline resolution every segment rounds to
+        # start == end and Segment() died with a cryptic invariant.
+        raise ValueError(
+            f"duration {duration}s is too small: pass the real source "
+            "duration (at least 0.001s / 1ms), not a placeholder")
 
     # Overlap-aware: a long word still sounding bridges the gap to the
     # next phrase even when the immediately-previous word already ended.
@@ -477,7 +657,13 @@ def plan_keep_segments(
         if segments and start <= segments[-1].end:
             segments[-1] = Segment(segments[-1].start, max(segments[-1].end, end))
         else:
-            segments.append(Segment(round(start, 3), round(end, 3)))
+            rounded_start, rounded_end = round(start, 3), round(end, 3)
+            if rounded_end <= rounded_start:
+                raise ValueError(
+                    "speech segment is shorter than the 1ms timeline "
+                    f"resolution (start {start}s, end {end}s, duration "
+                    f"{duration}s); check the word timings/duration")
+            segments.append(Segment(rounded_start, rounded_end))
     if not segments:
         raise ValueError("no speech falls inside the declared duration")
     return segments
@@ -556,8 +742,20 @@ def segments_from_edl(edl: dict[str, Any]) -> list[Segment]:
                 f"EDL segment #{position} has non-numeric timing/zoom: {item!r}")
         # "index" is never trusted (forged indexes are renumbered by
         # callers); chronological order is the edit order.
-        segments.append(Segment(float(values[0]), float(values[1]),
-                                zoom=float(values[2])))
+        segment = Segment(
+            finite_float(values[0],
+                         field=f"EDL segment #{position} start"),
+            finite_float(values[1],
+                         field=f"EDL segment #{position} end"),
+            zoom=finite_float(values[2],
+                              field=f"EDL segment #{position} zoom"))
+        if round(segment.end, 3) <= round(segment.start, 3):
+            # Sub-millisecond segment: trim=start=end in the graph,
+            # an empty concat input that fails inside FFmpeg.
+            raise ValueError(
+                f"EDL segment #{position} is shorter than 1ms "
+                f"({segment.start}-{segment.end}s); remove or widen it")
+        segments.append(segment)
     segments.sort(key=lambda segment: (segment.start, segment.end))
     for previous, current in zip(segments, segments[1:]):
         if current.start < previous.end:
@@ -582,16 +780,47 @@ def remap_time(time: float, segments: list[Segment]) -> float | None:
 
 
 def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
-    """Move word timings onto the edited timeline, dropping cut words."""
+    """Move word timings onto the edited timeline, dropping cut words.
+
+    Bisect over segment ends with prefix offsets: O((words+segments)
+    log segments), never the old words x segments scan (200k words
+    against a many-cut EDL was quadratic). Segments are taken in
+    chronological order, as segments_from_edl returns them."""
+    ordered = sorted(segments, key=lambda seg: (seg.start, seg.end))
+    ends = [seg.end for seg in ordered]
+    offsets: list[float] = []
+    running = 0.0
+    for seg in ordered:
+        offsets.append(running)
+        running += seg.duration
+    # Overlapping segments make ends non-monotonic and the mapping
+    # ambiguous (segments_from_edl refuses them); keep the original
+    # first-overlap scan for that pathological direct-API case only.
+    overlapping = any(
+        current.start < previous.end
+        for previous, current in zip(ordered, ordered[1:]))
     remapped: list[Word] = []
+    count = 0
     for word in words:
+        count += 1
+        if count > MAX_WORDS:
+            raise ValueError(
+                f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
         # Clamp at segment edges: a word that starts in kept footage
         # and ends inside a removed pause is still heard (partly), so
         # it keeps its caption clipped to the segment instead of
         # vanishing; same for a word starting inside the pause.
-        offset = 0.0
-        for segment in segments:
+        if overlapping:
+            candidates = range(len(ordered))
+        else:
+            # First segment ending after the word starts is the only
+            # one that can overlap it (non-overlapping, sorted).
+            first = bisect.bisect_right(ends, word.start)
+            candidates = range(first, min(first + 1, len(ordered)))
+        for index in candidates:
+            segment = ordered[index]
             if word.end > segment.start and word.start < segment.end:
+                offset = offsets[index]
                 start = offset + max(0.0, word.start - segment.start)
                 end = offset + min(segment.duration,
                                    word.end - segment.start)
@@ -599,9 +828,7 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
                     remapped.append(Word(word.text, round(start, 3),
                                          round(end, 3)))
                 break
-            offset += segment.duration
     return remapped
-
 
 def group_words(
     words: Iterable[Word],
@@ -618,16 +845,22 @@ def group_words(
             or not 1 <= max_chars <= 1000:
         raise ValueError(f"max_chars must be an integer 1-1000: {max_chars!r}")
     if isinstance(max_duration, bool) \
-            or not isinstance(max_duration, (int, float)) \
-            or not math.isfinite(max_duration) or not 0 < max_duration <= 60:
+            or not isinstance(max_duration, (int, float)):
         raise ValueError(f"max_duration must be finite within (0, 60]: {max_duration!r}")
+    max_duration = finite_float(max_duration, field="max_duration")
+    if not 0 < max_duration <= 60:
+        raise ValueError(f"max_duration must be finite within (0, 60]: {max_duration!r}")
+    # Chronological order is a precondition of caption grouping:
+    # out-of-order words used to fuse into one backwards card.
+    collected: list[Word] = []
+    for word in words:
+        collected.append(word)
+        if len(collected) > MAX_WORDS:
+            raise ValueError(f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    collected.sort(key=lambda word: (word.start, word.end))
     groups: list[list[Word]] = []
     current: list[Word] = []
-    count = 0
-    for word in words:
-        count += 1
-        if count > MAX_WORDS:
-            raise ValueError(f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    for word in collected:
         candidate = current + [word]
         text = " ".join(item.text for item in candidate)
         too_long = (
@@ -647,10 +880,9 @@ def group_words(
 
 
 def _check_seconds(seconds: float) -> float:
-    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) \
-            or not math.isfinite(seconds):
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
         raise ValueError(f"timestamp must be a finite number: {seconds!r}")
-    return max(0.0, float(seconds))
+    return max(0.0, finite_float(seconds, field="timestamp"))
 
 
 def srt_timestamp(seconds: float) -> str:
@@ -673,13 +905,21 @@ def _escape_srt(text: str) -> str:
     # SRT players (YouTube included) interpret <b>/<font> markup: a
     # transcript must not smuggle formatting into the caption file.
     cleaned = re.sub(r"[\r\n\t]+", " ", strip_c0(text))
-    return (cleaned.replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;"))
+    # Also neutralise ASS override blocks ({\an8} repositions the
+    # caption in SRT players that honour them).
+    return (cleaned.replace("\\", "\\").replace("{", "\\{")
+            .replace("}", "\\}").replace("&", "&amp;")
+            .replace("<", "&lt;").replace(">", "&gt;"))
 
 
 def to_srt(words: Iterable[Word], **grouping: Any) -> str:
+    groups = group_words(words, **grouping)
+    if not groups:
+        raise ValueError(
+            "cannot build SRT captions without words; the transcript "
+            "is empty or no words survive the EDL")
     blocks = []
-    for index, group in enumerate(group_words(words, **grouping), start=1):
+    for index, group in enumerate(groups, start=1):
         start = group[0].start
         end = max(max(w.end for w in group), start + 0.001)
         blocks.append(
@@ -758,8 +998,13 @@ Style: ReelForge,{font},{size},{primary},{accent},{outline},{back},{bold},0,0,0,
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    groups = group_words(words, **grouping)
+    if not groups:
+        raise ValueError(
+            "cannot build ASS captions without words; the transcript "
+            "is empty or no words survive the EDL")
     events: list[str] = []
-    for group in group_words(words, **grouping):
+    for group in groups:
         if highlight:
             for index, active in enumerate(group):
                 parts = []
@@ -815,8 +1060,12 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     except OSError:
         # New file: respect the umask (a fixed 0644 exposed private
         # transcripts under umask 077).
-        current_umask = os.umask(0)
-        os.umask(current_umask)
+        # Reading the umask requires setting it; hold a lock so a
+        # concurrent thread in this process cannot create a file
+        # under the momentary umask 0.
+        with _UMASK_LOCK:
+            current_umask = os.umask(0)
+            os.umask(current_umask)
         mode = 0o666 & ~current_umask
     # Short fixed prefix: target.name can be near the 255-byte filename
     # limit, and prefixing it makes mkstemp fail with ENAMETOOLONG.
@@ -878,7 +1127,8 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         raise ValueError(
             "transcript has no positive duration (word timings are all "
             "0-0); re-transcribe with real word timestamps")
-    if not math.isfinite(max_gap) or not 0 <= max_gap <= 3600:
+    max_gap = finite_float(max_gap, field="max_gap")
+    if not 0 <= max_gap <= 3600:
         raise ValueError("max_gap must be finite and within 0-3600")
     ordered = sorted(words, key=lambda w: (w.start, w.end))
     # Union of speech intervals: overlapping words must not double-count
@@ -917,7 +1167,9 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         "duration": round(duration, 3),
         "speaking_time": round(speaking, 3),
         "words_per_minute": round(len(words) / duration * 60, 1) if duration else 0,
-        "hook_first_3s": " ".join(w.text for w in words if w.start < 3.0),
+        # ordered, not input order: an unsorted transcript must not
+        # scramble the hook the QA check reads.
+        "hook_first_3s": " ".join(w.text for w in ordered if w.start < 3.0),
         "pauses_over_threshold": len(pauses),
         "longest_pauses": sorted(pauses, key=lambda p: -p["duration"])[:5],
         "filler_words": fillers,
@@ -942,15 +1194,29 @@ def to_title_ass(
         raise ValueError("title text must not be empty")
     if not isinstance(subtitle, str) or not isinstance(brand, str):
         raise ValueError("title subtitle/brand must be strings")
+    if len(title) > 200 or len(subtitle) > 200 or len(brand) > 80:
+        raise ValueError(
+            "title/subtitle/brand too long (caps 200/200/80 chars)")
     font = _validate_font(font)
     _check_canvas(width, height)
-    if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
-            or not math.isfinite(duration) or not 0 < duration <= 3600:
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)):
         raise ValueError("title duration must be finite and within (0, 3600]")
-    duration = max(float(duration), 0.01)  # ASS centisecond floor
+    duration = finite_float(duration, field="title duration")
+    if not 0 < duration <= 3600:
+        raise ValueError("title duration must be finite and within (0, 3600]")
+    duration = max(duration, 0.01)  # ASS centisecond floor
     title_y = int(height * 0.16)
     # Wrap long titles so they never overflow the canvas.
     words, lines_wrapped, current = title.upper().split(), [], ""
+    if any(len(word) > 20 for word in words):
+        raise ValueError(
+            "title has a word longer than 20 chars that cannot wrap "
+            "inside the canvas; shorten it")
+    if any(len(word) > 32 for word in subtitle.split()) \
+            or any(len(word) > 32 for word in brand.split()):
+        raise ValueError(
+            "subtitle/brand has a word longer than 32 chars that "
+            "cannot wrap inside the canvas; shorten it")
     for word in words:
         if len(current) + len(word) + 1 > 20 and current:
             lines_wrapped.append(current)
@@ -959,6 +1225,10 @@ def to_title_ass(
             current = f"{current} {word}".strip()
     if current:
         lines_wrapped.append(current)
+    if len(lines_wrapped) > 6:
+        raise ValueError(
+            f"title wraps to {len(lines_wrapped)} lines (max 6 fit the "
+            "canvas); shorten it instead of rendering off-canvas text")
     title_text = "\\N".join(_escape_ass(line) for line in lines_wrapped)
     # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
     # at 1920 tall (scaled with the canvas), never inside the UI band.
