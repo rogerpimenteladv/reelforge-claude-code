@@ -12,7 +12,7 @@ import math
 import re
 from typing import Iterable
 
-from .core import MAX_WORDS, Word, _fit_fs, ass_timestamp, strip_c0
+from .core import Word, _collect_words, _fit_fs, ass_timestamp, strip_c0
 
 
 def _finite(value) -> bool:
@@ -32,6 +32,19 @@ def _require_text(value: object, label: str) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{label} must be a string: {value!r}")
     return value
+
+
+def _one_line(text: str, *, strip: bool = True) -> str:
+    """Collapse whitespace/newlines to single spaces for one-line fields.
+
+    Lower-third name/role, counter label/prefix/suffix and chart
+    labels sit on fixed plates/rows: an embedded newline became an
+    ASS ``\\N`` second line spilling off the plate. Prefix/suffix
+    keep one leading/trailing space (``"R$ "`` must not glue to the
+    number), so they pass ``strip=False``.
+    """
+    collapsed = re.sub(r"\s+", " ", strip_c0(text))
+    return collapsed.strip() if strip else collapsed
 
 
 def _esc(text: str) -> str:
@@ -100,7 +113,8 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     """Animated name/role card sliding in from the left, safe-zone aware."""
     _require_text(name, "lower-third name")
     _require_text(role, "lower-third role")
-    if not name.strip():
+    name, role = _one_line(name), _one_line(role)
+    if not name:
         raise ValueError("lower-third name must not be empty")
     _timing(start, duration, width, height)
     if len(name) > 60 or len(role) > 80:
@@ -147,6 +161,8 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
     _require_text(label, "counter label")
     _require_text(prefix, "counter prefix")
     _require_text(suffix, "counter suffix")
+    label = _one_line(label)
+    prefix, suffix = _one_line(prefix, strip=False), _one_line(suffix, strip=False)
     _timing(start, duration, width, height)
     if isinstance(target, bool) or not isinstance(target, (int, float)) \
             or not _finite(target) or abs(target) > 1e15:
@@ -201,17 +217,23 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         raise ValueError(
             f"bar chart has {len(items)} items; at most {max_rows} rows "
             "fit above the bottom safe zone")
+    normalized_items: list[tuple[str, float]] = []
     for item in items:
         if not isinstance(item, (list, tuple)) or len(item) != 2:
             raise ValueError(f"bar chart item must be (label, value): {item!r}")
         label, value = item
-        if not isinstance(label, str) or len(label) > 80:
+        if not isinstance(label, str):
             raise ValueError(f"bar chart label must be a string up to 80 chars: {label!r}")
-        if not str(label).strip():
+        label = _one_line(label)
+        if len(label) > 80:
+            raise ValueError(f"bar chart label must be a string up to 80 chars: {label!r}")
+        if not label:
             raise ValueError("bar chart labels must not be empty")
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
                 or not _finite(value) or abs(value) > 1e15:
             raise ValueError(f"bar chart value must be finite within +-1e15: {value!r}")
+        normalized_items.append((label, value))
+    items = normalized_items
     max_value = max(abs(v) for _, v in items) or 1.0
     left, top = int(width * 0.10), int(height * 0.30)
     chart_w = int(width * 0.80)
@@ -309,13 +331,11 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     _check_canvas(width, height)
     cx, cy = width // 2, int(height * 0.42)
     lines = [_header(width, height, "ReelForge kinetic typography")]
-    collected = []
-    for word in words:
-        collected.append(word)
-        if len(collected) > MAX_WORDS:
-            raise ValueError(
-                f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
-    words = collected
+    # Same materialization guard as every other words API: rejects
+    # None/str/dict/non-Word items naming the field, caps while
+    # collecting (the hand-rolled loop leaked AttributeError on
+    # duck-typed items and accepted non-Word objects).
+    words = _collect_words(words)
     if not words or not any(w.text.strip() for w in words):
         raise ValueError("kinetic typography needs at least one word")
     for i, word in enumerate(words):

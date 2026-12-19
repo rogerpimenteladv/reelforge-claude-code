@@ -1,5 +1,34 @@
 # Changelog
 
+## 6.4.36
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.35 — main =
+  release = PyPI = Pages, verified live; CI #72 red, same known cause:
+  hardened local workflows cannot be pushed through the GitHub
+  integration (no workflows permission) while guard tests require them
+  on the remote; Publish #40 green; dependabot #6/#7/#8 open). Code 8:
+  mix no longer cuts music/SFX when the voice ends before the video
+  (voice padded to duration before amix), batch passes edited_duration
+  like render, broll split rescales the presenter into the bottom half
+  during the slot, voice setup deletes stale chunks and the plan names
+  every chunk output (OpenVoice/ElevenLabs included), render with
+  unknown duration no longer fails (progress-bar error names the flag),
+  seo_pack sorts words, motion one-line fields collapse newlines,
+  kinetic typography uses the shared word type guard. Dashboard 4:
+  builder version gate carries the number and doctor warns instead of
+  aborting the block, Linux defaults to the shell block, scene preview
+  canvas matches the scene format, stats aria-label gets role=group.
+  Docs 1: AUDIT-LOOP 16:xx placeholder filled. Plugin 6: caption-qa
+  skill no longer pre-approves caption regeneration, PIP_NO_DEPS
+  neutralized + pip config file surfaced + faster_whisper import
+  verified in all three installers, Setup check mode reports core-only
+  installs as incomplete (exit 2), install.sh profile-order repair
+  survives latin-1, uses the last occurrence, writes atomically and
+  fails loudly, QA hook fires in if/elif/while/until/case positions and
+  timeout/caffeinate/nohup wrappers, macOS render-example .venv
+  reinstall message fixed. Guards
+  tests/test_audit_6436_{code,dashboard,plugin}.py; 916 tests.
+
 ## 6.4.35
 
 - Audit loop (6 parallel fronts; publication clean at 6.4.34 — main =

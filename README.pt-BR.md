@@ -423,7 +423,7 @@ tests/                Testes unitários (PYTHONPATH=src python -m unittest disco
 
 ## Status honesto
 
-O ReelForge está na **v6.4.35**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 884 testes passando.
+O ReelForge está na **v6.4.36**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 916 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

@@ -1,12 +1,14 @@
 ---
 name: caption-qa
-allowed-tools: Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
 description: 'Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.'
 ---
 
 # Caption QA
 
-1. Captions MUST be remapped after cuts: `reelforge captions
+1. Captions MUST be remapped after cuts (regeneration is NOT pre-approved
+   by this skill -- it prompts for consent, and the reelforge-qa agent
+   reports caption defects instead of regenerating): `reelforge captions
    work/transcript.json --edl work/edl.json`.
 2. Safe zones: top ~12%, bottom ~22% on Reels/TikTok/Shorts. Never cover
    the face. Extract preview frames and look at them.

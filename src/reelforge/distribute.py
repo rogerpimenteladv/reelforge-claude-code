@@ -92,7 +92,10 @@ def _sanitize_text(text: str, *, cap: int) -> str:
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     if not isinstance(niche, str):
         raise ValueError(f"seo niche must be a string: {niche!r}")
-    words = _collect_words(words)
+    # Chronological order is the transcript's meaning: hook, chapter
+    # cadence and keyword text all assume it, so an out-of-order word
+    # list must not produce a hook from the middle of the video.
+    words = sorted(_collect_words(words), key=lambda w: (w.start, w.end))
     if not words:
         raise ValueError("SEO pack needs a non-empty transcript")
     text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÿ]+", " ",

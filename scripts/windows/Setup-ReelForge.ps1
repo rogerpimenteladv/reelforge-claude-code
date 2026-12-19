@@ -135,7 +135,7 @@ function Get-PythonVersion($exe) {
 # restore them exactly (unset stays unset) (throw paths included, via the finally below).
 function Clear-InstallerPipEnv {
     $saved = @{}
-    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -147,7 +147,7 @@ function Clear-InstallerPipEnv {
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {
@@ -212,7 +212,7 @@ function Show-CustomPipIndexWarning {
     # from (a private mirror, or a stale/dead one): warn with the
     # effective value -- credentials in the URL redacted -- but do not
     # block: a deliberate corporate mirror is legitimate.
-    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE")) {
+    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST")) {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
@@ -220,6 +220,24 @@ function Show-CustomPipIndexWarning {
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                 Write-Host "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
             }
+        }
+    }
+    # A pip config FILE (pip.ini) can set index-url/no-deps/find-links
+    # with no env var at all: surface what pip itself reports.
+    foreach ($pyCmd in @("python", "py")) {
+        $cmd = Get-Command $pyCmd -ErrorAction SilentlyContinue
+        if ($cmd) {
+            $prev = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                $cfg = @(& $cmd.Source -m pip config list 2>$null | ForEach-Object { "$_" })
+                if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
+                    Write-Host "WARNING: pip config file settings are in effect:" -ForegroundColor Yellow
+                    foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://[^/@]*@', '://***@')) -ForegroundColor Yellow }
+                    Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
+                }
+            } catch { } finally { $ErrorActionPreference = $prev }
+            break
         }
     }
 }
@@ -263,7 +281,7 @@ if (-not $hasReelforge) {
 if (-not $Install) {
     # Not false-green: the .venv CLI must match this clone's version and
     # pass doctor (encoders/filters), not merely exist and run --version.
-    $versionOk = $false; $doctorOk = $false
+    $versionOk = $false; $doctorOk = $false; $transcribeOk = $false
     if ($hasReelforge) {
         $pyproject = Join-Path $RepoRoot "pyproject.toml"
         $cloneVersion = $null
@@ -284,8 +302,23 @@ if (-not $Install) {
         if (-not $doctorOk) {
             Write-Host "[broken]  reelforge doctor failed; see its output above." -ForegroundColor Yellow
         }
+        # Core-only installs (the -Install fallback) must not read as
+        # complete here: transcription needs faster_whisper importable
+        # in the .venv, which doctor does not require.
+        $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+        if (Test-Path $venvPython) {
+            $prevEAP = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                & $venvPython -c "import faster_whisper" 2>$null
+                $transcribeOk = ($LASTEXITCODE -eq 0)
+            } catch { } finally { $ErrorActionPreference = $prevEAP }
+        }
+        if (-not $transcribeOk) {
+            Write-Host "[missing] [transcribe] extra (faster_whisper not importable in .venv); transcription unavailable." -ForegroundColor Yellow
+        }
     }
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk) {
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk) {
         Write-Host "`nEverything ReelForge needs is installed."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
@@ -295,6 +328,10 @@ if (-not $Install) {
             Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
         } elseif (-not $versionOk) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
+        } elseif ($doctorOk -and -not $transcribeOk) {
+            Write-Host "`nReelForge core is installed, but the [transcribe] extra is missing (core-only install). Run again with -Install."
+            Restore-InstallerPipEnv $savedPipEnv
+            exit 2
         } else {
             Write-Host "`nReelForge in .venv is current, but doctor failed above. Fix the doctor items, then rerun this check."
         }
@@ -413,7 +450,19 @@ try {
         Assert-LastExit "pip upgrade"
     }
     & ".venv\Scripts\python.exe" -m pip install -e ".[transcribe]"
-    if ($LASTEXITCODE -ne 0) {
+    $transcribeExit = $LASTEXITCODE
+    if ($transcribeExit -eq 0) {
+        $prevEAP = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            & ".venv\Scripts\python.exe" -c "import faster_whisper" 2>$null
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "WARNING: pip reported success for [transcribe] but faster_whisper does not import (PIP_NO_DEPS or a pip config no-deps can cause this)." -ForegroundColor Yellow
+                $transcribeExit = 1
+            }
+        } catch { $transcribeExit = 1 } finally { $ErrorActionPreference = $prevEAP }
+    }
+    if ($transcribeExit -ne 0) {
         Write-Host "WARNING: the [transcribe] extra could not be installed in this .venv." -ForegroundColor Yellow
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra installs (Python 3.11-3.12)." -ForegroundColor Yellow

@@ -546,6 +546,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         current = "[base]"
         for i, slot in enumerate(slots, start=1):
             slot_mode = mode or slot.get("mode", plan.get("mode", "pip"))
+            main_label = current
             if slot_mode == "fullscreen":
                 parts.append(
                     f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
@@ -563,6 +564,23 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                     f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB[b{i}]"
                 )
                 x, y = "0", "0"
+                # The speaker must be RESIZED into the lower half
+                # during the slot, not left full-frame behind the
+                # B-roll (which showed only the bottom crop of the
+                # speaker). Split the running composite (slots are
+                # non-overlapping, so during this slot it is the
+                # base picture whatever modes came before), scale
+                # one branch to exactly width x half and overlay it
+                # at y=half, time-gated to the slot; outside the
+                # slot the full-frame main passes through untouched.
+                parts.append(
+                    f"{current}split=2[full{i}][src{i}];"
+                    f"[src{i}]scale={width}:{half},setsar=1[bottom{i}];"
+                    f"[full{i}][bottom{i}]overlay=x=0:y={half}:"
+                    f"enable='between(t,{slot['start']:.3f},"
+                    f"{slot['end']:.3f})':eof_action=pass[comp{i}]"
+                )
+                main_label = f"[comp{i}]"
             else:  # pip
                 pip_w = int(width * 0.42)
                 pip_h = int(pip_w * 9 / 16)
@@ -576,7 +594,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 x, y = f"W-w-{int(width * 0.05)}", f"{int(height * 0.16)}"
             nxt = f"[v{i}]" if i < len(slots) else "[vout]"
             parts.append(
-                f"{current}[b{i}]overlay=x={x}:y={y}:"
+                f"{main_label}[b{i}]overlay=x={x}:y={y}:"
                 f"enable='between(t,{slot['start']:.3f},{slot['end']:.3f})':"
                 f"eof_action=pass{nxt}"
             )

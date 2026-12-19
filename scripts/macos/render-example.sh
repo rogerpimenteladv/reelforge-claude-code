@@ -44,7 +44,11 @@ fi
 RF_VERSION=$("$REELFORGE" --version)
 if [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
   echo "reelforge version skew: '$REELFORGE' reports $RF_VERSION but this clone is $CLONE_VERSION."
-  echo "Reinstall into the venv (./install.sh or pip install -e .) so the smoke tests this code."
+  if [ "$REELFORGE" = ".venv/bin/reelforge" ]; then
+    echo "Reinstall into that venv: source .venv/bin/activate && ./install.sh  (or .venv/bin/python -m pip install -e .) -- plain ./install.sh without the venv active installs elsewhere and this script keeps preferring .venv."
+  else
+    echo "Reinstall it (./install.sh) so the smoke tests this code."
+  fi
   exit 1
 fi
 mkdir -p input work output

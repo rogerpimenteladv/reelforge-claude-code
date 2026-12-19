@@ -29,9 +29,15 @@ _PREFIX = (
     r"|command(?:\s+(?:-p|--))?\s+"
     r"|exec(?:\s+(?:-[cl]|--|-a\s+\S+))*\s+"
     r"|nice(?:\s+(?:-n\s+-?\d+|--adjustment=-?\d+|-\d+))?\s+"
-    r"|env(?:\s+(?:-i|-u\s+\S+|--ignore-environment|--))*\s+)")
+    r"|env(?:\s+(?:-i|-u\s+\S+|--ignore-environment|--))*\s+"
+    r"|timeout(?:\s+(?:--(?:signal|kill-after)(?:=\S+|\s+\S+)"
+    r"|-\w+|--))*\s+\S+\s+"
+    r"|caffeinate(?:\s+-\w+(?:\s+\d+)?)*\s+"
+    r"|nohup\s+)")
 _POSITION = (r"(?:^|[;&|\n({])\s*(?:[&|]\s*)?"
-             r"(?:(?:then|do|else|!)\s+)?"
+             r"(?:(?:then|do|else|elif|if|while|until|!)\s+)*"
+             r"(?:case\s+[^;&|]*?\bin\s+[^;&|()]+\)\s*)?"
+             r"(?:[^\s;&|()]+\s*\)\s*)?"
              r"(?:" + _ASSIGN + r"|" + _PREFIX + r")*")
 _SUBCOMMAND = r"(?:render|batch|(?:broll|mix|tracking|cinema)\s+render)\b"
 _EXE = (

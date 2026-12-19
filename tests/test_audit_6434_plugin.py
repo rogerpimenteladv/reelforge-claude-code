@@ -222,8 +222,9 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                 self.assertIn(f'"{var}"', text, rel)
             self.assertEqual(
                 text.count(
-                    '@("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", '
-                    '"PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", '
+                    '@("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", '
+                    '"PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", '
+                    '"PYTHONNOUSERSITE", '
                     '"PYTHONHOME", "PYTHONPATH")'),
                 2, rel)
         ps = read("install.ps1")

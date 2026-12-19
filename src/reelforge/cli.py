@@ -687,13 +687,20 @@ def cmd_render(args: argparse.Namespace) -> int:
     info = probe(args.source)
     _require_video(info, args.source)
     segments = None
-    edited_duration = _video_duration(info)
+    # Unknown duration probes as 0: pass None (builder treats 0 as an
+    # invalid edited_duration), never a fake zero-length timeline.
+    edited_duration = _video_duration(info) or None
     if args.edl:
         edl = _load_json(args.edl, "EDL")
         _check_edl_source(edl, args.source)
         segments = segments_from_edl(edl)
-        _check_segments_inside(segments, edited_duration, args.source)
+        _check_segments_inside(segments, edited_duration or 0, args.source)
         edited_duration = sum(s.duration for s in segments)
+    if args.progress_bar and not edited_duration:
+        raise ValueError(
+            "--progress-bar needs a known video duration, but ffprobe "
+            f"reported none for {args.source}; drop --progress-bar or "
+            "render with an --edl (whose segments define the duration)")
     command = build_render_command(
         args.source,
         args.output,
@@ -957,6 +964,10 @@ def cmd_batch(args: argparse.Namespace) -> int:
             command = build_render_command(
                 video, output, preset=args.preset, fit=args.fit,
                 has_audio=bool(info["has_audio"]),
+                # Same duration discipline as render: known picture
+                # duration pads/trims audio to match; unknown (0)
+                # stays None instead of failing the builder.
+                edited_duration=_video_duration(info) or None,
             )
             if args.dry_run:
                 print(_quote_cmd(command))

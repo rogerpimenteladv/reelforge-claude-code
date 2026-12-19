@@ -163,10 +163,19 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         inputs += 1
 
     if has_audio:
+        # Pad/trim the voice to the known picture duration BEFORE the
+        # split/amix: amix=duration=first (and the sidechain key)
+        # otherwise end the whole mix when the voice track ends,
+        # cutting music/SFX that should play over the remaining
+        # picture (the post-amix apad only added silence).
+        voice_chain = "[0:a]aresample=48000"
+        if duration is not None:
+            voice_chain += (f",apad,atrim=0:{duration:.3f},"
+                            "asetpts=PTS-STARTPTS")
         if music:
-            parts = ["[0:a]aresample=48000,asplit=2[voice][key]"]
+            parts = [voice_chain + ",asplit=2[voice][key]"]
         else:
-            parts = ["[0:a]aresample=48000[voice]"]
+            parts = [voice_chain + "[voice]"]
         mix_labels = ["[voice]"]
     else:
         # Silent base video (screen recording / B-roll): no voice to duck

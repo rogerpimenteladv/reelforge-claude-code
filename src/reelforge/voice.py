@@ -363,6 +363,19 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         raise ValueError(
             f"voice output {output!r} collides with a synthesis chunk, "
             "the join list or the sample; choose another output path")
+    # Setup deletes stale work/voice-*.wav chunks from earlier runs
+    # (see setup_commands): a sample/output living under that exact
+    # pattern in ./work would be deleted before synthesis/join, so
+    # refuse it up front instead of destroying the reference voice.
+    _work_dir = Path("work").resolve()
+    for _label, _path in (("sample", sample), ("output", output)):
+        _resolved = Path(_path).resolve()
+        if _resolved.parent == _work_dir and re.fullmatch(
+                r"voice-.*\.wav", _resolved.name, re.IGNORECASE):
+            raise ValueError(
+                f"voice {_label} {_path!r} matches work/voice-*.wav, "
+                "which setup_commands deletes as stale chunks; move "
+                "it outside work/ or rename it")
     # Hardlink alias: a different name for the SAME inode as the
     # sample/chunk/list passes every string compare, then the join
     # truncates the sample through its alias. samefile is the only
@@ -386,6 +399,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,
         "output": output, "chunks": chunks,
+        # Every chunk's destination, index-aligned with chunks: the
+        # join concatenates exactly these files, so each synthesis
+        # step (command, converter or API response) must write its
+        # chunk here before join_command runs.
+        "chunk_outputs": [f"work/voice-{c['index']:03d}.wav"
+                          for c in chunks],
         "sample_exists": sample_exists,
         "warnings": ([] if sample_exists else [
             f"reference sample not found yet: {sample}; the commands "
@@ -418,6 +437,16 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
             "# 1) synthesize base speech with your TTS of choice, then:",
             "# 2) convert tone color with OpenVoice using reference "
             + re.sub(r"[\r\n]+", " ", sample),
+            # No executable command writes the chunks for OpenVoice,
+            # so each chunk's destination is spelled out: without
+            # it the join would silently concatenate stale files
+            # (setup now deletes those, so a missing destination
+            # fails loudly instead of joining an old voice).
+            *[
+                f"# chunk {chunk['index']}: save the converted audio "
+                f"as work/voice-{chunk['index']:03d}.wav"
+                for chunk in chunks
+            ],
             "# See docs/VOICE.md for the converter script template.",
         ]
     else:  # elevenlabs
@@ -431,6 +460,15 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
                                     "style": 0.25, "use_speaker_boost": True}}
                 for chunk in chunks
             ],
+            # Payloads stay pure API bodies; where each response
+            # must be saved lives beside them, index-aligned, so
+            # the join never picks up a stale chunk from a
+            # previous run (setup deletes those first).
+            "chunk_outputs": plan["chunk_outputs"],
+            "save_note": (
+                "Save each payload's audio response to the matching "
+                "chunk_outputs path (payload i -> chunk_outputs[i]) "
+                "before running join_command."),
         }
     quote = (_powershell_quote if os.name == "nt" else shlex.join)
     plan["join_list_file"] = "work/voice-list.txt"
@@ -459,6 +497,13 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         + _ps_literal(directory.replace("/", "\\")) + " | Out-Null"
         for directory in dirs
     ]
+    # Delete stale chunks from earlier runs BEFORE synthesis: a
+    # failed/skipped synthesis (or a provider with no executable
+    # command, openvoice/elevenlabs) must never let join_command
+    # concatenate an old voice-*.wav as if it were this script.
+    windows_setup.append(
+        "Get-ChildItem -LiteralPath 'work' -Filter 'voice-*.wav' "
+        "-File | Remove-Item -Force")
     # Generate the list by count (chunk indexes are 0..n-1): embedding
     # every line would blow the Windows command-line limit on long
     # scripts, and no user text enters either command.
@@ -469,6 +514,8 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "Set-Content -LiteralPath 'work\\voice-list.txt' -Encoding ascii")
     posix_setup = ["mkdir -p " + " ".join(shlex.quote(d) for d in dirs)]
     posix_setup.append(
+        "find work -maxdepth 1 -type f -name 'voice-*.wav' -delete")
+    posix_setup.append(
         f"i=0; while [ $i -lt {count} ]; do "
         "printf \"file 'voice-%03d.wav'\\n\" $i; i=$((i+1)); "
         "done > " + shlex.quote("work/voice-list.txt"))
@@ -477,9 +524,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     plan["setup_commands"] = (
         windows_setup if os.name == "nt" else posix_setup)
     plan["setup_note"] = (
-        "Run setup_commands first (creates work/ and the output folder "
-        "and writes work/voice-list.txt), then commands, then "
-        "join_command.")
+        "Run setup_commands first (creates work/ and the output folder, "
+        "deletes stale work/voice-*.wav chunks from earlier runs and "
+        "writes work/voice-list.txt), then synthesize every chunk to "
+        "its chunk_outputs destination, and only then run join_command "
+        "(it concatenates exactly chunk_outputs; a missing chunk "
+        "fails instead of joining an old recording).")
     # Paste-commands obey the same Windows ceiling as argv builders:
     # a 31k-char sample/output path must fail at plan time, not when
     # pasted into PowerShell on Windows.
