@@ -1143,14 +1143,43 @@ def _escape_ass(text: str) -> str:
     )
 
 
+def _text_units(text: str, factor: float = 0.62) -> float:
+    """Rendered width of text in em units (per-glyph model).
+
+    len() * 0.62 under-measures CJK/fullwidth glyphs (1.0em),
+    capitals (0.78em) and W/M (1.11/1.0em) and over-measures
+    combining marks (0) and spaces (0.32em): a 14-glyph CJK cover
+    title modeled 955px but rendered ~1540px, off both edges.
+    ``factor`` scales the whole model for narrower fonts."""
+    scale = factor / 0.62
+    total = 0.0
+    for ch in text:
+        if unicodedata.combining(ch):
+            width = 0.0
+        elif ch == "W":
+            width = 1.11
+        elif ch == "M":
+            width = 1.0
+        elif ch == " ":
+            width = 0.32
+        elif unicodedata.east_asian_width(ch) in ("W", "F"):
+            width = 1.0
+        elif ch.isupper():
+            width = 0.78
+        else:
+            width = 0.62
+        total += width
+    return total * scale
+
+
 def _fit_fs(text: str, base: int, avail_px: float,
             factor: float = 0.62) -> int:
     """Font size that keeps one unwrapped line inside avail_px
     (WrapStyle 2 never wraps; a capped-but-long line at full size
     renders off the canvas edge). Floor 18: below that text is
     unreadable, so callers wrap instead of shrinking further."""
-    n = max(len(text), 1)
-    return max(18, min(base, int(avail_px / (n * factor))))
+    units = max(_text_units(text, factor), factor)
+    return max(18, min(base, int(avail_px / units)))
 
 
 
@@ -1168,7 +1197,7 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
     plain = " ".join(texts)
     avail = max(1, width - 140)  # style MarginL/MarginR are 70 each
     fs = _fit_fs(plain, size, avail)
-    if len(plain) * 0.62 * fs <= avail:
+    if _text_units(plain) * fs <= avail:
         parts = []
         for position, text in enumerate(texts):
             escaped = _escape_ass(text)
@@ -1178,22 +1207,33 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
                 parts.append(escaped)
         prefix = f"{{\\fs{fs}}}" if fs < size else ""
         return prefix + " ".join(parts)
-    capacity = max(1, int(avail / (18 * 0.62)))
+    # Wrap by rendered units, not chars: CJK/capital glyphs are
+    # wider than the 0.62em average the char capacity assumed.
+    capacity = max(0.62, avail / 18)
     lines: list[str] = []
-    line, line_len = "", 0
+    line, line_units = "", 0.0
     for position, text in enumerate(texts):
-        chunks = [text[i:i + capacity]
-                  for i in range(0, len(text), capacity)] or [""]
+        chunks, chunk, chunk_units = [], "", 0.0
+        for ch in text:
+            ch_units = _text_units(ch)
+            if chunk and chunk_units + ch_units > capacity:
+                chunks.append(chunk)
+                chunk, chunk_units = "", 0.0
+            chunk += ch
+            chunk_units += ch_units
+        chunks.append(chunk)
         for chunk_index, chunk in enumerate(chunks):
             separator = "" if chunk_index or not line else " "
-            if line and line_len + len(separator) + len(chunk) > capacity:
+            added = _text_units(separator + chunk)
+            if line and line_units + added > capacity:
                 lines.append(line)
-                line, line_len, separator = "", 0, ""
+                line, line_units, separator = "", 0.0, ""
+                added = _text_units(chunk)
             escaped = _escape_ass(chunk)
             if position == active_index:
                 escaped = f"{{\\c{accent}}}{escaped}{{\\c{primary}}}"
             line += separator + escaped
-            line_len += len(separator) + len(chunk)
+            line_units += added
     if line or not lines:
         lines.append(line)
     return "{\\fs18}" + "\\N".join(lines)
@@ -1238,37 +1278,35 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         raise ValueError(
             "cannot build ASS captions without words; the transcript "
             "is empty or no words survive the EDL")
-    events: list[str] = []
+    raw: list[tuple[float, float, str]] = []
     for group in groups:
         if highlight:
             for index, active in enumerate(group):
                 end = max(active.end, active.start + 0.01)
-                # Overlapping word timings (common from Whisper)
-                # produced simultaneous Dialogue events/collision:
-                # clamp to the next word's start when that keeps
-                # a positive span.
-                if index + 1 < len(group) \
-                        and group[index + 1].start > active.start:
-                    end = min(end, max(group[index + 1].start,
-                                       active.start + 0.01))
                 text = _caption_event_text(
                     group, index, primary=primary, accent=accent,
                     size=size, width=width)
-                events.append(
-                    "Dialogue: 0,"
-                    f"{ass_timestamp(active.start)},{ass_timestamp(end)},"
-                    f"ReelForge,,0,0,0,,{text}"
-                )
+                raw.append((active.start, end, text))
         else:
             text = _caption_event_text(
                 group, None, primary=primary, accent=accent,
                 size=size, width=width)
             end = max(max(w.end for w in group), group[0].start + 0.01)
-            events.append(
-                "Dialogue: 0,"
-                f"{ass_timestamp(group[0].start)},{ass_timestamp(end)},"
-                f"ReelForge,,0,0,0,,{text}"
-            )
+            raw.append((group[0].start, end, text))
+    events = []
+    for i, (start, end, text) in enumerate(raw):
+        # Global clamp: overlapping timings (common from Whisper)
+        # produced simultaneous Dialogue events on one layer, and
+        # libass stacks/displaces them out of the safe zone. The
+        # old clamp only looked inside the group, so a long word
+        # forming its own group stayed up over the next groups.
+        if i + 1 < len(raw):
+            nxt = raw[i + 1][0]
+            end = min(end, max(nxt, start + 0.01))
+        events.append(
+            "Dialogue: 0,"
+            f"{ass_timestamp(start)},{ass_timestamp(end)},"
+            f"ReelForge,,0,0,0,,{text}")
     return header + "\n".join(events) + "\n"
 
 
@@ -1512,14 +1550,46 @@ def to_title_ass(
     # Per-line shrink: a full 20-char line at the style fs84 models
     # 20*0.62*84 = 1042px, wider than the 960px the 60px margins
     # leave on a 1080 canvas (WrapStyle 2 never wraps it back).
-    title_fs = [_fit_fs(line, 84, width - 120) for line in lines_wrapped]
+    # Scale type with canvas height like the cover does: fixed
+    # fs84/44/36 on a 1080-tall youtube canvas stacked a 6-line
+    # title + 4-line subtitle over the brand and into the bottom
+    # safe zone.
+    _hs = min(1.0, height / 1920)
+    base_title_fs = max(24, round(84 * _hs))
+    subtitle_fs = max(16, round(44 * _hs))
+    brand_fs = max(14, round(36 * _hs))
+    title_fs = [_fit_fs(line, base_title_fs, width - 120)
+                for line in lines_wrapped]
     title_text = "\\N".join(
-        (f"{{\\fs{fs}}}" if fs < 84 else "") + _escape_ass(line)
+        (f"{{\\fs{fs}}}" if fs < base_title_fs else "")
+        + _escape_ass(line)
         for line, fs in zip(lines_wrapped, title_fs))
     # Subtitle sits BELOW the whole title block: a fixed +120 offset
     # overlapped titles wrapping to 2-6 lines. Sum each line's height
     # (fs x 1.2 line spacing) plus a gap.
     subtitle_y = title_y + sum(math.ceil(fs * 1.2) for fs in title_fs) + 24
+    # Refuse a block that cannot fit above the brand/safe zone
+    # instead of rendering overlapped text.
+    _sub_lines = 0
+    if subtitle:
+        _cur = ""
+        for _w in subtitle.split():
+            if _cur and len(_cur) + 1 + len(_w) > 38:
+                _sub_lines += 1
+                _cur = _w
+            else:
+                _cur = f"{_cur} {_w}".strip()
+        _sub_lines += 1 if _cur else 0
+    _block_bottom = subtitle_y + _sub_lines * math.ceil(subtitle_fs * 1.2)
+    _brand_top = height - max(int(height * 0.22) + 1,
+                              int(460 * height / 1920)) \
+        - math.ceil(brand_fs * 1.2)
+    if _block_bottom > _brand_top:
+        raise ValueError(
+            f"title/subtitle block ends at {_block_bottom}px on a "
+            f"{width}x{height} canvas, overlapping the brand/safe "
+            f"zone starting at {_brand_top}px; shorten the title "
+            "or subtitle for this preset")
     # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
     # at 1920 tall (scaled with the canvas), never inside the UI band.
     brand_margin_v = max(int(height * 0.22) + 1, int(460 * height / 1920))
@@ -1537,11 +1607,11 @@ def to_title_ass(
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Title,{font},84,&H0000D7FF,&H00FFFFFF,&H00000000,&HAA000000,"
+        f"Style: Title,{font},{base_title_fs},&H0000D7FF,&H00FFFFFF,&H00000000,&HAA000000,"
         f"-1,0,0,0,100,100,0,0,1,5,2,8,60,60,{title_y},1",
-        f"Style: Subtitle,{font},44,&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,"
+        f"Style: Subtitle,{font},{subtitle_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,"
         f"-1,0,0,0,100,100,0,0,1,3,1,8,60,60,{subtitle_y},1",
-        f"Style: Brand,{font},36,&H0000D7FF,&H00FFFFFF,&H00000000,&H88000000,"
+        f"Style: Brand,{font},{brand_fs},&H0000D7FF,&H00FFFFFF,&H00000000,&H88000000,"
         f"-1,0,0,0,100,100,0,0,1,2,1,2,60,60,{brand_margin_v},1",
         "",
         "[Events]",
@@ -1554,7 +1624,7 @@ def to_title_ass(
             f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
             "Subtitle,,0,0,0,," + _wrap_ass_lines(
                 subtitle, max_chars=38, max_lines=4,
-                label="title subtitle", base_fs=44,
+                label="title subtitle", base_fs=subtitle_fs,
                 avail_px=width - 120)
         )
     if brand:
@@ -1562,7 +1632,7 @@ def to_title_ass(
             f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
             "Brand,,0,0,0,," + _wrap_ass_lines(
                 brand.upper(), max_chars=44, max_lines=2,
-                label="title brand", base_fs=36,
+                label="title brand", base_fs=brand_fs,
                 avail_px=width - 120)
         )
     return "\n".join(lines) + "\n"

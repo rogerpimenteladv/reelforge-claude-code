@@ -262,7 +262,7 @@ def ffmpeg_filtergraph(plan: dict) -> str:
     prev = "v0"; offset = plan["scenes"][0]["duration"] - 0.5
     for i in range(1, len(parts)):
         out = "out" if i == len(parts) - 1 else f"x{i}"
-        graph += f";[{prev}][v{i}]xfade=transition=fade:duration=0.5:offset={offset:.2f}[{out}]"
+        graph += f";[{prev}][v{i}]xfade=transition=fade:duration=0.5:offset={offset:.3f}[{out}]"
         prev = out; offset += plan["scenes"][i]["duration"] - 0.5
     return graph
 

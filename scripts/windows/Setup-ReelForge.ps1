@@ -10,8 +10,10 @@
   Run this from a clone of the repo, never from the Claude Code plugin
   cache (use the plugin-root install.ps1 there instead).
 
-  After installing, close and reopen Claude Code Desktop so it inherits
-  the updated PATH.
+  Setup does NOT change your PATH: the CLI lives in this clone's
+  .venv\Scripts, while the plugin commands call plain 'reelforge'.
+  Add .venv\Scripts to your PATH or also run install.ps1 (pip --user
+  + persistent PATH), then close and reopen Claude Code Desktop.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1
@@ -57,10 +59,17 @@ function Get-RealPython {
             }
         }
     }
+    # Prefer a permanent Python over a venv one on PATH: the .venv
+    # must be created from a real base interpreter.
+    $venvFallback = $null
     foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
-        if (Test-PythonExe $cmd.Source @()) { return $cmd.Source }
+        if (Test-PythonExe $cmd.Source @()) {
+            & $cmd.Source -c "import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) { return $cmd.Source }
+            if (-not $venvFallback) { $venvFallback = $cmd.Source }
+        }
     }
-    return $null
+    return $venvFallback
 }
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
@@ -260,7 +269,7 @@ function Show-CustomPipIndexWarning {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
-                $shown = $value -replace '://[^/@]*@', '://***@'
+                $shown = $value -replace '://\S*@([^\s/]*)', '://***@$1'
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                 Write-Host "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
             }
@@ -282,7 +291,7 @@ function Show-PipConfigFileWarning($pythonExe) {
         $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
         if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
             Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-            foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://[^/@]*@', '://***@')) -ForegroundColor Yellow }
+            foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://\S*@([^\s/]*)', '://***@$1')) -ForegroundColor Yellow }
             Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
         }
     } catch { } finally { $ErrorActionPreference = $prev }
@@ -370,7 +379,14 @@ if (-not $Install) {
             Write-Host "[missing] [transcribe] extra (faster_whisper not importable in .venv); transcription unavailable." -ForegroundColor Yellow
         }
     }
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk) {
+    # Plugin commands call plain 'reelforge': a green check while it
+    # does not resolve on PATH is a false green.
+    $plainCmd = Get-Command reelforge -ErrorAction SilentlyContinue
+    $plainOk = [bool]$plainCmd
+    if (-not $plainOk) {
+        Write-Host "[missing] plain 'reelforge' does not resolve on PATH (plugin commands call it); add .venv\Scripts to PATH or run install.ps1." -ForegroundColor Yellow
+    }
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk) {
         Write-Host "`nEverything ReelForge needs is installed."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
@@ -380,6 +396,10 @@ if (-not $Install) {
             Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
         } elseif (-not $versionOk) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
+        } elseif ($doctorOk -and $transcribeOk -and -not $plainOk) {
+            Write-Host "`nReelForge is installed in .venv, but plain 'reelforge' does not resolve on PATH. Add .venv\Scripts to PATH or run install.ps1."
+            Restore-InstallerPipEnv $savedPipEnv
+            exit 2
         } elseif ($doctorOk -and -not $transcribeOk) {
             Write-Host "`nReelForge core is installed, but the [transcribe] extra is missing (core-only install). Run again with -Install."
             Restore-InstallerPipEnv $savedPipEnv
@@ -518,6 +538,25 @@ try {
         & ".venv\Scripts\python.exe" -m pip install -e .
         Assert-LastExit "pip install -e . (core fallback)"
     }
+    # Verify the installed CLI version against this clone: a pip
+    # config target/prefix/root can redirect the editable install
+    # and leave a stale reelforge.exe in .venv that passes doctor.
+    $cloneVersion = $null
+    $m = Select-String -Path "pyproject.toml" -Pattern '^version\s*=\s*"([^"]+)"' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($m) { $cloneVersion = $m.Matches[0].Groups[1].Value }
+    $installedVersion = $null
+    if (Test-Path ".venv\Scripts\reelforge.exe") {
+        $prevEAP = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $installedVersion = (& ".venv\Scripts\reelforge.exe" --version 2>$null)
+            if ($LASTEXITCODE -ne 0) { $installedVersion = $null }
+        } catch { $installedVersion = $null } finally { $ErrorActionPreference = $prevEAP }
+    }
+    if (-not $installedVersion -or ($cloneVersion -and "$installedVersion".Trim() -ne $cloneVersion)) {
+        Write-Host "WARNING: .venv reelforge --version reports '$installedVersion', not this clone's $cloneVersion (a pip config target/prefix/root may have redirected the install)." -ForegroundColor Yellow
+        $incomplete += "Installed reelforge version '$installedVersion' != clone version $cloneVersion; check pip config target/prefix/root (pip config list) and rerun with -Install."
+    }
     Restore-InstallerPipEnv $savedPipEnv
     $savedPipEnv = $null
     # Re-clear for the doctor probe; the finally restores at the end.
@@ -545,6 +584,9 @@ Write-Host "/reelforge-claude-code:doctor (plain /doctor is Claude Code's built-
 Write-Host "NOT ReelForge), and /reelforge-claude-code:onboard for first-run onboarding."
 if ($doctorExit -ne 0) {
     $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun '.venv\Scripts\reelforge.exe doctor'."
+}
+if (-not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
+    $incomplete += "Plain 'reelforge' does not resolve on PATH, and the plugin commands call it: add .venv\Scripts to your PATH or also run install.ps1, then reopen the app."
 }
 if ($incomplete.Count -gt 0) {
     Write-Host "`nINCOMPLETE SETUP - if doctor failed above, the CLI is NOT fully working yet; these items still need attention:" -ForegroundColor Yellow

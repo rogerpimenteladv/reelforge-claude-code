@@ -21,7 +21,8 @@ from reelforge import (  # noqa: E402
     tracking,
 )
 from reelforge.core import (  # noqa: E402
-    Segment, Word, analyze_transcript, build_edl, remap_words,
+    Segment, Word, _text_units, analyze_transcript, build_edl,
+    remap_words,
     to_title_ass,
 )
 
@@ -33,7 +34,7 @@ def _dialogue(ass: str, style: str) -> str:
 
 def _assert_lines_fit(test: unittest.TestCase, event: str,
                       default_fs: int, avail_px: float) -> None:
-    """Every \\N line models (0.62 glyph factor) inside avail_px,
+    """Every \\N line models (per-glyph units) inside avail_px,
     honouring a per-line \\fs shrink tag when present."""
     # Dialogue: Layer,Start,End,Style,Name,ML,MR,MV,Effect,Text
     text = event.split(",", 9)[9]
@@ -42,9 +43,9 @@ def _assert_lines_fit(test: unittest.TestCase, event: str,
         fs = int(match.group(1)) if match else default_fs
         plain = re.sub(r"\{[^}]*\}", "", line)
         test.assertLessEqual(
-            len(plain) * 0.62 * fs, avail_px,
+            _text_units(plain) * fs, avail_px,
             f"line {plain!r} at fs{fs} models "
-            f"{len(plain) * 0.62 * fs:.0f}px > {avail_px}px")
+            f"{_text_units(plain) * fs:.0f}px > {avail_px}px")
 
 
 class TitleCoverShrinkTests(unittest.TestCase):
@@ -56,7 +57,7 @@ class TitleCoverShrinkTests(unittest.TestCase):
         _assert_lines_fit(self, _dialogue(ass, "Title"), 84, 960)
         _assert_lines_fit(self, _dialogue(ass, "Subtitle"), 44, 960)
         _assert_lines_fit(self, _dialogue(ass, "Brand"), 36, 960)
-        self.assertIn("\\fs77", _dialogue(ass, "Title"))
+        self.assertIn("\\fs61", _dialogue(ass, "Title"))
 
     def test_cover_wrap_counts_the_space_and_shrinks(self):
         # 7+7 chars: the old wrap forgot the joining space and made
@@ -70,7 +71,7 @@ class TitleCoverShrinkTests(unittest.TestCase):
     def test_cover_full_14_char_line_shrinks(self):
         ass = distribute.cover_ass("A" * 14)  # 14*0.62*118 = 1024px
         cover = _dialogue(ass, "Cover")
-        self.assertIn("\\fs110", cover)
+        self.assertIn("\\fs87", cover)
         _assert_lines_fit(self, cover, 118, 960)
 
     def test_cinema_drawtext_fontsize_by_length(self):

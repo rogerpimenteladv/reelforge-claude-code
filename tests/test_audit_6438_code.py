@@ -58,13 +58,13 @@ class TitleSubtitleTests(unittest.TestCase):
                                title_y + lines * 84)
 
     def test_subtitle_accounts_for_shrunk_line_fs(self):
-        # A 20-char line shrinks to fs77 on a 1080 canvas; the
+        # A 20-char line shrinks to fs61 (per-glyph units) on a 1080 canvas; the
         # subtitle offset must use the shrunk height, not fs84.
         ass = to_title_ass("A" * 20, subtitle="sub")
-        self.assertIn(r"{\fs77}", ass)
+        self.assertIn(r"{\fs61}", ass)
         self.assertEqual(style_margin_v(ass, "Subtitle"),
                          style_margin_v(ass, "Title")
-                         + math.ceil(77 * 1.2) + 24)
+                         + math.ceil(61 * 1.2) + 24)
 
 
 class BarChartRowTests(unittest.TestCase):

@@ -1,5 +1,36 @@
 # Changelog
 
+## 6.4.39
+
+- Audit loop (6 parallel fronts; docs and publication clean at
+  6.4.38 — main = release = PyPI = Pages verified live; CI #75 red,
+  same known cause: hardened local workflows cannot be pushed
+  through the GitHub integration (no workflows permission) while
+  guard tests require them on the remote; Publish #43 green;
+  dependabot #6/#7/#8 open). Code 8: per-glyph width model
+  (_text_units: CJK/fullwidth 1.0em, capitals 0.78, W 1.11) replaces
+  len()*0.62 in captions/title/cover/motion/kinetic/callout, title
+  card scales type with canvas height and refuses blocks overlapping
+  the brand/safe zone, caption events clamp globally across groups
+  (kinetic simultaneous words too), combining-mark-only search terms
+  raise instead of returning the whole library, forged Segment
+  zoom/start revalidated, doctor probes drawbox/boxblur/trim/atrim/
+  apad/scale/crop/pad/split/asplit, cinema xfade offset in ms,
+  `init .` names the project from the resolved folder, CMX3600
+  refuses >999 events suggesting FCPXML. Dashboard 5: equivalent
+  prompt pre-checks assets/music.mp3 before the pause, scenes.json
+  fetch shape-guarded into the CLI fallback, modals lock body
+  scroll, sceneMore label shows the real remainder PT/EN, Studio
+  card lists all jobs. Plugin 8: Setup no false-green on PATH or
+  version (check and -Install), fish_add_path --move, profile
+  repair only touches marker-adjacent exports, Python selection
+  prefers non-venv, curl|bash stdin protection (</dev/null,
+  pip --no-input), credential redaction to the last @ in the token,
+  PATH broadcast return checked, scripts candidate must be
+  executable, QA hook fires through stdbuf/setsid/xargs/find -exec.
+  Guards tests/test_audit_6439_{code,dashboard,plugin}.py;
+  1007 tests.
+
 ## 6.4.38
 
 - Audit loop (6 parallel fronts; publication clean at 6.4.37 — main =

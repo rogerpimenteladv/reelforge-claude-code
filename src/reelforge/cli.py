@@ -489,7 +489,11 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                     "gradients": False, "loudnorm": False,
                     "sidechaincompress": False, "drawtext": False,
                     "subtitles": False, "xfade": False, "overlay": False,
-                    "amix": False, "adelay": False, "concat": False}
+                    "amix": False, "adelay": False, "concat": False,
+                    "drawbox": False, "boxblur": False, "trim": False,
+                    "atrim": False, "apad": False, "scale": False,
+                    "crop": False, "pad": False, "split": False,
+                    "asplit": False}
     ffmpeg_ok = bool(checks["ffmpeg"]) and not any(
         m.startswith("ffmpeg") for m in missing)
     if ffmpeg_ok:
@@ -511,12 +515,14 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
             or "subtitles" in filter_names)
         for name in ("gradients", "loudnorm", "sidechaincompress",
                      "drawtext", "subtitles", "xfade", "overlay",
-                     "amix", "adelay", "concat"):
+                     "amix", "adelay", "concat", "drawbox", "boxblur",
+                     "trim", "atrim", "apad", "scale", "crop", "pad",
+                     "split", "asplit"):
             capabilities[name] = rc_fil == 0 and name in filter_names
     checks["capabilities"] = capabilities
     # Only a probed FFmpeg can be missing capabilities: a present but
     # broken binary already reports "ffmpeg (-version failed)" and
-    # must not also duplicate all 13 capability names into missing.
+    # must not also duplicate every capability name into missing.
     for name, present in capabilities.items():
         if not present and ffmpeg_ok:
             missing.append(name)
@@ -579,7 +585,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     for folder in ("input", "work", "output", "assets"):
         (root / folder).mkdir(parents=True, exist_ok=True)
         (root / folder / ".gitkeep").touch(exist_ok=True)
-    project = dict(PROJECT_TEMPLATE, name=slugify(root.name))
+    project = dict(PROJECT_TEMPLATE, name=slugify(root.resolve().name))
     dump_json(project, root / "project.json")
     atomic_write_text(CLAUDE_PROJECT_NOTES, root / "CLAUDE.md")
     atomic_write_text(

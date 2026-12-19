@@ -265,6 +265,12 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
             f"{str(title)[:80]!r}")
     edl = _with_timeline(edl)
     _validated_source(edl)
+    if len(edl.get("segments", [])) > 999:
+        # CMX3600 event numbers are a fixed 3-digit field; a
+        # 4-digit event corrupts every downstream parser.
+        raise ValueError(
+            f"CMX3600 supports at most 999 events, this EDL has "
+            f"{len(edl['segments'])} segments; export FCPXML instead")
     # strip_c0 first (ESC/NUL/etc. smuggle terminal escapes and
     # corrupt the EDL), then CR/LF — strip_c0 keeps those for the
     # caller to map, and a raw newline would forge EDL lines.

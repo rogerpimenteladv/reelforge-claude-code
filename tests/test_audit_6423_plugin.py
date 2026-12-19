@@ -106,7 +106,7 @@ class TestInstallers6423(unittest.TestCase):
 
     def test_doctor_failure_keeps_instructions_and_incomplete(self):
         sh = read("install.sh")
-        self.assertIn('"$EXPECTED" doctor || DOCTOR_EXIT=$?', sh)
+        self.assertIn('"$EXPECTED" doctor </dev/null || DOCTOR_EXIT=$?', sh)
         self.assertNotIn('\n"$EXPECTED" doctor\n', sh)
         self.assertIn('note_incomplete "reelforge doctor failed', sh)
         # Instructions print after the doctor call, before INCOMPLETE exit.
@@ -148,8 +148,8 @@ class TestInstallers6423(unittest.TestCase):
 
     def test_brew_install_failures_actionable(self):
         sh = read("install.sh")
-        self.assertIn('"$BREW" install python@3.12 || {', sh)
-        self.assertIn('"$BREW" install ffmpeg || {', sh)
+        self.assertIn('"$BREW" install python@3.12 </dev/null || {', sh)
+        self.assertIn('"$BREW" install ffmpeg </dev/null || {', sh)
         self.assertIn("brew doctor", sh)
 
     def test_render_example_checks_ffprobe_too(self):

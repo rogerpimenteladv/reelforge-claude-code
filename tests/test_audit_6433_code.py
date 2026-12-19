@@ -18,7 +18,8 @@ from reelforge.audio_mix import build_mix_command
 from reelforge.broll import build_broll_command, scan_catalog
 from reelforge.cli import main as cli_main
 from reelforge.core import (
-    MAX_SEGMENTS, MAX_WORDS, Segment, Word, plan_keep_segments,
+    MAX_SEGMENTS, MAX_WORDS, Segment, Word, _text_units,
+    plan_keep_segments,
     remap_words, to_ass, to_srt, validate_windows_output_path,
 )
 from reelforge.mcp_server import call_tool, handle
@@ -78,7 +79,7 @@ class LongWordFitTest(unittest.TestCase):
                               prefix="R$ " * 3, suffix=" reais")
         dialogue = _dialogue(counter)
         text = dialogue.split("}", 1)[-1]
-        self.assertLessEqual(len(text) * 0.62 * _fs_of(dialogue) * 1.18,
+        self.assertLessEqual(_text_units(text) * _fs_of(dialogue) * 1.18,
                              1080 - 80 + 1)
         dialogue = next(line for line in callout_ass("A" * 40).splitlines()
                         if "A" * 40 in line)

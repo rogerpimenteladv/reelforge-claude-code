@@ -17,7 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .core import (PRESETS, Segment, check_command_length,
+from .core import (MAX_TIMELINE_SECONDS, PRESETS, Segment,
+                   check_command_length,
                    cleanup_filter_scripts,
                    filter_complex_args, finite_float, local_input_args,
                    materialize_filter_scripts, validate_local_path,
@@ -341,12 +342,22 @@ def build_filter_graph(
             if not isinstance(_seg, Segment):
                 raise ValueError(
                     f"segments[{_i}] must be a Segment: {_seg!r}")
-            for _f in ("start", "end"):
+            for _f in ("start", "end", "zoom"):
                 _v = getattr(_seg, _f)
                 if isinstance(_v, bool) \
                         or not isinstance(_v, (int, float)):
                     raise ValueError(
                         f"segments[{_i}].{_f} must be a number: {_v!r}")
+                # Forged/mutated segments (object.__setattr__) skip
+                # __post_init__: re-check finitude and ranges here,
+                # or zoom=inf crashed raw and start=nan reached
+                # the filter graph.
+                finite_float(_v, field=f"segments[{_i}].{_f}")
+            if _seg.start < 0 or _seg.end > MAX_TIMELINE_SECONDS \
+                    or not 1.0 <= _seg.zoom <= 4.0:
+                raise ValueError(
+                    f"segments[{_i}] out of range (0 <= start < end "
+                    f"<= 7d, zoom 1-4): {_seg!r}")
             if round(float(_seg.end), 3) <= round(float(_seg.start), 3):
                 raise ValueError(
                     f"segments[{_i}] {_seg.start}-{_seg.end}s is "

@@ -63,12 +63,21 @@ if [ -n "$VIRTUAL_ENV" ]; then
   echo "and rerun for a permanent user install."
   VENV_INSTALL=1
 else
-  # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default.
+  # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default,
+  # and a permanent Python over a venv one: a venv python3.12 on PATH
+  # (VIRTUAL_ENV unset) used to win over a brew python3.11 and end
+  # INCOMPLETE. Venv candidates are only a last resort.
+  PY_FALLBACK=""
   for cand in python3.12 python3.11 python3; do
     if command -v "$cand" >/dev/null && env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-      PY="$cand"; break
+      if env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)' 2>/dev/null; then
+        PY="$cand"; break
+      elif [ -z "$PY_FALLBACK" ]; then
+        PY_FALLBACK="$cand"
+      fi
     fi
   done
+  [ -n "$PY" ] || PY="$PY_FALLBACK"
 fi
 # A venv can be on PATH without VIRTUAL_ENV set (activated in another
 # shell, or python3.12 pointing into one): detect by prefix, not env var,
@@ -92,7 +101,7 @@ else
   need_brew "Python 3.11+"
   # Pin 3.12: it is the newest line the [transcribe] extra
   # (faster-whisper) reliably ships wheels for.
-  "$BREW" install python@3.12 || {
+  "$BREW" install python@3.12 </dev/null || {
     echo "ERROR: 'brew install python@3.12' failed (see Homebrew output above)."
     echo "Fix Homebrew (brew doctor), or install Python 3.11+ manually, then rerun the installer."
     exit 1
@@ -118,7 +127,7 @@ if [ -n "${VENV_INSTALL:-}" ]; then
 fi
 if ! ffmpeg_ok; then
   need_brew "FFmpeg (ffmpeg + ffprobe)"
-  "$BREW" install ffmpeg || {
+  "$BREW" install ffmpeg </dev/null || {
     echo "ERROR: 'brew install ffmpeg' failed (see Homebrew output above)."
     echo "Fix Homebrew (brew doctor), or install FFmpeg (ffmpeg + ffprobe) manually, then rerun the installer."
     exit 1
@@ -148,7 +157,7 @@ if ! git_ok; then
   echo "Git not usable: the Claude Code plugin marketplace clones via Git."
   find_brew
   if [ -n "$BREW" ]; then
-    "$BREW" install git || true
+    "$BREW" install git </dev/null || true
     find_brew
   else
     echo "Install the Command Line Tools (xcode-select --install) or Homebrew + git, then rerun."
@@ -176,7 +185,7 @@ if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages
 for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
-    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^/@]*@#://***@#g')"
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g')"
     echo "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun."
   fi
 done
@@ -189,7 +198,7 @@ show_pip_config() {
     && PIP_CONFIG_PROBE_OK=1 || PIP_CONFIG_PROBE_OK=0
   if [ -n "$PIP_CONFIG_LIST" ]; then
     echo "WARNING: pip config file settings are in effect for $PY:"
-    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^/@]*@#://***@#g'
+    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g'
     echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
   fi
 }
@@ -198,7 +207,7 @@ show_pip_config
 pip_major() { env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
 PIP_MAJOR="$(pip_major)"
 if [ -z "$PIP_MAJOR" ]; then
-  env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m ensurepip --upgrade || {
+  env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m ensurepip --upgrade </dev/null || {
     echo "ERROR: pip is missing and ensurepip failed for $PY."
     echo "Repair that Python (brew install python@3.12, or deactivate the venv) and rerun."
     exit 1
@@ -211,8 +220,8 @@ if [ -z "$PIP_MAJOR" ]; then
 fi
 if [ "$PIP_MAJOR" -lt 23 ]; then
   echo "pip $PIP_MAJOR is older than 23 - upgrading it first..."
-  env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --upgrade $PIP_BREAK pip 2>/dev/null \
-    || env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --upgrade pip \
+  env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade $PIP_BREAK pip </dev/null 2>/dev/null \
+    || env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade pip </dev/null \
     || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
 fi
 # Prefer the [transcribe] extra, but never abort the core install if it
@@ -227,7 +236,7 @@ PIP_OUT=""
 pip_install() {
   # Capture output so the failure can be classified; echo it either
   # way so the original pip error is never swallowed.
-  PIP_OUT="$(env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --upgrade $PIP_BREAK "$1" 2>&1)" && pip_status=0 || pip_status=$?
+  PIP_OUT="$(env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade $PIP_BREAK "$1" </dev/null 2>&1)" && pip_status=0 || pip_status=$?
   printf '%s\n' "$PIP_OUT"
   return $pip_status
 }
@@ -249,10 +258,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.38"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.39"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.38 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.39 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -263,15 +272,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.38\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.39\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.38"; then
+  if pip_install "reelforge-claude-code==6.4.39"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.38 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.39 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.38"
+    pip_fail_incomplete "reelforge-claude-code==6.4.39"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -283,7 +292,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.38"
+PIN = "6.4.39"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -291,7 +300,8 @@ except Exception:
     pass
 cands.append(os.path.join(site.getuserbase(), "bin"))
 existing = [c for c in dict.fromkeys(cands)
-            if c and os.path.isfile(os.path.join(c, "reelforge"))]
+            if c and os.path.isfile(os.path.join(c, "reelforge"))
+            and os.access(os.path.join(c, "reelforge"), os.X_OK)]
 # Prefer the candidate whose reelforge actually reports the pinned
 # version: a stale install in an earlier candidate dir must not win
 # over the one pip just installed. Fall back to the first existing.
@@ -361,7 +371,10 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
     fi
     if [ "$LOGIN_SHELL" = "fish" ]; then
-      EXPORT_LINE="fish_add_path '$ESCAPED'"
+      # --move: without it an already-listed path keeps its old
+      # position in fish_user_paths, so the A/B/A order repair
+      # below never took effect for fish.
+      EXPORT_LINE="fish_add_path --move '$ESCAPED'"
     else
       EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
     fi
@@ -439,14 +452,22 @@ MARKER = "# ReelForge PATH (added by install.sh)"
 # export (POSIX or fish form), or any brew shellenv line (an old
 # prefix's shellenv after the export prepends that prefix last).
 EXPORT_RE = re.compile(r"^export PATH='(?:[^']|'\\'')*':\$PATH$")
-FISH_RE = re.compile(r"^fish_add_path '(?:[^'\\]|\\.)*'$")
+FISH_RE = re.compile(r"^fish_add_path (?:--move )?'([^'\\]|\\.)*'$")
 BREW_RE = re.compile(
     r"^(?:eval \"\$\((?:'(?:[^']|'\\'')*'|[^\s)]*brew[^\s)]*) shellenv\)\""
     r"|(?:'(?:[^']|'\\'')*brew(?:[^']|'\\'')*'|[^\s]*brew[^\s]*) shellenv \| source)$")
-def is_managed(text):
-    return bool(text) and (text in (export, brew)
-                           or EXPORT_RE.match(text) or FISH_RE.match(text)
-                           or BREW_RE.match(text))
+def is_managed_at(i):
+    text = lines[i].strip()
+    if not text:
+        return False
+    if text in (export, brew) or BREW_RE.match(text):
+        return True
+    # Only installer-written exports are managed: they sit directly
+    # under the ReelForge marker. A user's own intentional prepend
+    # later in the profile must keep the precedence they chose --
+    # treating it as managed moved our export after it.
+    return bool((EXPORT_RE.match(text) or FISH_RE.match(text))
+                and i > 0 and lines[i - 1].strip() == MARKER)
 def last_idx(target):
     # LAST occurrence decides precedence: a duplicate shellenv line
     # after the export still prepends brew after it in new terminals.
@@ -455,7 +476,7 @@ def last_idx(target):
     hits = [i for i, l in enumerate(lines) if l.strip() == target]
     return hits[-1] if hits else None
 def managed_last():
-    hits = [i for i, l in enumerate(lines) if is_managed(l.strip())]
+    hits = [i for i in range(len(lines)) if is_managed_at(i)]
     return hits[-1] if hits else None
 ei = last_idx(export)
 had_brew = last_idx(brew) is not None
@@ -557,16 +578,16 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.38" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.38 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.38; rerun the installer once 6.4.38 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.39" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.39 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.39; rerun the installer once 6.4.39 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.38)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.39)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
 DOCTOR_EXIT=0
-env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" doctor || DOCTOR_EXIT=$?
+env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" doctor </dev/null || DOCTOR_EXIT=$?
 if [ "$DOCTOR_EXIT" -ne 0 ]; then
   echo "WARNING: reelforge doctor failed (exit $DOCTOR_EXIT); see its output above."
   note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - install a full build (brew install ffmpeg) and make sure it precedes the lean one on PATH; then rerun 'reelforge doctor'."

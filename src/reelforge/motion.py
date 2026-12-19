@@ -12,7 +12,8 @@ import math
 import re
 from typing import Iterable
 
-from .core import Word, _collect_words, _fit_fs, ass_timestamp, strip_c0
+from .core import (Word, _collect_words, _fit_fs, _text_units,
+                   ass_timestamp, strip_c0)
 
 
 def _finite(value) -> bool:
@@ -43,11 +44,19 @@ def _fit_or_break(text: str, base: int, avail: float,
     """Fit one line; hard-break with \\N when even fs18 overflows
     (the _fit_fs floor otherwise spills off the plate/canvas)."""
     fs = _fit_fs(text, base, avail, factor=factor)
-    if len(text) * factor * fs <= avail:
+    if _text_units(text, factor) * fs <= avail:
         return text, fs
-    capacity = max(1, int(avail / (18 * factor)))
-    return "\\N".join(text[i:i + capacity]
-                       for i in range(0, len(text), capacity)), 18
+    capacity = max(factor, avail / 18)
+    chunks, chunk, chunk_units = [], "", 0.0
+    for ch in text:
+        ch_units = _text_units(ch, factor)
+        if chunk and chunk_units + ch_units > capacity:
+            chunks.append(chunk)
+            chunk, chunk_units = "", 0.0
+        chunk += ch
+        chunk_units += ch_units
+    chunks.append(chunk)
+    return "\\N".join(chunks), 18
 
 
 def _one_line(text: str, *, strip: bool = True) -> str:
@@ -338,9 +347,10 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
         line[i:i + _cap]
         for line in callout_text.split("\\N")
         for i in range(0, len(line), _cap))
-    longest = max(len(line) for line in callout_text.split("\\N"))
-    callout_fs = _fit_fs("x" * longest, 38, avail, factor=0.55)
-    label_w = longest * 0.55 * callout_fs
+    longest_line = max(callout_text.split("\\N"),
+                       key=lambda line: _text_units(line, 0.55))
+    callout_fs = _fit_fs(longest_line, 38, avail, factor=0.55)
+    label_w = _text_units(longest_line, 0.55) * callout_fs
     if label_w > width - 20:
         # Even fs18 cannot fit: centre it (hard-break already
         # bounded lines by wrap) instead of clamping off-canvas.
@@ -414,16 +424,25 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
             avail = width - 80
         display = clean.upper()
         size = _fit_fs(display, base_size, avail)
-        if len(display) * 0.62 * size > avail:
-            capacity = max(1, int(avail / (18 * 0.62)))
-            display = "\\N".join(
-                _esc(display[j:j + capacity])
-                for j in range(0, len(display), capacity))
+        if _text_units(display) * size > avail:
+            capacity = max(0.62, avail / 18)
+            chunks, chunk, chunk_units = [], "", 0.0
+            for ch in display:
+                ch_units = _text_units(ch)
+                if chunk and chunk_units + ch_units > capacity:
+                    chunks.append(chunk)
+                    chunk, chunk_units = "", 0.0
+                chunk += ch
+                chunk_units += ch_units
+            chunks.append(chunk)
+            display = "\\N".join(_esc(c) for c in chunks)
             size = 18
         else:
             display = _esc(display)
         end = max(word.end, word.start + 0.28)
-        if i + 1 < len(words) and words[i + 1].start > word.start:
+        if i + 1 < len(words):
+            # Simultaneous starts included: two centre events up at
+            # once overlap; clamp to the next start (0.01 floor).
             end = min(end, max(words[i + 1].start, word.start + 0.01))
         if style == "impact":
             angle = (-4, 3, -2, 4)[i % 4] if emphatic else 0

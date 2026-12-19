@@ -150,6 +150,10 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
     if category is None:
         return [dict(p) for p in PROMPTS]
     needle = _fold(category)
+    if not needle.strip():
+        raise ValueError(
+            "prompt category has no searchable characters: "
+            f"{category[:160]!r}")
     return [dict(p) for p in PROMPTS
             if needle in _fold(p["category"])]
 
@@ -186,6 +190,10 @@ def search_prompts(term: str) -> list[dict[str, str]]:
         raise ValueError(
             f"prompt search term too long: {len(term)} chars (cap 200)")
     needle = _fold(term)
+    if not needle.strip():
+        raise ValueError(
+            f"prompt search term has no searchable characters: "
+            f"{term[:160]!r}")
     return [
         dict(p)
         for p in PROMPTS
