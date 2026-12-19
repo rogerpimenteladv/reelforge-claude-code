@@ -71,14 +71,22 @@ else
   need_brew "Python 3.11+"
   # Pin 3.12: it is the newest line the [transcribe] extra
   # (faster-whisper) reliably ships wheels for.
-  "$BREW" install python@3.12
+  "$BREW" install python@3.12 || {
+    echo "ERROR: 'brew install python@3.12' failed (see Homebrew output above)."
+    echo "Fix Homebrew (brew doctor), or install Python 3.11+ manually, then rerun the installer."
+    exit 1
+  }
   find_brew
   PY="$("$BREW" --prefix python@3.12)/bin/python3.12"
   [ -x "$PY" ] || PY="$("$BREW" --prefix)/bin/python3"
 fi
 if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
   need_brew "FFmpeg (ffmpeg + ffprobe)"
-  "$BREW" install ffmpeg
+  "$BREW" install ffmpeg || {
+    echo "ERROR: 'brew install ffmpeg' failed (see Homebrew output above)."
+    echo "Fix Homebrew (brew doctor), or install FFmpeg (ffmpeg + ffprobe) manually, then rerun the installer."
+    exit 1
+  }
   # The prefix may only now be on PATH (clean Mac): refresh before
   # verifying, so a successful install is not reported as missing.
   find_brew
@@ -142,15 +150,15 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.22" \
-   && ! { echo "Pinned 6.4.22 not installable yet; trying latest [transcribe]..."; \
+if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.23" \
+   && ! { echo "Pinned 6.4.23 not installable yet; trying latest [transcribe]..."; \
           "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.22\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.23\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.22" \
+  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.23" \
     || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -206,13 +214,20 @@ if [ "$RESOLVED" != "$EXPECTED" ]; then
   exit 1
 fi
 INSTALLED_VERSION="$("$EXPECTED" --version)"
-if [ "$INSTALLED_VERSION" != "6.4.22" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.22 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.22; rerun the installer once 6.4.22 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.23" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.23 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.23; rerun the installer once 6.4.23 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.22)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.23)."
 fi
-"$EXPECTED" doctor
+# Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
+# instructions below and the INCOMPLETE summary must still print.
+DOCTOR_EXIT=0
+"$EXPECTED" doctor || DOCTOR_EXIT=$?
+if [ "$DOCTOR_EXIT" -ne 0 ]; then
+  echo "WARNING: reelforge doctor failed (exit $DOCTOR_EXIT); see its output above."
+  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): fix the items it reported, then rerun 'reelforge doctor'."
+fi
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
 echo "then:                 /plugin install reelforge-claude-code@reelforge"
@@ -222,10 +237,15 @@ echo "  codex mcp add reelforge -- $EXPECTED mcp"
 echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"
 echo "shell PATH or ~/.zprofile, so plain 'reelforge' may not resolve inside it.)"
 echo "and copy AGENTS.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
-echo "IMPORTANT: close and REOPEN Claude Code Desktop / Codex Desktop now. The MCP server"
-echo "calls plain 'reelforge' from the app's PATH, and an already-open app (or one launched"
-echo "from Finder, which may not read ~/.zprofile or see /opt/homebrew/bin) will not find it"
-echo "until it is reopened after this install."
+echo "Claude Code (MCP, absolute path): the plugin .mcp.json calls plain 'reelforge',"
+echo "which a Finder/launchd-launched app may not resolve (it does not read ~/.zprofile"
+echo "or inherit your shell PATH). Register the server with the absolute path instead:"
+echo "  claude mcp add reelforge -- $EXPECTED mcp"
+echo "IMPORTANT: close and reopen Claude Code Desktop / Codex Desktop now so an"
+echo "already-open app picks up the new PATH/registration - but reopening alone does"
+echo "NOT guarantee a Finder-launched app sees ~/.zprofile; if plain 'reelforge' still"
+echo "does not resolve inside the app, use the absolute-path MCP registration above"
+echo "(Claude and Codex) or launch the app from a terminal where 'reelforge' resolves."
 echo "Then open Claude Code Desktop or Codex Desktop and choose mode 1, 2 or 3."
 if [ -n "$INCOMPLETE" ]; then
   echo ""

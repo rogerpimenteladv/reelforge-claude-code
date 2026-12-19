@@ -75,11 +75,11 @@ PROVIDERS = {
 def consent_manifest(*, speaker: str, owner: str, purpose: str,
                      sample: str, commercial: bool = False) -> dict[str, Any]:
     """A consent record that must exist before any clone is generated."""
-    if not speaker.strip() or not owner.strip() or not purpose.strip():
-        raise ValueError("speaker, owner and purpose are required for voice consent")
     if not isinstance(speaker, str) or not isinstance(owner, str) \
             or not isinstance(purpose, str) or not isinstance(sample, str):
         raise ValueError("speaker, owner, purpose and sample must be strings")
+    if not speaker.strip() or not owner.strip() or not purpose.strip():
+        raise ValueError("speaker, owner and purpose are required for voice consent")
     if not sample.strip():
         raise ValueError("a reference sample path is required for voice consent")
     from .core import validate_local_path
@@ -216,9 +216,9 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
 def provider_plan(provider: str, *, sample: str, script: str,
                   output: str = "output/voice.wav", language: str = "pt") -> dict[str, Any]:
     """Exact commands/payloads to synthesize ``script`` in the cloned voice."""
-    if provider not in PROVIDERS:
+    if not isinstance(provider, str) or provider not in PROVIDERS:
         raise ValueError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
-    if not sample.strip():
+    if not isinstance(sample, str) or not sample.strip():
         raise ValueError("voice plan needs a non-empty --sample reference path")
     from .core import validate_local_path, validate_output_extension
     validate_local_path(sample, label="voice sample")
@@ -230,6 +230,18 @@ def provider_plan(provider: str, *, sample: str, script: str,
         raise ValueError(f"language must be a short language code: {language!r}")
     info = PROVIDERS[provider]
     chunks = segment_script(script)
+    # The join step writes `output` by concatenating work/voice-NNN.wav
+    # chunks: an output that IS one of those chunks (or the list file,
+    # or the sample) would be overwritten/truncated by its own join.
+    _out = Path(output).resolve()
+    _reserved = {Path(f"work/voice-{c['index']:03d}.wav").resolve()
+                 for c in chunks}
+    _reserved.add(Path("work/voice-list.txt").resolve())
+    _reserved.add(Path(sample).resolve())
+    if _out in _reserved:
+        raise ValueError(
+            f"voice output {output!r} collides with a synthesis chunk, "
+            "the join list or the sample; choose another output path")
     sample_exists = Path(sample).is_file()
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,

@@ -1,6 +1,6 @@
 ---
 name: voice-clone
-tools: Bash(reelforge voice:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Write(work/**), Write(output/**), Grep, Glob
+tools: Bash(reelforge voice:*), PowerShell(reelforge voice:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Write(work/**), Write(output/**), Glob
 description: Clones the authorized voice, segments narration, verifies intelligibility.
 ---
 

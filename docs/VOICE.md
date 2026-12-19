@@ -60,10 +60,12 @@ What you must provide (none of this ships with ReelForge):
 Usage:
   python openvoice_convert.py --reference input/voz.wav \
       --converter-dir checkpoints_v2/converter \
-      --base-dir work/base --out-dir work/voice
+      --base-dir work/base --out-dir work
 Expects work/base/voice-000.wav, voice-001.wav, ... (one per chunk,
-as named in work/voice-plan.json) and writes the converted files with
-the same names into --out-dir. Template only: verify class/function
+as named in work/voice-plan.json) and writes the converted files as
+work/voice-000.wav, work/voice-001.wav, ... — the exact paths the
+plan's join_command reads (work/voice-list.txt lists voice-000.wav,
+... relative to work/). Template only: verify class/function
 names against the OpenVoice version you installed.
 """
 import argparse
@@ -79,7 +81,7 @@ def main() -> None:
     ap.add_argument("--converter-dir", required=True,
                     help="folder with config.json + checkpoint.pth")
     ap.add_argument("--base-dir", default="work/base")
-    ap.add_argument("--out-dir", default="work/voice")
+    ap.add_argument("--out-dir", default="work")
     ap.add_argument("--device", default="cpu")  # or "cuda" if available
     args = ap.parse_args()
 
@@ -110,13 +112,17 @@ if __name__ == "__main__":
     main()
 ```
 
-Then join the converted chunks in plan order (e.g. FFmpeg concat),
+Then join the converted chunks in plan order with the plan's
+join_command (FFmpeg concat over work/voice-list.txt),
 mix under the edit, re-caption, and label the result as synthetic —
 same consent and disclosure rules as every other provider. If the
 upstream API differs in your installed version, fix the template to
 match upstream; ReelForge does not vendor or patch OpenVoice.
 
 Quality truth: clone fidelity depends on the model, the sample and the
-language. ReelForge guarantees the workflow, consent and QA — not that a
+language. ReelForge provides the workflow and QA tooling; consent
+is procedural — the plan flags `requires_consent_manifest`, but the
+CLI does not verify that a consent manifest exists before you run
+the provider commands. ReelForge does not guarantee that a
 clone is indistinguishable from the person, and it must never be used to
 impersonate anyone.

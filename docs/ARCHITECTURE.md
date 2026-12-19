@@ -41,7 +41,8 @@ source ─────────────► metadata ───────
   `voice` (consent, sample QA, provider plans), `three_d`
   (Three.js/Blender), `tracking`/`retakes`/`audio_mix`,
   `cinema` (52 product-film templates), `styles` (24 recipes),
-  `qa` (approval sheet + self-check), `distribute` (cover/SEO/export),
+  `qa` (approval + self-check + timeline export), `distribute`
+  (cover/SEO),
   `prompts`/`prompts_extra`/`scenes` (868 counted prompts/scenes),
   `benchmark`, `ecosystem` (13 companion repos, 3 modes) and
   `mcp_server` (9 tools over stdio).

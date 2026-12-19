@@ -21,6 +21,12 @@ CYAN = "&H00FFFF00"
 DARK = "&H1A101010"
 
 
+def _require_text(value: object, label: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a string: {value!r}")
+    return value
+
+
 def _esc(text: str) -> str:
     return (strip_c0(text).replace("\t", " ")
             .replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
@@ -62,6 +68,12 @@ def _timing(start: float, duration: float, width: int, height: int) -> None:
 
 def format_pt_br(value: float, decimals: int = 0) -> str:
     """1234567.89 -> '1.234.567,89' (thousands '.', decimal ',')."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not math.isfinite(value):
+        raise ValueError(f"value must be a finite number: {value!r}")
+    if isinstance(decimals, bool) or not isinstance(decimals, int) \
+            or not 0 <= decimals <= 10:
+        raise ValueError(f"decimals must be an integer 0-10: {decimals!r}")
     text = f"{value:,.{decimals}f}"  # en-US grouping first
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
@@ -75,6 +87,8 @@ def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
 def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: float = 4.0,
                     width: int = 1080, height: int = 1920) -> str:
     """Animated name/role card sliding in from the left, safe-zone aware."""
+    _require_text(name, "lower-third name")
+    _require_text(role, "lower-third role")
     if not name.strip():
         raise ValueError("lower-third name must not be empty")
     _timing(start, duration, width, height)
@@ -107,8 +121,12 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
                 prefix: str = "", suffix: str = "", decimals: int = 0,
                 width: int = 1080, height: int = 1920) -> str:
     """Count-up number card (money, percent, days) with easing steps."""
+    _require_text(label, "counter label")
+    _require_text(prefix, "counter prefix")
+    _require_text(suffix, "counter suffix")
     _timing(start, duration, width, height)
-    if not math.isfinite(target) or abs(target) > 1e15:
+    if isinstance(target, bool) or not isinstance(target, (int, float)) \
+            or not math.isfinite(target) or abs(target) > 1e15:
         raise ValueError(f"counter target must be finite within +-1e15: {target!r}")
     if isinstance(decimals, bool) or not isinstance(decimals, int) \
             or not 0 <= decimals <= 4:
@@ -135,8 +153,11 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
 def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 0.0,
                   duration: float = 5.0, width: int = 1080, height: int = 1920) -> str:
     """Animated horizontal bar chart drawn with ASS vector shapes."""
+    _require_text(title, "chart title")
     if not title.strip():
         raise ValueError("chart title must not be empty")
+    if not isinstance(items, (list, tuple)):
+        raise ValueError(f"bar chart items must be a list: {items!r}")
     if not items:
         raise ValueError("bar chart needs at least one item")
     _timing(start, duration, width, height)
@@ -147,7 +168,10 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         raise ValueError(
             f"bar chart has {len(items)} items; at most {max_rows} rows "
             "fit above the bottom safe zone")
-    for label, value in items:
+    for item in items:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            raise ValueError(f"bar chart item must be (label, value): {item!r}")
+        label, value = item
         if not isinstance(label, str) or len(label) > 80:
             raise ValueError(f"bar chart label must be a string up to 80 chars: {label!r}")
         if not str(label).strip():
@@ -180,10 +204,14 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
 def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0.0,
                 duration: float = 3.0, width: int = 1080, height: int = 1920) -> str:
     """Pulsing callout ring + label pointing at a screen position (0..1)."""
+    _require_text(text, "callout text")
     if not text.strip():
         raise ValueError("callout text must not be empty")
     _timing(start, duration, width, height)
-    if not (math.isfinite(x) and math.isfinite(y)) or not 0 <= x <= 1 \
+    if isinstance(x, bool) or isinstance(y, bool) \
+            or not isinstance(x, (int, float)) \
+            or not isinstance(y, (int, float)) \
+            or not (math.isfinite(x) and math.isfinite(y)) or not 0 <= x <= 1 \
             or not 0 <= y <= 1:
         raise ValueError(f"callout x/y must be within 0-1: x={x!r} y={y!r}")
     cx, cy = int(width * x), int(height * y)
@@ -219,7 +247,8 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     Styles: ``impact`` (center pops), ``cascade`` (words fall into place),
     ``orbit`` (words arc around center), ``minimal`` (quiet fades).
     """
-    if style not in {"impact", "cascade", "orbit", "minimal"}:
+    if not isinstance(style, str) \
+            or style not in {"impact", "cascade", "orbit", "minimal"}:
         raise ValueError("kinetic style must be impact, cascade, orbit or minimal")
     from .core import _check_canvas
     _check_canvas(width, height)

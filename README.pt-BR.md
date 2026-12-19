@@ -17,6 +17,8 @@ arquivo que você lê, compara e versiona no Git.
 [Guia do Studio](docs/STUDIO.md) · [Benchmark](docs/BENCHMARK.md) · [Biblioteca de cenas](docs/SCENE-LIBRARY.md) · [Banco de prompts](docs/PROMPT-BANK.md) · [Comparação honesta](docs/COMPARISON.md) ·
 [Brainstorm](docs/BRAINSTORM.md) · [Fluxo completo](docs/FLOW.md) · [Ecossistema](docs/ECOSYSTEM.md) · [Cinema](docs/CINEMA.md)
 
+<p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="Pipeline do ReelForge" width="100%"></p>
+
 ## Instalação
 
 ```text
@@ -143,7 +145,8 @@ ponto: **a timeline é código.**
   (`reelforge motion`, `reelforge kinetic`), empilháveis com
   `--overlay-ass` repetível.
 - **Motor de B-roll** — catálogo de assets com metadados sidecar,
-  casamento semântico por frase, manifesto de licenças e composição
+  casamento por palavras-chave da frase (tokens, sem embeddings),
+  manifesto de licenças e composição
   PiP/tela cheia/split (`reelforge broll scan|plan|render`).
 - **Studio de clone de voz** — manifesto de consentimento, QA da
   amostra WAV, segmentação do roteiro e planos exatos de provedores
@@ -177,9 +180,10 @@ ponto: **a timeline é código.**
   aplica nos passos de legenda, plano e mix — não são aplicados pelo
   `render --style` em si.
 - **Folha de aprovação + autocheck** (`reelforge approval`,
-  `reelforge qa`): um frame em cada corte para aprovar antes de
-  renderizar; pausas, hook, ritmo, fillers, tamanho da legenda,
-  loudness e orçamento de B-roll como evidência passa/falha.
+  `reelforge qa`): um frame por segmento (ponto médio) para aprovar
+  antes de renderizar; pausas, hook, ritmo, fillers e orçamento de
+  B-roll como evidência passa/falha, com alvos de tamanho da legenda
+  e loudness (checagem de parâmetro, não medidos).
 - **Exportação de timeline** (`reelforge export`): EDL CMX3600 e
   FCPXML para Premiere Pro / DaVinci Resolve.
 - **Capa + pacote SEO** (`reelforge cover`, `reelforge seo`):
@@ -205,7 +209,7 @@ ponto: **a timeline é código.**
 - **Dashboard interativo** — mapa do pipeline, simulador de legendas,
   construtor de comandos e banco de prompts pesquisável no GitHub
   Pages.
-- **Zero dependências Python** — só biblioteca padrão; o FFmpeg faz o
+- **Zero dependências no core** (extras opcionais: `[transcribe]`, `[tracking]`) — só biblioteca padrão; o FFmpeg faz o
   trabalho pesado. Os subcomandos que renderizam com FFmpeg (render/batch/broll/mix/tracking/cinema/extract-audio) exibem o comando exato com `--dry-run`; preview/approval extraem frames direto.
 
 ## Começo rápido (Windows)
@@ -264,15 +268,17 @@ puro e caminhos com barra normal. (`.venv/bin/reelforge` só vale se
 você mesmo criou um `.venv` — o fluxo do Mac não cria um.)
 
 ## Fluxo completo (passo a passo)
-Instalar dentro do app (Claude Code Desktop ou Codex Desktop, Windows
-ou Mac) -> primeira interação oferece os 13 repositórios companheiros
+Instalador de máquina limpa primeiro se faltarem Git/Python/FFmpeg,
+depois instalar dentro do app (Claude Code Desktop ou Codex Desktop,
+Windows ou Mac) -> primeira interação oferece os 13 repositórios companheiros
 (você escolhe, licenças conferidas) -> escolha 1 de 3 modos:
 1) Referência + narração + clonagem de voz; 2) Editar com referência;
 3) Editar do zero (24 estilos, 52 templates cinema, 768 cenas).
 Envie só o que o modo pede; o agente analisa, constrói para superar
 as referências (matriz de superioridade medida no loop de QA, nunca
 garantida), renderiza e roda o loop de QA até passar (subagentes no
-Claude Code; no Codex, o mesmo fluxo via `AGENTS.md` + MCP).
+Claude Code; no Codex, o mesmo fluxo via `AGENTS.md` + MCP) ->
+vídeo final + pacote de legenda.
 Sequência completa: [docs/FLOW.md](docs/FLOW.md).
 
 ## Transcrição
@@ -309,7 +315,7 @@ tests/                Testes unitários (python -m unittest discover -s tests)
 
 ## Status honesto
 
-O ReelForge está na **v6.4.22**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 313 testes passando.
+O ReelForge está na **v6.4.23**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 384 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,
@@ -323,7 +329,10 @@ ASS empilhadas, PiP de B-roll e render de capa são cobertos por testes
 unitários da construção dos comandos, não por render ponta a ponta
 automatizado no CI). Fidelidade de
 voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU; o
-ReelForge garante workflow, consentimento, QA e pipeline de render.
+ReelForge garante workflow, QA e pipeline de render; o
+consentimento é procedimental (o plano de voz marca
+`requires_consent_manifest`, mas a CLI não verifica se o manifesto
+existe).
 Veja a [comparação honesta](docs/COMPARISON.md) com HyperFrames,
 OpenMotion, video-shotcraft e amigos: não alegamos tê-los superado no
 geral — alegamos o nicho Claude Code + Codex Desktop (Windows e Mac)

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "H=\"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\"; if command -v py >/dev/null 2>&1 && py -3 \"$H\" 2>/dev/null; then :; else for c in python3 python; do p=$(command -v $c 2>/dev/null) || continue; case \"$p\" in *WindowsApps*) continue;; /usr/bin/python3) xcode-select -p >/dev/null 2>&1 || continue;; esac; \"$p\" \"$H\" 2>/dev/null && break; done; fi; true"
+            "command": "H=\"${CLAUDE_PLUGIN_ROOT}/hooks/qa_reminder.py\"; IN=$(cat); if command -v py >/dev/null 2>&1 && printf '%s' \"$IN\" | py -3 \"$H\" 2>/dev/null; then :; else for c in python3 python; do p=$(command -v $c 2>/dev/null) || continue; case \"$p\" in *WindowsApps*) continue;; /usr/bin/python3) xcode-select -p >/dev/null 2>&1 || continue;; esac; printf '%s' \"$IN\" | \"$p\" \"$H\" 2>/dev/null && break; done; fi; true"
           }
         ]
       }

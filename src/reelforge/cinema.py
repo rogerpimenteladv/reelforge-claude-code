@@ -97,6 +97,8 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
             "(0.5s crossfade between scenes)")
     if not isinstance(title, str) or not title.strip():
         raise ValueError("cinema title must be a non-empty string")
+    if len(title) > 200:
+        raise ValueError(f"cinema title too long: {len(title)} chars (cap 200)")
     if templates is not None and (not isinstance(templates, list)
             or not templates
             or not all(isinstance(t, str) and t.strip() for t in templates)):
@@ -216,20 +218,29 @@ def render_command(plan: dict, output: str) -> list[str]:
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="cinema output")
+    from .core import filter_complex_args
     return ["ffmpeg", "-nostdin", "-hide_banner", "-y",
-            "-filter_complex", ffmpeg_filtergraph(plan),
+            *filter_complex_args(ffmpeg_filtergraph(plan)),
             "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-r", "30",
             ("./" + output if output.startswith("-") else output)]
 
 def html_player(plan: dict) -> str:
-    if not isinstance(plan, dict) or not plan.get("scenes") \
+    if not isinstance(plan, dict) \
+            or not isinstance(plan.get("scenes"), list) or not plan["scenes"] \
+            or not all(isinstance(scene, dict) for scene in plan["scenes"]) \
+            or isinstance(plan.get("duration"), bool) \
             or not isinstance(plan.get("duration"), (int, float)) \
             or not math.isfinite(plan["duration"]) or plan["duration"] <= 0:
         raise ValueError("cinema plan needs scenes and a finite positive duration")
     if len(plan["scenes"]) > len(TEMPLATES) or not isinstance(plan.get("title"), str):
         raise ValueError("cinema plan title/scenes are invalid")
-    data = json.dumps(plan, allow_nan=False).replace("</", "<\\/")
+    # Escape EVERY "<" (not just "</"): a title like "<!--<script>"
+    # otherwise breaks out of the script block / comment state.
+    data = (json.dumps(plan, allow_nan=False)
+            .replace("<", "\\u003c").replace(">", "\\u003e")
+            .replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     return ("<!doctype html><meta charset=utf-8><title>" + html.escape(plan["title"]) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"
             "<canvas id=c width=540 height=960 style='display:block;margin:auto;height:100vh'></canvas>"

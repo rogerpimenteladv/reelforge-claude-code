@@ -1,5 +1,43 @@
 # Changelog
 
+## 6.4.23
+
+- Audit loop (6 parallel fronts incl. CI; CI #60 and Publish #31 green
+  at 6.4.22, publication in sync; the other four fronts found 40
+  issues). Code: `tracking render` with audio was 100% broken (the
+  graph overwrote the `-filter_complex` token), doctor now fails on a
+  broken FFmpeg or missing libx264/libass/gradients/loudnorm/
+  sidechaincompress, retakes detection is no longer quadratic,
+  filter graphs over ~24k chars go through `-filter_complex_script`
+  (Windows 32k command-line limit), remaining UNC/size path
+  validation (captions overlay, tracking detections, broll catalog,
+  voice script, init/batch validate before any mkdir), ignored flags
+  rejected (captions SRT style flags, `scenes list <arg>`, unknown
+  prompt category, tracking --source + dimensions), EDL from another
+  video rejected, forged-JSON RecursionError and cumulative word cap,
+  HTML player `<!--<script>` title break, fit contain/blur with zoom,
+  MCP falsy mode, Windows reserved media names, cinema title cap,
+  FCPXML validation, voice join chunk protection, corrupt SFX
+  regeneration, forged ffprobe tolerance, public-API type checks.
+  Dashboard v46: builder fail-fast that actually fails fast
+  (PowerShell `$LASTEXITCODE` checks + preference restore, Mac
+  subshell), QA-off pause honesty, generated equivalent agent prompt,
+  one install order, safe preview time, PiP/title overlap warning,
+  caption gallery text fit, 3D/voice claim qualifiers, nested
+  interactive accessibility, prompt-bank provider-privacy qualifier.
+  Docs: b-roll keyword/token honesty (not semantic), QA targets not
+  measured evidence, studio checklist wording, voice consent
+  procedural qualifier + join paths, PT flow parity, Portuguese-first
+  scope, zero-dependencies-in-the-core, chapters shipped, module map.
+  Plugin/installers: PowerShell allowed-tools parity for
+  Windows-without-Git-Bash hosts, unrestricted Grep removed from
+  agents, honest MCP/PATH reopen guidance, Setup check-mode no
+  longer false-green, git/ffmpeg executed not just found, agent
+  tools match their bodies (orchestrator ecosystem/doctor,
+  reference-analyst probe/preview, skills frontmatter), doctor
+  failure preserves instructions + INCOMPLETE summary, venv-on-PATH
+  detection, junction-safe .venv removal, hook stdin buffering,
+  brew failure guidance, ffprobe check on Mac example.
 ## 6.4.22
 
 - Audit loop (6 parallel fronts incl. CI; CI #59 and Publish #30 green

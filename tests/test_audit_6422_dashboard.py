@@ -33,7 +33,7 @@ class Dashboard6422(unittest.TestCase):
     def test_builder_two_blocks_fail_fast_approval_pause(self):
         for needle in ['id="cmds1"', 'id="cmds2"', 'id="copyCmds1"',
                        'id="copyCmds2"', 'id="osSel"',
-                       "$ErrorActionPreference = 'Stop'", '"set -e"',
+                       "$ErrorActionPreference = 'Stop'", '"( set -e',
                        "PAUSA DE APROVAÇÃO", "work/approval.html"]:
             self.assertIn(needle, DASH, needle)
         self.assertNotIn('id="cmds"', DASH)
@@ -44,7 +44,7 @@ class Dashboard6422(unittest.TestCase):
                        "reelforge broll plan --catalog work/catalog.json",
                        "reelforge seo work/transcript.json --edl ${edl}",
                        "reelforge approval --source ${renderSource}",
-                       "reelforge preview ${current} --times 1,5,9 --out-dir work/preview-final",
+                       "reelforge preview ${current} --times 0.5 --out-dir work/preview-final",
                        "tipografia ASS manual para queimar sobre um frame"]:
             self.assertIn(needle, DASH, needle)
         self.assertNotIn("broll plan --folder", DASH)
@@ -139,7 +139,7 @@ class Dashboard6422(unittest.TestCase):
                      '"Copiar bloco 2":"Copy block 2"',
                      '"Fechar preview":"Close preview"']:
             self.assertIn(pair, DASH, pair)
-        self.assertIn("#copyCmds1,#copyCmds2,#play,#sceneMore", DASH)
+        self.assertIn("#copyCmds1,#copyCmds2,#copyAgentPrompt,#play,#sceneMore", DASH)
         for href in ['href="BENCHMARK.md"', 'href="COMPARISON.md"',
                      'href="PROMPT-BANK.md"']:
             self.assertIn(href, DASH, href)

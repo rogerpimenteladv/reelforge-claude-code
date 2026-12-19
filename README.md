@@ -167,7 +167,7 @@ not like, you edit one number and re-render. That is the whole point:
   agents and hook are Claude Code plugin components.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
   Windows, `install.sh` (brew) on Mac; both check/install Git, Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
-- **Zero Python dependencies** — standard library only; FFmpeg does the
+- **Zero dependencies in the core** (optional extras: `[transcribe]`, `[tracking]`) — standard library only; FFmpeg does the
   heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 - **Studio planner** — `reelforge studio` turns a transcript into a
   storyboard with per-scene jobs (hook, proof number, risk, B-roll, CTA),
@@ -176,8 +176,8 @@ not like, you edit one number and re-render. That is the whole point:
   animated charts, callouts, progress dots and four kinetic styles as
   deterministic ASS layers (`reelforge motion`, `reelforge kinetic`),
   stacked with repeatable `--overlay-ass`.
-- **B-roll engine** — asset catalog with sidecar metadata, semantic
-  phrase matching, license manifest and PiP/fullscreen/split compositing
+- **B-roll engine** — asset catalog with sidecar metadata, keyword/token
+  phrase matching (no embeddings), license manifest and PiP/fullscreen/split compositing
   (`reelforge broll scan|plan|render`).
 - **Voice-clone studio** — consent manifest, WAV sample QA, script
   segmentation and exact local/cloud provider plans (XTTS, F5-TTS,
@@ -206,8 +206,9 @@ not like, you edit one number and re-render. That is the whole point:
   `reelforge styles` that you (or the agent) apply in the captions,
   plan and mix steps — they are not applied by `render --style` itself.
 - **Approval sheet + self-check** (`reelforge approval`, `reelforge qa`):
-  a frame at every cut to approve before rendering; pauses, hook, pace,
-  fillers, caption size, loudness and B-roll budget as pass/fail evidence.
+  one frame per segment (midpoint) to approve before rendering; pauses,
+  hook, pace, fillers and B-roll budget as pass/fail evidence, with
+  caption-size and loudness targets (parameter check, not measured).
 - **Timeline export** (`reelforge export`): CMX3600 EDL and FCPXML for
   Premiere Pro / DaVinci Resolve.
 - **Cover + SEO pack** (`reelforge cover`, `reelforge seo`): cover
@@ -317,10 +318,10 @@ tests/                Unit tests (python -m unittest discover -s tests)
 
 ## Honest status
 
-ReelForge is at **v6.4.22 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.23 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (313 unit tests; CI also runs a
+render, verify — works and is tested (384 unit tests; CI also runs a
 basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
 FFmpeg render smoke test — plan, captions, render, probe — on Ubuntu
 only. Broader render paths such as a tracked auto-reframe crop and a
@@ -328,8 +329,10 @@ ducked music/SFX mix were verified in manual render smokes recorded on
 2026-12-16, not in CI; stacked ASS layers, B-roll PiP and cover renders
 are covered by unit tests of their command construction, not by an
 automated end-to-end render in CI). Voice fidelity depends on the chosen model/sample and
-photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
-render pipeline are what ReelForge guarantees. See the
+photoreal 3D on real assets/HDRI/GPU; the workflow, QA and render
+pipeline are what ReelForge guarantees; consent is procedural (the
+voice plan flags `requires_consent_manifest`, but the CLI does not
+verify that a consent manifest exists). See the
 [honest comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) against HyperFrames,
 OpenMotion, video-shotcraft and friends: we do not claim to have
 surpassed them overall — we claim the Claude Code + Codex Desktop (Windows and Mac) +

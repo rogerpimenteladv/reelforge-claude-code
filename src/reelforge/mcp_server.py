@@ -79,7 +79,11 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         return get_scene(_require_str(arguments, "id"))
     if name == "reelforge_ecosystem":
         from . import ecosystem as eco
-        mode = arguments.get("mode") or 0
+        # Missing/null mode means "catalog"; any other falsy value
+        # (False, " ", [], 0.0) is a type error, not a silent catalog.
+        mode = arguments.get("mode", 0)
+        if mode is None:
+            mode = 0
         if isinstance(mode, bool) or not isinstance(mode, int) or mode not in (0, 1, 2, 3):
             raise ValueError(f"mode must be an integer 0-3: {mode!r}")
         return eco.onboard_plan(mode) if mode else {"modes": eco.MODES, "catalog": eco.catalog()}

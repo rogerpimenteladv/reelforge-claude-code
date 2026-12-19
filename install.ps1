@@ -85,13 +85,25 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     return $exitCode
 }
 
+function Test-ToolRuns($name, $versionArgs) {
+    # Existence is not enough: a broken shim/stub on PATH passes
+    # Get-Command but fails when run. Validate by executing --version.
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $false }
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $cmd.Source @versionArgs 2>$null | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false } finally { $ErrorActionPreference = $prev }
+}
 $incomplete = @()
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+if (-not (Test-ToolRuns "git" @("--version"))) {
     Write-Host "Git not found - installing via winget (the plugin marketplace clones via Git, and the QA hook needs Git Bash)..." -ForegroundColor Cyan
     $gitExit = Install-WithWinget "Git.Git" "Git" "user" "git"
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-        Write-Host "WARNING: Git still does not resolve (winget exit $gitExit). Install Git for Windows manually before /plugin marketplace add, or that step will fail." -ForegroundColor Yellow
-        $incomplete += "Git does not resolve: /plugin marketplace add and the QA hook (Git Bash) will fail until Git for Windows is installed."
+    if (-not (Test-ToolRuns "git" @("--version"))) {
+        Write-Host "WARNING: Git still does not run (winget exit $gitExit). Install Git for Windows manually before /plugin marketplace add, or that step will fail." -ForegroundColor Yellow
+        $incomplete += "Git does not run: /plugin marketplace add and the QA hook (Git Bash) will fail until Git for Windows is installed."
     }
 }
 if ($env:VIRTUAL_ENV) {
@@ -106,6 +118,7 @@ if ($env:VIRTUAL_ENV) {
 } else {
     $python = Get-RealPython
 }
+$isVenv = [bool]$env:VIRTUAL_ENV
 if (-not $python) {
     Write-Host "Missing Python 3.11+ - installing via winget..." -ForegroundColor Cyan
     $wingetExit = Install-WithWinget "Python.Python.3.12" "Python 3.12"
@@ -115,11 +128,22 @@ if (-not $python) {
     }
     if ($wingetExit -ne 0) { Write-Host "Python already present (winget exit $wingetExit); continuing because a real Python 3.11+ resolves." }
 }
-if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
-    -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+if ($python -and -not $isVenv) {
+    # Get-RealPython can return a venv python that is merely on PATH
+    # (VIRTUAL_ENV unset): pip --user would then be refused inside the
+    # venv. Detect it via sys.prefix != sys.base_prefix and treat it
+    # exactly like an active venv (no --user, no persisted PATH).
+    $venvProbe = (& $python -c "import sys; print('1' if sys.prefix != sys.base_prefix else '0')")
+    if ($LASTEXITCODE -eq 0 -and "$venvProbe".Trim() -eq "1") {
+        $isVenv = $true
+        Write-Host "Detected a venv Python on PATH ($python) without VIRTUAL_ENV: installing into that venv (no --user, not persisted to the user PATH). Deactivate/remove it from PATH and rerun for a permanent user install." -ForegroundColor Yellow
+    }
+}
+if (-not (Test-ToolRuns "ffmpeg" @("-version")) -or
+    -not (Test-ToolRuns "ffprobe" @("-version"))) {
     Write-Host "Missing FFmpeg/FFprobe - installing via winget (once)..." -ForegroundColor Cyan
     $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
-    $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Test-ToolRuns $_ @("-version")) })
     if ($missing.Count -gt 0) {
         throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
     }
@@ -131,7 +155,7 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
 # a clear warning instead of aborting the whole install.
 $pyVersion = (& $python -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))").Trim()
 $pipArgs = @("-m", "pip", "install", "--upgrade")
-if (-not $env:VIRTUAL_ENV) { $pipArgs += "--user" }
+if (-not $isVenv) { $pipArgs += "--user" }
 # Upgrade pip ONLY when it is absent or older than 23; a working modern
 # pip is left alone. PS 5.1 turns redirected native stderr into a
 # terminating NativeCommandError under Stop, so probe under Continue
@@ -164,9 +188,9 @@ if ($pipMajor -lt 23) {
 }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.22"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.23"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.22 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.23 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
@@ -174,18 +198,18 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
     $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-    & $python @pipArgs "reelforge-claude-code==6.4.22"
+    & $python @pipArgs "reelforge-claude-code==6.4.23"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }
 # pip --user puts reelforge.exe in the user Scripts folder, which is often
 # NOT on PATH: add it persistently (user scope) and to this session.
-if ($env:VIRTUAL_ENV) {
+if ($isVenv) {
     # Installed into the venv (no --user): its Scripts dir is where
     # reelforge.exe is, and it must NOT be persisted to the user PATH
     # (a deleted venv would leave a phantom entry).
     $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts'))").Trim()
-    Write-Host "Installed into the active venv ($scripts); not persisting it to the user PATH." -ForegroundColor Yellow
+    Write-Host "Installed into the venv ($scripts); not persisting it to the user PATH." -ForegroundColor Yellow
 } else {
     $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))").Trim()
     $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
@@ -216,14 +240,20 @@ if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
 $installedVersion = (& $expectedExe --version)
 Assert-LastExit "reelforge --version"
 $installedVersion = "$installedVersion".Trim()
-if ($installedVersion -ne "6.4.22") {
-    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.22 (CLI/plugin skew)." -ForegroundColor Yellow
-    $incomplete += "CLI version $installedVersion != plugin pin 6.4.22; rerun the installer once 6.4.22 is on PyPI so CLI and plugin match."
+if ($installedVersion -ne "6.4.23") {
+    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.23 (CLI/plugin skew)." -ForegroundColor Yellow
+    $incomplete += "CLI version $installedVersion != plugin pin 6.4.23; rerun the installer once 6.4.23 is on PyPI so CLI and plugin match."
 } else {
-    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.22)." -ForegroundColor Green
+    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.23)." -ForegroundColor Green
 }
-& $expectedExe doctor
-Assert-LastExit "reelforge doctor"
+# Capture the doctor exit instead of throwing on it: the plugin/MCP
+# instructions below and the INCOMPLETE summary must still print.
+$doctorExit = 0
+try { & $expectedExe doctor; $doctorExit = $LASTEXITCODE } catch { $doctorExit = 1 }
+if ($doctorExit -ne 0) {
+    Write-Host "WARNING: reelforge doctor failed (exit $doctorExit); see its output above." -ForegroundColor Yellow
+    $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun 'reelforge doctor'."
+}
 Write-Host "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)." -ForegroundColor Yellow
 Write-Host "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code" -ForegroundColor Yellow
 Write-Host "then:                 /plugin install reelforge-claude-code@reelforge" -ForegroundColor Yellow
@@ -232,6 +262,7 @@ Write-Host "Codex Desktop (no plugin): in your own project, register the MCP ser
 Write-Host "  codex mcp add reelforge -- `"$expectedExe`" mcp" -ForegroundColor Yellow
 Write-Host "(Absolute path on purpose: the MCP server otherwise calls plain 'reelforge' from the app's PATH, which a GUI-launched app may not inherit from your shell.)" -ForegroundColor Yellow
 Write-Host "and copy AGENTS.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)." -ForegroundColor Yellow
+Write-Host "IMPORTANT: if Claude Code Desktop / Codex Desktop is already open, close and REOPEN it now: an already-open app does not inherit the new user PATH, so plain 'reelforge' (plugin commands and the .mcp.json MCP server) will not resolve inside it until it is reopened." -ForegroundColor Yellow
 Write-Host "Then open Claude Code Desktop or Codex Desktop in your project folder and choose mode 1, 2 or 3." -ForegroundColor Green
 if ($incomplete.Count -gt 0) {
     Write-Host "`nINCOMPLETE INSTALL - the CLI works, but these items still need attention:" -ForegroundColor Yellow

@@ -1,6 +1,6 @@
 ---
 description: Mix music with ducking and synthesized SFX under the voice
-allowed-tools: Bash(reelforge mix:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge mix:*), PowerShell(reelforge mix:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [details]
 ---
 

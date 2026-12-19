@@ -110,6 +110,18 @@ function Get-PythonVersion($exe) {
     return $null
 }
 
+function Test-ToolRuns($name, $versionArgs) {
+    # Existence is not enough: a broken shim/stub on PATH passes
+    # Get-Command but fails when run. Validate by executing --version.
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $false }
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $cmd.Source @versionArgs 2>$null | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false } finally { $ErrorActionPreference = $prev }
+}
 function Test-Tool {
     param([string]$Name)
     if ($Name -eq "python") {
@@ -126,12 +138,17 @@ function Test-Tool {
         Write-Host "[missing] python (only the Microsoft Store stub, or older than 3.11)" -ForegroundColor Yellow
         return $false
     }
+    $versionArgs = if ($Name -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
     $cmd = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($cmd) {
+    if ($cmd -and (Test-ToolRuns $Name $versionArgs)) {
         Write-Host "[ok]      $Name -> $($cmd.Source)" -ForegroundColor Green
         return $true
     }
-    Write-Host "[missing] $Name" -ForegroundColor Yellow
+    if ($cmd) {
+        Write-Host "[broken]  $Name -> $($cmd.Source) (exists but '$Name $($versionArgs -join ' ')' fails)" -ForegroundColor Yellow
+    } else {
+        Write-Host "[missing] $Name" -ForegroundColor Yellow
+    }
     return $false
 }
 
@@ -149,12 +166,34 @@ if ($env:VIRTUAL_ENV) {
 }
 $incomplete = @()
 
+# Check mode must not be false-green on prerequisites alone: ReelForge
+# itself has to be installed in this clone's .venv and runnable.
+$venvReelforge = Join-Path $RepoRoot ".venv\Scripts\reelforge.exe"
+$hasReelforge = $false
+if (Test-Path $venvReelforge) {
+    $prevEAP = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $rfVersion = & $venvReelforge --version 2>$null
+        if ($LASTEXITCODE -eq 0 -and $rfVersion) {
+            $hasReelforge = $true
+            Write-Host "[ok]      reelforge $("$rfVersion".Trim()) -> $venvReelforge" -ForegroundColor Green
+        }
+    } catch { } finally { $ErrorActionPreference = $prevEAP }
+}
+if (-not $hasReelforge) {
+    Write-Host "[missing] reelforge in .venv ($venvReelforge not present or not runnable)" -ForegroundColor Yellow
+}
 if (-not $Install) {
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit) {
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge) {
         Write-Host "`nEverything ReelForge needs is installed."
         exit 0
     }
-    Write-Host "`nINCOMPLETE: something above is missing. Run again with -Install to install it via winget."
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit) {
+        Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
+    } else {
+        Write-Host "`nINCOMPLETE: something above is missing. Run again with -Install to install it via winget."
+    }
     exit 2
 }
 
@@ -164,9 +203,9 @@ if ((-not $hasPython -or -not $hasFfmpeg -or -not $hasFfprobe -or -not $hasGit) 
 if (-not $hasGit) {
     Write-Host "Installing Git..."
     $wingetExit = Install-WithWinget "Git.Git" "Git" "user" "git"
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-        Write-Host "WARNING: Git still does not resolve (winget exit $wingetExit)." -ForegroundColor Yellow
-        $incomplete += "Git does not resolve: /plugin marketplace add and the QA hook (Git Bash) will fail until Git for Windows is installed."
+    if (-not (Test-ToolRuns "git" @("--version"))) {
+        Write-Host "WARNING: Git still does not run (winget exit $wingetExit)." -ForegroundColor Yellow
+        $incomplete += "Git does not run: /plugin marketplace add and the QA hook (Git Bash) will fail until Git for Windows is installed."
     }
 }
 
@@ -181,13 +220,14 @@ if (-not $hasPython) {
 if (-not $hasFfmpeg -or -not $hasFfprobe) {
     Write-Host "Installing FFmpeg..."
     $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg"
-    $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+    $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Test-ToolRuns $_ @("-version")) })
     if ($missing.Count -gt 0) {
         throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun with -Install; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
     }
     if ($wingetExit -ne 0) { Write-Host "FFmpeg already present (winget exit $wingetExit); continuing because ffmpeg and ffprobe resolve." }
 }
 
+$doctorExit = 0
 Push-Location $RepoRoot
 try {
     $venvOk = $false
@@ -195,7 +235,23 @@ try {
         $venvOk = Test-PythonExe ".venv\Scripts\python.exe" @()
         if (-not $venvOk) {
             Write-Host "Existing .venv is broken or Python < 3.11 - recreating it..."
-            Remove-Item -Recurse -Force ".venv"
+            # PS 5.1 Remove-Item -Recurse -Force follows junctions/
+            # symlinks and deletes the TARGET's contents. Never recurse
+            # through a reparse point: remove only the link itself, and
+            # refuse if links hide inside .venv.
+            $venvItem = Get-Item ".venv" -Force
+            if ($venvItem.LinkType -or ($venvItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                [System.IO.Directory]::Delete($venvItem.FullName, $false)
+                if (Test-Path ".venv") {
+                    throw ".venv is a junction/symlink ($($venvItem.LinkType)) and could not be removed as a link only; remove the link manually (not its target) and rerun with -Install."
+                }
+            } else {
+                $innerLinks = @(Get-ChildItem ".venv" -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue)
+                if ($innerLinks.Count -gt 0) {
+                    throw ".venv contains junctions/symlinks (e.g. $($innerLinks[0].FullName)); refusing to delete recursively through them. Remove .venv manually and rerun with -Install."
+                }
+                Remove-Item -Recurse -Force ".venv"
+            }
         }
     }
     if (-not $venvOk) {
@@ -240,8 +296,15 @@ try {
         Assert-LastExit "pip install -e . (core fallback)"
     }
     Write-Host "`nRunning reelforge doctor:"
-    & ".venv\Scripts\reelforge.exe" doctor
-    Assert-LastExit "reelforge doctor"
+    # Capture the doctor exit instead of throwing on it: the closing
+    # instructions and the INCOMPLETE summary below must still print.
+    if (Test-Path ".venv\Scripts\reelforge.exe") {
+        try { & ".venv\Scripts\reelforge.exe" doctor; $doctorExit = $LASTEXITCODE }
+        catch { $doctorExit = 1 }
+    } else {
+        Write-Host "WARNING: .venv\Scripts\reelforge.exe was not created; doctor cannot run." -ForegroundColor Yellow
+        $doctorExit = 1
+    }
 } finally {
     Pop-Location
 }
@@ -252,6 +315,9 @@ Write-Host "Close and reopen Claude Code Desktop and open this folder. Inside th
 Write-Host "short form works: /edit-video. For the ReelForge check use the namespaced"
 Write-Host "/reelforge-claude-code:doctor (plain /doctor is Claude Code's built-in diagnostic,"
 Write-Host "NOT ReelForge), and /reelforge-claude-code:onboard for first-run onboarding."
+if ($doctorExit -ne 0) {
+    $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun '.venv\Scripts\reelforge.exe doctor'."
+}
 if ($incomplete.Count -gt 0) {
     Write-Host "`nINCOMPLETE SETUP - ReelForge works, but these items still need attention:" -ForegroundColor Yellow
     foreach ($item in $incomplete) { Write-Host "  - $item" -ForegroundColor Yellow }

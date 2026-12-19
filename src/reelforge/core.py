@@ -7,9 +7,11 @@ re-run every decision before a single frame is rendered.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
+import tempfile
 import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -72,9 +74,75 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     return text
 
 
+def validate_windows_output_path(path: str | Path,
+                                 *, label: str = "output") -> str:
+    """Reject names Windows cannot create / silently rewrites.
+
+    Reserved device stems (CON.mp4, nul.mov, COM1.mp4) and components
+    with a trailing dot/space (``folder./out.mp4``) fail or change
+    meaning on Windows; refuse them on every platform so a plan built
+    on Mac does not explode when the project opens on Windows.
+    """
+    text = validate_local_path(path, label=label)
+    for component in re.split(r"[/\\]+", text):
+        if component in {"", ".", ".."}:
+            continue
+        if re.fullmatch(r"[A-Za-z]:", component):
+            continue  # Windows drive letter
+        if component != component.strip() or component.endswith("."):
+            raise ValueError(
+                f"{label} component {component!r} has a trailing space/dot, "
+                "which Windows silently strips; choose another name")
+        stem = component.split(".")[0].strip().lower()
+        if stem in _WINDOWS_RESERVED:
+            raise ValueError(
+                f"{label} name {component!r} uses a Windows reserved device "
+                f"name ({stem.upper()}); choose another file name")
+    return text
+
+
+# Inline -filter_complex graphs blow the Windows CreateProcess limit
+# (32,767 chars) on long EDLs; beyond this size the graph goes to a
+# script file. The builder only names the file (dry-run shows the
+# path, creates nothing); run_render materializes it before FFmpeg.
+FILTER_SCRIPT_THRESHOLD = 24_000
+_FILTER_SCRIPTS: dict[str, str] = {}
+
+
+def filter_complex_args(graph: str) -> list[str]:
+    """``-filter_complex <graph>`` or ``-filter_complex_script <file>``."""
+    if not isinstance(graph, str) or not graph:
+        raise ValueError(f"filter graph must be a non-empty string: {graph!r}")
+    if len(graph) <= FILTER_SCRIPT_THRESHOLD:
+        return ["-filter_complex", graph]
+    digest = hashlib.sha256(graph.encode("utf-8")).hexdigest()[:16]
+    script = str(Path(tempfile.gettempdir()) / f"reelforge-filter-{digest}.txt")
+    _FILTER_SCRIPTS[script] = graph
+    return ["-filter_complex_script", script]
+
+
+def materialize_filter_scripts(command: list[str]) -> list[str]:
+    """Write any registered filter-script files a command references."""
+    cmd = [str(arg) for arg in command]
+    for index, arg in enumerate(cmd[:-1]):
+        if arg != "-filter_complex_script":
+            continue
+        script = cmd[index + 1]
+        graph = _FILTER_SCRIPTS.get(script)
+        if graph is not None:
+            Path(script).parent.mkdir(parents=True, exist_ok=True)
+            Path(script).write_text(graph, encoding="utf-8")
+        elif not Path(script).is_file():
+            raise ValueError(
+                f"filter script not found: {script}; rebuild the command "
+                "in this process (a copied dry-run line cannot carry a "
+                "graph too large for the Windows command line)")
+    return cmd
+
+
 def validate_output_extension(path: str | Path, allowed: set[str],
                               *, label: str = "output") -> str:
-    text = validate_local_path(path, label=label)
+    text = validate_windows_output_path(path, label=label)
     suffix = Path(text).suffix.lower()
     if suffix not in allowed:
         raise ValueError(
@@ -161,16 +229,29 @@ def load_words(path: str | Path) -> list[Word]:
             f"invalid JSON in transcript {path}: {error.msg} "
             f"(line {error.lineno}, column {error.colno}); fix the file "
             "and retry") from error
+    except RecursionError as error:
+        raise ValueError(f"transcript JSON is nested too deeply: {path}") from error
     return words_from_data(data)
 
 
 def words_from_data(data: Any) -> list[Word]:
     raw: list[dict[str, Any]] = []
+
+    def extend_capped(items: list) -> None:
+        # Cumulative cap DURING expansion: checking only after every
+        # segment was expanded lets a forged transcript allocate far
+        # beyond MAX_WORDS before the error fires.
+        if len(raw) + len(items) > MAX_WORDS:
+            raise ValueError(
+                f"transcript has too many words: >{MAX_WORDS} "
+                f"(cap {MAX_WORDS})")
+        raw.extend(items)
+
     if isinstance(data, list):
-        raw = list(data)
+        extend_capped(data)
     elif isinstance(data, dict):
         if isinstance(data.get("words"), list):
-            raw = data["words"]
+            extend_capped(data["words"])
         elif isinstance(data.get("segments"), list):
             if len(data["segments"]) > MAX_SEGMENTS:
                 raise ValueError(
@@ -180,12 +261,10 @@ def words_from_data(data: Any) -> list[Word]:
                 if not isinstance(segment, dict):
                     continue
                 if isinstance(segment.get("words"), list) and segment["words"]:
-                    raw.extend(segment["words"])
+                    extend_capped(segment["words"])
                 elif segment.get("text"):
-                    raw.extend(_split_segment(segment))
-    if len(raw) > MAX_WORDS:
-        raise ValueError(
-            f"transcript has too many words: {len(raw)} (cap {MAX_WORDS})")
+                    extend_capped(_split_segment(
+                        segment, budget=MAX_WORDS - len(raw)))
     words: list[Word] = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
@@ -222,14 +301,21 @@ def words_from_data(data: Any) -> list[Word]:
     return words
 
 
-def _split_segment(segment: dict[str, Any]) -> list[dict[str, Any]]:
+def _split_segment(segment: dict[str, Any],
+                   budget: int = MAX_WORDS) -> list[dict[str, Any]]:
     if not isinstance(segment.get("text"), str):
         raise ValueError(f"transcript segment text must be a string: {segment!r}")
-    tokens = strip_c0(segment["text"]).split()
-    if len(tokens) > MAX_WORDS:
-        raise ValueError(
-            f"transcript segment has too many words: {len(tokens)} "
-            f"(cap {MAX_WORDS})")
+    cleaned = strip_c0(segment["text"])
+    # Count tokens without materializing them: a multi-megabyte segment
+    # must hit the cap before split() builds a giant list.
+    count = 0
+    for _match in re.finditer(r"\S+", cleaned):
+        count += 1
+        if count > budget:
+            raise ValueError(
+                f"transcript has too many words: >{MAX_WORDS} "
+                f"(cap {MAX_WORDS})")
+    tokens = cleaned.split()
     if isinstance(segment.get("start"), bool) or isinstance(segment.get("end"), bool):
         raise ValueError("transcript segment has boolean timings")
     try:
@@ -267,8 +353,12 @@ def plan_keep_segments(
         raise ValueError(f"too many words: {len(ordered)} (cap {MAX_WORDS})")
     if not ordered:
         raise ValueError("cannot plan an edit without words")
-    if any(isinstance(v, bool) for v in (max_gap, padding, min_segment)):
+    if any(isinstance(v, bool) or not isinstance(v, (int, float))
+           for v in (max_gap, padding, min_segment)):
         raise ValueError("max_gap/padding/min_segment must be numbers, not bool")
+    if duration is not None and (isinstance(duration, bool)
+                                  or not isinstance(duration, (int, float))):
+        raise ValueError("duration must be a number, not bool")
     if not (math.isfinite(max_gap) and math.isfinite(padding)) \
             or not 0 <= max_gap <= 3600 or not 0 <= padding <= 60:
         raise ValueError("max_gap must be 0-3600 and padding 0-60 (finite)")
@@ -322,6 +412,8 @@ def build_edl(
     punch_in: bool = False,
 ) -> dict[str, Any]:
     """Build a JSON edit decision list (EDL) an agent can review."""
+    if not isinstance(source, str):
+        raise ValueError(f"EDL source must be a string: {source!r}")
     if source:
         validate_local_path(source, label="EDL source")
     segments = plan_keep_segments(
@@ -434,7 +526,9 @@ def group_words(
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) \
             or not 1 <= max_chars <= 1000:
         raise ValueError(f"max_chars must be an integer 1-1000: {max_chars!r}")
-    if not math.isfinite(max_duration) or not 0 < max_duration <= 60:
+    if isinstance(max_duration, bool) \
+            or not isinstance(max_duration, (int, float)) \
+            or not math.isfinite(max_duration) or not 0 < max_duration <= 60:
         raise ValueError(f"max_duration must be finite within (0, 60]: {max_duration!r}")
     groups: list[list[Word]] = []
     current: list[Word] = []
@@ -545,7 +639,7 @@ def to_ass(
 ) -> str:
     """Render word-highlighted ASS captions sized for the target canvas."""
     _check_canvas(width, height)
-    if style not in _ASS_STYLES:
+    if not isinstance(style, str) or style not in _ASS_STYLES:
         raise ValueError(f"unknown caption style {style!r}; choose from {sorted(_ASS_STYLES)}")
     font = _validate_font(font)
     primary, accent, outline, back, size, bold, alignment, margin_v, border = _ASS_STYLES[style]
@@ -597,6 +691,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def slugify(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"slugify value must be a string: {value!r}")
     folded = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
     return slug or "video-project"
@@ -607,21 +703,11 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     crash mid-write can never truncate the previous good file."""
     import os
     import tempfile
+    if not isinstance(content, str):
+        raise ValueError(f"content to write must be a string: {content!r}")
     data = content.encode("utf-8")  # raises before touching the target
-    validate_local_path(path, label="output")
+    validate_windows_output_path(path, label="output")
     target = Path(path)
-    # Windows reserved device stems (CON.txt, nul.json, COM1...) cannot
-    # be created on Windows at all; refuse everywhere so a plan built on
-    # Mac does not explode when the same project opens on Windows.
-    stem = target.name.split(".")[0].strip().lower()
-    if stem in _WINDOWS_RESERVED:
-        raise ValueError(
-            f"output name {target.name!r} uses a Windows reserved device "
-            f"name ({stem.upper()}); choose another file name")
-    if target.name != target.name.strip() or target.name.endswith("."):
-        raise ValueError(
-            f"output name {target.name!r} has trailing space/dot, which "
-            "Windows silently strips; choose another file name")
     target.parent.mkdir(parents=True, exist_ok=True)
     # mkstemp creates 0600: preserve the previous file's mode (or a sane
     # 0644 for new files) instead of silently tightening permissions.
@@ -683,7 +769,7 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         raise ValueError("cannot analyze an empty transcript")
     if len(words) > MAX_WORDS:
         raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
-    if isinstance(max_gap, bool):
+    if isinstance(max_gap, bool) or not isinstance(max_gap, (int, float)):
         raise ValueError("max_gap must be a number, not bool")
     duration = max(word.end for word in words)
     if duration <= 0:
@@ -752,6 +838,8 @@ def to_title_ass(
     """Title card + optional lower-third brand, outside platform safe zones."""
     if not isinstance(title, str) or not strip_c0(title).strip():
         raise ValueError("title text must not be empty")
+    if not isinstance(subtitle, str) or not isinstance(brand, str):
+        raise ValueError("title subtitle/brand must be strings")
     font = _validate_font(font)
     _check_canvas(width, height)
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \

@@ -1,6 +1,6 @@
 ---
 description: Voice-clone workflow with consent, QA and provider plan
-allowed-tools: Bash(reelforge voice:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**)
+allowed-tools: Bash(reelforge voice:*), PowerShell(reelforge voice:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**)
 argument-hint: [details]
 ---
 

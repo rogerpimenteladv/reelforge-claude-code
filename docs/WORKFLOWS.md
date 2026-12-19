@@ -12,8 +12,9 @@ ReelForge subagents: the same sequence runs in chat via `AGENTS.md`
 (3 modes and rules) + the MCP server.
 
 ## Loop engineering
-Render -> approval sheet (frame per cut) -> checks: safe zones,
-caption sync, loudness -14 LUFS, hook in second 1, reference-match
+Render -> approval sheet (one frame per segment, midpoint) -> checks:
+safe zones, caption sync, loudness target -14 LUFS (parameter
+check, not measured), hook in second 1, reference-match
 matrix -> fix list -> re-render. Loop until QA passes, max iterations
 set by user, every iteration diffed in Git. In Claude Code, the
 PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|mix|tracking|cinema render` in command position (not `--dry-run`/`--help`; preview/approval/extract-audio and renders via scripts/aliases do not trigger it).

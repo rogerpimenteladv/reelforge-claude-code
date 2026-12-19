@@ -138,6 +138,8 @@ def _with_timeline(edl):
 
 def approval_sheet_html(edl: dict[str, Any], frames: list[str],
                         title: str = "Approval sheet") -> str:
+    if not isinstance(title, str):
+        raise ValueError(f"approval title must be a string: {title!r}")
     if not isinstance(frames, list) or not all(
             isinstance(frame, str) for frame in frames):
         raise ValueError("approval frames must be a list of path strings")
@@ -176,8 +178,20 @@ def _tc(seconds: float, fps: int = 30) -> str:
     return f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}:{f:02d}"
 
 
+def _validated_source(edl: dict[str, Any]) -> str:
+    raw = edl.get("source", "source.mp4")
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"EDL source must be a non-empty local path: {raw!r}")
+    from .core import validate_local_path
+    validate_local_path(raw, label="EDL source")
+    return raw
+
+
 def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
+    if not isinstance(title, str):
+        raise ValueError(f"export title must be a string: {title!r}")
     edl = _with_timeline(edl)
+    _validated_source(edl)
     clean = lambda text: re.sub(r"[\r\n]+", " ", str(text))
     lines = [f"TITLE: {clean(title)}", "FCM: NON-DROP FRAME", ""]
     for segment in edl.get("segments", []):
@@ -215,7 +229,14 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
             or not math.isfinite(source_duration) or source_duration <= 0:
         raise ValueError(
             f"EDL source_duration must be finite and > 0: {source_duration!r}")
-    raw_source = str(edl.get("source", "source.mp4"))
+    last_end = max((float(seg["end"]) for seg in edl.get("segments", [])),
+                   default=0.0)
+    if source_duration < last_end:
+        raise ValueError(
+            f"EDL source_duration {source_duration}s is shorter than the "
+            f"last segment end {last_end}s; the FCPXML asset would not "
+            "contain its own clips")
+    raw_source = _validated_source(edl)
     source = xml_escape(raw_source, _QUOTE)
     try:
         source_uri = Path(raw_source).resolve().as_uri()

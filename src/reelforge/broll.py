@@ -40,6 +40,8 @@ def _tokens(text: str) -> set[str]:
 
 def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
     """Catalog every media file under ``folder`` with sidecar metadata."""
+    from .core import validate_local_path
+    validate_local_path(folder, label="b-roll folder")
     root = Path(folder)
     if not root.exists():
         raise FileNotFoundError(f"b-roll folder not found: {root}")
@@ -55,12 +57,15 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
         sidecar = path.with_suffix(path.suffix + ".json")
         if sidecar.exists():
             try:
+                if sidecar.stat().st_size > 1024 * 1024:
+                    raise ValueError("sidecar too large (>1 MiB)")
                 meta = json.loads(sidecar.read_text(encoding="utf-8-sig"))
                 if not isinstance(meta, dict):
                     raise ValueError("sidecar is not a JSON object")
-                if not isinstance(meta.get("tags", []), list):
+                if not isinstance(meta.get("tags", []), list) \
+                        or len(meta.get("tags", [])) > 1000:
                     raise ValueError("sidecar tags must be a list of strings")
-            except (ValueError, OSError):
+            except (ValueError, OSError, RecursionError):
                 meta = {"sidecar_error": str(sidecar)}
         title = str(meta.get("title") or path.stem.replace("-", " ").replace("_", " "))
         tags = [str(t) for t in meta.get("tags", [])]
@@ -73,6 +78,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
             "source": meta.get("source", "local"),
             "credit": meta.get("credit", ""),
             "tokens": sorted(_tokens(title + " " + " ".join(tags) + " " + path.stem)),
+            **({"sidecar_error": meta["sidecar_error"]}
+               if "sidecar_error" in meta else {}),
         })
     return assets
 
@@ -111,11 +118,15 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
     Slots never cover the hook (first 3s) and keep gaps so the speaker's
     face remains the anchor of the edit.
     """
-    if mode not in {"pip", "fullscreen", "split"}:
+    if not isinstance(mode, str) or mode not in {"pip", "fullscreen", "split"}:
         raise ValueError("mode must be pip, fullscreen or split")
-    if not math.isfinite(every_seconds) or not 0 < every_seconds <= 3600:
+    if isinstance(every_seconds, bool) \
+            or not isinstance(every_seconds, (int, float)) \
+            or not math.isfinite(every_seconds) or not 0 < every_seconds <= 3600:
         raise ValueError("every_seconds must be finite and within (0, 3600]")
-    if not math.isfinite(slot_duration) or not 0 < slot_duration <= 3600:
+    if isinstance(slot_duration, bool) \
+            or not isinstance(slot_duration, (int, float)) \
+            or not math.isfinite(slot_duration) or not 0 < slot_duration <= 3600:
         raise ValueError("slot_duration must be finite and within (0, 3600]")
     if isinstance(catalog, list) and len(catalog) > 100_000:
         raise ValueError(f"b-roll catalog too large: {len(catalog)} (cap 100000)")
@@ -166,9 +177,10 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     ``fullscreen`` covers the frame during the slot; ``split`` stacks B-roll
     on top and speaker below. Audio always comes from the base.
     """
-    if mode is not None and mode not in {"pip", "fullscreen", "split"}:
+    if mode is not None and (not isinstance(mode, str)
+                             or mode not in {"pip", "fullscreen", "split"}):
         raise ValueError("mode must be pip, fullscreen or split")
-    if preset not in PRESETS:
+    if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
         raise ValueError(f"fps must be an integer 1-240: {fps!r}")
@@ -262,8 +274,9 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             )
             current = nxt
         graph = ";".join(parts)
+    from .core import filter_complex_args
     command += [
-        "-filter_complex", graph, "-map", "[vout]", "-map", "0:a?",
+        *filter_complex_args(graph), "-map", "[vout]", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", _safe(output),
     ]

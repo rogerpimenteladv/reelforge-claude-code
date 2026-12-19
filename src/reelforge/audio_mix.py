@@ -37,7 +37,7 @@ SFX_RECIPES = {
 
 
 def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
-    if kind not in SFX_RECIPES:
+    if not isinstance(kind, str) or kind not in SFX_RECIPES:
         raise ValueError(f"unknown sfx {kind!r}; choose from {sorted(SFX_RECIPES)}")
     from .core import validate_output_extension
     validate_output_extension(output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
@@ -111,6 +111,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         if duration is not None and at >= duration:
             raise ValueError(
                 f"SFX cue at {at}s is beyond the video duration {duration}s")
+    from .core import validate_local_path
+    validate_local_path(sfx_dir, label="sfx directory")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(video)]
     inputs = 1
@@ -176,7 +178,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     if not has_audio:
         # Looping music must never outlive the (silent) base video.
         command += ["-shortest"] if duration is None else ["-t", f"{duration:.3f}"]
-    command += ["-filter_complex", graph, "-map", "0:v", "-map", "[aout]",
+    from .core import filter_complex_args
+    command += [*filter_complex_args(graph), "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", _safe(output)]
     return command

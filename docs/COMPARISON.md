@@ -9,7 +9,8 @@ to have surpassed these projects overall (surpassing is never guaranteed) — se
 community and motion graphics. It claims a specific niche and tries to
 be the best tool *for that niche*: **Claude Code + Codex Desktop
 (Windows and Mac) + talking-head video + Portuguese-first +
-reviewable JSON + zero Python dependencies + local by default.**
+reviewable JSON + zero dependencies in the core (optional extras:
+`[transcribe]`, `[tracking]`) + local by default.**
 
 | Project | Stars (see snapshot note above) | What it is great at | Where ReelForge differs |
 | --- | ---: | --- | --- |
@@ -31,8 +32,9 @@ reviewable JSON + zero Python dependencies + local by default.**
 - **Caption sync after cuts** is a tested invariant, not a hope.
 - **Desktop-first:** Claude Code + Codex, Windows/Mac setup, PATH guidance,
   CI on `windows-latest`, `macos-latest` and `ubuntu-latest`, paths with spaces/accents treated as normal.
-- **Portuguese-first** prompt bank (100 briefs + 768 scenes), docs and examples, with
-  English alongside — most competitors are English- or Chinese-first.
+- **Portuguese-first prompt bank, dashboard and PT README; technical
+  docs in English** — prompt bank (100 briefs + 768 scenes), with
+  English alongside; most competitors are English- or Chinese-first.
 - **Privacy:** local transcription option, no uploads by ReelForge by
   default (media only leaves the machine through ReelForge if you
   explicitly choose an optional cloud provider or open a generated
@@ -56,7 +58,7 @@ The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
 one tested feature at a time.
 
 
-## Studio update (v1.0, 2026-12-16; current v6.4.22)
+## Studio update (v1.0, 2026-12-16; current v6.4.23)
 
 ReelForge ships a studio storyboard planner, kinetic typography, ASS
 motion graphics, a license-aware B-roll engine, a consent-first

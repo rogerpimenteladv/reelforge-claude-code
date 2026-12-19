@@ -17,7 +17,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .core import PRESETS, Segment, validate_local_path, validate_output_extension
+from .core import (PRESETS, Segment, filter_complex_args,
+                   materialize_filter_scripts, validate_local_path,
+                   validate_output_extension, validate_windows_output_path)
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
 
@@ -68,7 +70,7 @@ def probe(path: str | Path) -> dict[str, Any]:
     )
     try:
         data = json.loads(result.stdout)
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, RecursionError) as error:
         raise RuntimeError(f"ffprobe returned invalid JSON for {path}: {error}") from error
     # Cover art in an MP3/M4A is a "video" stream with attached_pic=1:
     # it must never make an audio file pass as a video source.
@@ -78,10 +80,15 @@ def probe(path: str | Path) -> dict[str, Any]:
     if not isinstance(streams, list):
         streams = []
     fmt = data.get("format") if isinstance(data.get("format"), dict) else {}
+    def _attached_pic(stream: dict) -> bool:
+        disposition = stream.get("disposition")
+        return bool(disposition.get("attached_pic")) \
+            if isinstance(disposition, dict) else False
+
     video = next(
         (s for s in streams if isinstance(s, dict)
          and s.get("codec_type") == "video"
-         and not (s.get("disposition") or {}).get("attached_pic")), {}
+         and not _attached_pic(s)), {}
     )
     audio = next(
         (s for s in streams if isinstance(s, dict)
@@ -89,11 +96,28 @@ def probe(path: str | Path) -> dict[str, Any]:
     )
 
     def _seconds(value: object) -> float:
+        if isinstance(value, bool):
+            return 0.0
         try:
             number = float(value or 0)  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return 0.0
         return number if math.isfinite(number) and number > 0 else 0.0
+
+    def _dimension(value: object) -> int | None:
+        # Forged ffprobe JSON: "1920" coerces, "wide"/True/12.5 do not
+        # become a width downstream code trusts.
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if value > 0 else None
+        if isinstance(value, str) and value.strip().isdigit():
+            number = int(value.strip())
+            return number if number > 0 else None
+        return None
+
+    def _codec(value: object) -> str | None:
+        return value if isinstance(value, str) and value else None
 
     format_duration = _seconds(fmt.get("duration"))
     # Segment/EDL checks must use the VIDEO stream duration: a file
@@ -105,18 +129,21 @@ def probe(path: str | Path) -> dict[str, Any]:
         format_duration if audio else 0.0)
     duration = format_duration or video_duration or audio_duration
     try:
-        size_bytes = int(fmt.get("size") or 0)
+        size_bytes = int(fmt.get("size") or 0) \
+            if not isinstance(fmt.get("size"), bool) else 0
     except (TypeError, ValueError):
+        size_bytes = 0
+    if size_bytes < 0:
         size_bytes = 0
     return {
         "path": str(path),
         "duration": round(duration, 3),
         "video_duration": round(video_duration, 3),
         "audio_duration": round(audio_duration, 3),
-        "width": video.get("width"),
-        "height": video.get("height"),
-        "video_codec": video.get("codec_name"),
-        "audio_codec": audio.get("codec_name"),
+        "width": _dimension(video.get("width")),
+        "height": _dimension(video.get("height")),
+        "video_codec": _codec(video.get("codec_name")),
+        "audio_codec": _codec(audio.get("codec_name")),
         "has_audio": bool(audio),
         "has_video": bool(video),
         "size_bytes": size_bytes,
@@ -135,6 +162,7 @@ def _safe_input_path(path: str | Path) -> str:
 
 
 def _escape_filter_path(path: str | Path) -> str:
+    validate_local_path(path, label="captions/overlay file")
     # subtitles= value passes two FFmpeg parsing levels (filtergraph, then
     # filter options): specials need backslashes at both levels and no
     # surrounding quotes. Verified with apostrophe/colon/brackets/;/,/=.
@@ -169,16 +197,28 @@ def build_filter_graph(
     grade_filter: str = "",
 ) -> str:
     """Build the complete filter_complex graph for one render."""
-    if preset not in PRESETS:
+    if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
-    if fit not in {"cover", "contain", "blur"}:
+    if not isinstance(fit, str) or fit not in {"cover", "contain", "blur"}:
         raise ValueError("fit must be cover, contain or blur")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
         raise ValueError(f"fps must be an integer 1-240: {fps!r}")
     if edited_duration is not None and (
-            not math.isfinite(edited_duration) or edited_duration <= 0):
+            isinstance(edited_duration, bool)
+            or not isinstance(edited_duration, (int, float))
+            or not math.isfinite(edited_duration) or edited_duration <= 0):
         raise ValueError(
             f"edited_duration must be finite and > 0: {edited_duration!r}")
+    if not isinstance(grade_filter, str):
+        raise ValueError(f"grade_filter must be a string: {grade_filter!r}")
+    # Captions/overlay paths are validated BEFORE any graph is built:
+    # a UNC/protocol subtitle path must never reach FFmpeg.
+    _overlays = overlay_ass if isinstance(overlay_ass, list) else \
+        ([overlay_ass] if overlay_ass else [])
+    for _overlay in _overlays:
+        validate_local_path(_overlay, label="overlay file")
+    if captions:
+        validate_local_path(captions, label="captions file")
     width, height = PRESETS[preset]
     if segments is not None and len(segments) == 0:
         raise ValueError("EDL has no segments; refusing to render the whole video")
@@ -195,11 +235,20 @@ def build_filter_graph(
         for index, segment in enumerate(segments):
             zoom = segment.zoom if segment.zoom and segment.zoom > 1.0 else 1.0
             zw, zh = int(width * zoom), int(height * zoom)
-            if fit == "blur" and zoom == 1.0:
+            if fit == "blur":
                 seg_framing = None  # handled with split labels below
             elif fit == "contain" and zoom == 1.0:
                 seg_framing = (
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
+                )
+            elif fit == "contain":
+                # Punch-in zoom inside contain: scale the whole frame
+                # up, crop whatever now overflows, pad whatever still
+                # falls short — never silently degrade to cover-crop.
+                seg_framing = (
+                    f"scale={zw}:{zh}:force_original_aspect_ratio=decrease,"
+                    f"crop=w='min(iw,{width})':h='min(ih,{height})',"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
                 )
             else:
@@ -214,8 +263,9 @@ def build_filter_graph(
                     f"[bg{index}]scale={width}:{height}:"
                     f"force_original_aspect_ratio=increase,crop={width}:{height},"
                     f"boxblur=20:5[bgb{index}];"
-                    f"[fg{index}]scale={width}:{height}:"
-                    f"force_original_aspect_ratio=decrease[fgs{index}];"
+                    f"[fg{index}]scale={zw}:{zh}:"
+                    f"force_original_aspect_ratio=decrease,"
+                    f"crop=w='min(iw,{width})':h='min(ih,{height})'[fgs{index}];"
                     f"[bgb{index}][fgs{index}]overlay=(W-w)/2:(H-h)/2,"
                     f"fps={fps},setsar=1,format=yuv420p[vt{index}]"
                 )
@@ -337,8 +387,7 @@ def build_render_command(
         "-y",
         "-i",
         _safe_input_path(source),
-        "-filter_complex",
-        graph,
+        *filter_complex_args(graph),
         "-map",
         "[vout]",
     ]
@@ -388,7 +437,7 @@ def atomic_media_output(output: str | Path, verify=None):
     temp is removed and a previous good output is left untouched.
     """
     target = Path(output)
-    validate_local_path(target, label="media output")
+    validate_windows_output_path(target, label="media output")
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = _temp_sibling(target)
     # Placeholder so the temp name is claimed; FFmpeg -y overwrites it.
@@ -425,13 +474,14 @@ def run_render(command: list[str], output: str | Path | None = None,
     failed render never destroys a previous good output."""
     require_tool("ffmpeg")
     if output is None:
-        subprocess.run(_with_nostdin(command), check=True,
-                       stdin=subprocess.DEVNULL)
+        subprocess.run(materialize_filter_scripts(_with_nostdin(command)),
+                       check=True, stdin=subprocess.DEVNULL)
         return
     target = Path(output)
     with atomic_media_output(target, verify=verify) as tmp:
-        subprocess.run(_retarget_output(command, target, tmp), check=True,
-                       stdin=subprocess.DEVNULL)
+        subprocess.run(
+            materialize_filter_scripts(_retarget_output(command, target, tmp)),
+            check=True, stdin=subprocess.DEVNULL)
 
 
 def extract_audio(source: str | Path, output: str | Path) -> list[str]:
@@ -470,7 +520,9 @@ def preview_command(
     validate_local_path(source, label="preview source")
     validate_output_extension(output, {".png", ".jpg", ".jpeg", ".webp"},
                               label="preview output")
-    if not math.isfinite(at_seconds) or at_seconds < 0:
+    if isinstance(at_seconds, bool) \
+            or not isinstance(at_seconds, (int, float)) \
+            or not math.isfinite(at_seconds) or at_seconds < 0:
         raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [

@@ -102,6 +102,8 @@ def scene_library() -> list[dict[str, Any]]:
 
 
 def search_scenes(term: str) -> list[dict[str, Any]]:
+    if not isinstance(term, str):
+        raise ValueError(f"scene search term must be a string: {term!r}")
     needle = term.lower()
     return [s for s in scene_library()
             if needle in (s["id"] + s["title"] + s["category"]
@@ -109,6 +111,8 @@ def search_scenes(term: str) -> list[dict[str, Any]]:
 
 
 def get_scene(scene_id: str) -> dict[str, Any]:
+    if not isinstance(scene_id, str):
+        raise ValueError(f"scene id must be a string: {scene_id!r}")
     for scene in scene_library():
         if scene["id"] == scene_id:
             return scene

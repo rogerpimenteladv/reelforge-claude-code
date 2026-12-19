@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import math
+from collections import Counter
 import re
 import unicodedata
 from typing import Any
@@ -41,26 +42,49 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
     entries = []
     for i, phrase in enumerate(phrases):
         text = " ".join(w.text for w in phrase)
+        norm = _normalize(text)
         entries.append({
             "index": i, "start": round(phrase[0].start, 3),
             "end": round(max(w.end for w in phrase), 3), "text": text,
-            "norm": _normalize(text),
+            "norm": norm, "tokens": norm.split(),
+            "chars": Counter(norm), "prefix": norm[:24],
         })
+    # A shared prefix lowers the bar a little, but never below what
+    # the caller's threshold implies: threshold=0.95 must not delete a
+    # phrase that merely starts alike (ratio 0.6).
+    prefix_bar = min(threshold, max(0.55, threshold - 0.17))
     removals: list[dict[str, Any]] = []
     removed_indexes: set[int] = set()
     for i, earlier in enumerate(entries):
-        if i in removed_indexes or len(earlier["norm"].split()) < 3:
+        if i in removed_indexes or len(earlier["tokens"]) < 3:
             continue
+        # Full SequenceMatcher.ratio() on every pair is quadratic and
+        # slow (200 phrases ~25s). Cheap upper bounds first — length
+        # ratio and character-multiset overlap both cap the true
+        # ratio — and a hard cap on full comparisons per phrase;
+        # exact repeats are always caught without the matcher.
+        full_comparisons = 0
         for later in entries[i + 1:]:
             if later["start"] - earlier["end"] > window_seconds:
                 break
-            ratio = difflib.SequenceMatcher(
-                None, earlier["norm"], later["norm"]).ratio()
-            prefix = later["norm"].startswith(earlier["norm"][:24])
-            # A shared prefix lowers the bar a little, but never below
-            # what the caller's threshold implies: threshold=0.95 must
-            # not delete a phrase that merely starts alike (ratio 0.6).
-            prefix_bar = min(threshold, max(0.55, threshold - 0.17))
+            if len(later["tokens"]) < 3:
+                continue
+            if later["norm"] == earlier["norm"]:
+                ratio = 1.0
+            else:
+                len_a, len_b = len(earlier["norm"]), len(later["norm"])
+                if 2 * min(len_a, len_b) / (len_a + len_b) < prefix_bar:
+                    continue
+                shared = sum((earlier["chars"] & later["chars"]).values())
+                if 2 * shared / (len_a + len_b) < prefix_bar:
+                    continue
+                if full_comparisons >= 64:
+                    continue
+                full_comparisons += 1
+                ratio = difflib.SequenceMatcher(
+                    None, earlier["norm"], later["norm"],
+                    autojunk=False).ratio()
+            prefix = later["norm"].startswith(earlier["prefix"])
             if ratio >= threshold or (prefix and ratio >= prefix_bar):
                 removals.append({
                     "remove_index": earlier["index"],

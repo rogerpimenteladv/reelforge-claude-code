@@ -38,6 +38,7 @@ from .core import (
     atomic_write_text,
     validate_local_path,
     validate_output_extension,
+    validate_windows_output_path,
 )
 from .prompts import PROMPTS, get_prompt, list_prompts, search_prompts
 from . import broll as broll_mod
@@ -238,6 +239,51 @@ def _check_segments_inside(segments, duration: float, source: object) -> None:
             "the plan does not match this video")
 
 
+_GENERIC_TRANSCRIPT_STEMS = {
+    "transcript", "transcription", "transcricao", "words", "captions",
+    "legenda", "legendas", "t", "audio", "voice", "narration", "narracao",
+}
+
+
+def _basename(path: object) -> str:
+    return re.split(r"[/\\]+", str(path))[-1]
+
+
+def _check_edl_source(edl: dict, source: object, *,
+                      transcript: bool = False) -> None:
+    """Refuse an EDL built for a different video.
+
+    Render/approval know the video path, so the EDL ``source``
+    basename must match it. Transcript-only commands (captions,
+    kinetic, studio, seo, retakes, broll plan) compare against the
+    transcript stem — except generic names (transcript.json), which
+    carry no video identity in the documented workflow. A URL/UNC
+    EDL source is always refused.
+    """
+    raw = edl.get("source") if isinstance(edl, dict) else None
+    if raw is None or raw == "":
+        return
+    if not isinstance(raw, str):
+        raise ValueError(f"EDL source must be a string: {raw!r}")
+    validate_local_path(raw, label="EDL source")
+    if not source:
+        return
+    if transcript:
+        stem = Path(str(source)).stem.lower()
+        if stem in _GENERIC_TRANSCRIPT_STEMS:
+            return
+        if Path(_basename(raw)).stem.lower() != stem:
+            raise ValueError(
+                f"EDL was built for {_basename(raw)!r} but the transcript "
+                f"is {Path(str(source)).name!r}; the plan does not match "
+                "this video (rebuild it with `reelforge plan`)")
+    elif _basename(raw).lower() != _basename(source).lower():
+        raise ValueError(
+            f"EDL was built for {_basename(raw)!r} but the source is "
+            f"{_basename(source)!r}; the plan does not match this video "
+            "(rebuild it with `reelforge plan`)")
+
+
 def _require(args: argparse.Namespace, *names: str, usage: str) -> None:
     missing = [n for n in names if not getattr(args, n, None)]
     if missing:
@@ -287,7 +333,7 @@ HTML_EXT = {".html", ".htm"}
 
 
 def cmd_doctor(_args: argparse.Namespace) -> int:
-    checks = {
+    checks: dict[str, object] = {
         "python": platform.python_version(),
         "platform": platform.platform(),
         "ffmpeg": shutil.which("ffmpeg"),
@@ -302,24 +348,67 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         checks["faster_whisper"] = "installed"
     except ImportError:
         checks["faster_whisper"] = None
+    missing: list[str] = []
+
+    def _run(tool_path: str, *argv: str) -> tuple[int, str]:
+        try:
+            out = subprocess.run(
+                [tool_path, *argv], capture_output=True,
+                stdin=subprocess.DEVNULL,
+                text=True, encoding="utf-8", errors="replace", timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            return 1, ""
+        return out.returncode, (out.stdout or "") + (out.stderr or "")
+
     for tool in ("ffmpeg", "ffprobe"):
-        if checks[tool]:
-            try:
-                out = subprocess.run(
-                    [str(checks[tool]), "-version"], capture_output=True,
-                    stdin=subprocess.DEVNULL,
-                    text=True, encoding="utf-8", errors="replace",
-                    timeout=15)
-            except (OSError, subprocess.TimeoutExpired):
-                checks[f"{tool}_version"] = None
-                continue
-            checks[f"{tool}_version"] = out.stdout.splitlines()[0] if out.stdout else None
+        if not checks[tool]:
+            checks[f"{tool}_version"] = None
+            missing.append(tool)
+            continue
+        rc, text = _run(str(checks[tool]), "-version")
+        first = text.splitlines()[0] if text.splitlines() else None
+        checks[f"{tool}_version"] = first if rc == 0 else None
+        if rc != 0 or not first:
+            missing.append(f"{tool} (-version failed)")
+    # A binary that merely EXISTS proves nothing: renders need the
+    # libx264 encoder, libass subtitles and the gradients/loudnorm/
+    # sidechaincompress filters. Report exactly what is missing.
+    capabilities = {"libx264": False, "libass": False, "gradients": False,
+                    "loudnorm": False, "sidechaincompress": False}
+    if checks["ffmpeg"] and not any(m.startswith("ffmpeg") for m in missing):
+        ffmpeg = str(checks["ffmpeg"])
+        rc_enc, encoders = _run(ffmpeg, "-hide_banner", "-encoders")
+        rc_fil, filters = _run(ffmpeg, "-hide_banner", "-filters")
+        rc_cfg, buildconf = _run(ffmpeg, "-hide_banner", "-buildconf")
+        filter_names = set()
+        for line in filters.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] not in {"Filters:", "------"}:
+                filter_names.add(parts[1])
+        capabilities["libx264"] = rc_enc == 0 and bool(
+            re.search(r"(?m)^\s*\S+\s+libx264\s", encoders))
+        capabilities["libass"] = (
+            (rc_cfg == 0 and "--enable-libass" in buildconf)
+            or "subtitles" in filter_names)
+        for name in ("gradients", "loudnorm", "sidechaincompress"):
+            capabilities[name] = rc_fil == 0 and name in filter_names
+    checks["capabilities"] = capabilities
+    for name, present in capabilities.items():
+        if not present and checks["ffmpeg"]:
+            missing.append(name)
+    checks["missing"] = missing
     _print_json(checks)
-    return 0 if checks["ffmpeg"] and checks["ffprobe"] else 1
+    return 0 if not missing else 1
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    # Validate EVERY path before any side effect: a UNC/reserved/
+    # trailing-dot directory must fail here, not after mkdirs.
+    validate_windows_output_path(args.directory, label="init directory")
     root = Path(args.directory)
+    for _name in ("input", "work", "output", "assets", "project.json",
+                  "CLAUDE.md", ".gitignore"):
+        validate_windows_output_path(root / _name, label="init path")
     # Never write through a symlink: a linked project folder/file would
     # redirect init's writes (even --force) outside the chosen folder.
     linked = [str(path) for path in
@@ -410,6 +499,7 @@ def cmd_captions(args: argparse.Namespace) -> int:
     words = load_words(args.transcript)
     if args.edl:
         edl = _load_json(args.edl, "EDL")
+        _check_edl_source(edl, args.transcript, transcript=True)
         words = remap_words(words, segments_from_edl(edl))
         if not words:
             raise ValueError("no words survive the EDL; check the plan")
@@ -446,14 +536,17 @@ def cmd_render(args: argparse.Namespace) -> int:
             "--style and --grade cannot be combined (the style already "
             "carries its grade); pass only one")
     for extra in [args.captions, args.title_file] + list(args.overlay_ass or []):
-        if extra and not Path(extra).exists():
-            raise ValueError(f"caption/overlay file not found: {extra}")
+        if extra:
+            validate_local_path(extra, label="caption/overlay file")
+            if not Path(extra).exists():
+                raise ValueError(f"caption/overlay file not found: {extra}")
     info = probe(args.source)
     _require_video(info, args.source)
     segments = None
     edited_duration = _video_duration(info)
     if args.edl:
         edl = _load_json(args.edl, "EDL")
+        _check_edl_source(edl, args.source)
         segments = segments_from_edl(edl)
         _check_segments_inside(segments, edited_duration, args.source)
         edited_duration = sum(s.duration for s in segments)
@@ -507,6 +600,11 @@ def cmd_prompts(args: argparse.Namespace) -> int:
         found = search_prompts(args.value)
     else:
         found = list_prompts(args.value)
+        if args.value and not found:
+            categories = sorted({p["category"] for p in PROMPTS})
+            raise ValueError(
+                f"unknown prompt category {args.value!r}; choose from "
+                + ", ".join(categories))
     for prompt in found:
         print(f"{prompt['id']:24s} [{prompt['category']}] {prompt['title']}")
     print(f"\n{len(found)} prompts. Use: reelforge prompts show <id>")
@@ -626,6 +724,9 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
 
 
 def cmd_batch(args: argparse.Namespace) -> int:
+    validate_local_path(args.input_dir, label="batch input directory")
+    validate_windows_output_path(args.output_dir,
+                                 label="batch output directory")
     source_dir, output_dir = Path(args.input_dir), Path(args.output_dir)
     if not source_dir.is_dir():
         raise ValueError(f"batch input is not a directory: {source_dir}")
@@ -697,6 +798,7 @@ def cmd_studio(args: argparse.Namespace) -> int:
     words = load_words(args.transcript)
     if args.edl:
         edl = _load_json(args.edl, "EDL")
+        _check_edl_source(edl, args.transcript, transcript=True)
         words = remap_words(words, segments_from_edl(edl))
     plan = studio_mod.studio_plan(words, title=args.title, preset=args.preset)
     if args.output:
@@ -747,6 +849,7 @@ def cmd_kinetic(args: argparse.Namespace) -> int:
     words = load_words(args.transcript)
     if args.edl:
         edl = _load_json(args.edl, "EDL")
+        _check_edl_source(edl, args.transcript, transcript=True)
         words = remap_words(words, segments_from_edl(edl))
     if not words:
         raise ValueError("no words survive the EDL; check the plan")
@@ -783,6 +886,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
         words = load_words(args.transcript)
         if args.edl:
             edl = _load_json(args.edl, "EDL")
+            _check_edl_source(edl, args.transcript, transcript=True)
             words = remap_words(words, segments_from_edl(edl))
         catalog = (_load_json(args.catalog, "b-roll catalog", list)
                    if args.catalog else broll_mod.scan_catalog(args.folder))
@@ -818,6 +922,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
         _check_distinct_asset(slot.get("asset"), args.output)
     # Dry-run may preview a command before the base exists; a real render
     # (or an existing base) is always probed and slot-checked.
+    validate_local_path(args.base, label="b-roll base")
     base_info = probe(args.base) if (Path(args.base).exists()
                                      or not args.dry_run) else None
     if base_info is not None:
@@ -872,6 +977,10 @@ def cmd_voice(args: argparse.Namespace) -> int:
     _check_distinct(args.output, args.voice_output)
     _check_distinct(args.sample, args.voice_output)
     _check_distinct(args.script, args.voice_output)
+    if args.script:
+        validate_local_path(args.script, label="voice script")
+        if Path(args.script).stat().st_size > 8 * 1024 * 1024:
+            raise ValueError(f"voice script too large (>8 MiB): {args.script}")
     try:
         script = (Path(args.script).read_text(encoding="utf-8-sig")
                   if args.script else args.text)
@@ -905,6 +1014,8 @@ def cmd_3d(args: argparse.Namespace) -> int:
             args.output, "three.js scene")
     if args.kind == "blender":
         for label, value in (("model", args.model), ("hdri", args.hdri)):
+            if value:
+                validate_local_path(value, label=f"3d {label}")
             if value and not Path(value).is_file():
                 print(f"warning: 3d {label} not found yet: {value}; "
                       "the Blender script will fail until it exists",
@@ -982,6 +1093,16 @@ def cmd_tracking(args: argparse.Namespace) -> int:
     _check_distinct(args.source, args.output)
     detections = tracking_mod.load_detections(args.detections)
     info = probe(args.source) if args.source else {}
+    if args.source and (args.width or args.height):
+        # Explicit dimensions must AGREE with the probed source;
+        # mixing them silently crops against the wrong frame.
+        for flag, given, probed in (("--width", args.width, info.get("width")),
+                                    ("--height", args.height, info.get("height"))):
+            if given and probed and int(given) != int(probed):
+                raise ValueError(
+                    f"tracking {flag} {given} does not match the source "
+                    f"dimension {probed} ({args.source}); pass only "
+                    "--source or the correct dimensions")
     width = args.width or info.get("width")
     height = args.height or info.get("height")
     if not width or not height:
@@ -1017,6 +1138,7 @@ def cmd_retakes(args: argparse.Namespace) -> int:
     report = retake_mod.detect_retakes(words, threshold=args.threshold)
     if args.edl:
         edl = _load_json(args.edl, "EDL")
+        _check_edl_source(edl, args.transcript, transcript=True)
         cleaned = retake_mod.apply_retakes_to_edl(edl, report)
         if args.output:
             dump_json(cleaned, args.output)
@@ -1065,8 +1187,11 @@ def cmd_mix(args: argparse.Namespace) -> int:
             _check_distinct(target, args.output)
             _check_distinct(cue.get("path"), args.output)
     _check_ext(args.output, VIDEO_EXT, "mix output")
-    if args.music and not Path(args.music).exists():
-        raise ValueError(f"music file not found: {args.music}")
+    validate_local_path(args.sfx_dir, label="sfx directory")
+    if args.music:
+        validate_local_path(args.music, label="music file")
+        if not Path(args.music).exists():
+            raise ValueError(f"music file not found: {args.music}")
     _info = probe(args.video)
     _require_video(_info, args.video)
     command = mix_mod.build_mix_command(
@@ -1074,6 +1199,17 @@ def cmd_mix(args: argparse.Namespace) -> int:
         sfx_dir=args.sfx_dir, music_volume=args.music_volume,
         has_audio=bool(_info["has_audio"]),
         duration=_video_duration(_info) or None)
+    def _sfx_usable(target: Path) -> bool:
+        # A pre-existing empty/corrupt SFX must be regenerated, never
+        # fed to FFmpeg as if it were a valid sample.
+        if not target.is_file() or target.stat().st_size == 0:
+            return False
+        try:
+            _verify_audio_output(target)
+        except Exception:
+            return False
+        return True
+
     if args.dry_run:
         for cue in cues:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
@@ -1084,7 +1220,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
         return 0
     for cue in cues:
         target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
-        if not target.exists():
+        if not _sfx_usable(target):
             _run_media(mix_mod.synth_sfx_command(cue["kind"], target),
                        target, "audio")
     _run_media(command, args.output)
@@ -1177,6 +1313,7 @@ def cmd_approval(args: argparse.Namespace) -> int:
     _check_ext(args.output, HTML_EXT, "approval output")
     _check_distinct(getattr(args,'source',None), args.output); _check_distinct(getattr(args,'edl',None), args.output)
     edl = _load_optional(args.edl, "EDL")
+    _check_edl_source(edl, args.source)
     segments = segments_from_edl(edl)  # normalized/validated first
     info = probe(args.source)
     _require_video(info, args.source)
@@ -1236,6 +1373,7 @@ def cmd_seo(args: argparse.Namespace) -> int:
         # Chapters/hook must land on the EDITED timeline the viewer
         # sees, not the raw source timeline with pauses still in it.
         edl = _load_json(args.edl, "EDL")
+        _check_edl_source(edl, args.transcript, transcript=True)
         words = remap_words(words, segments_from_edl(edl))
         if not words:
             raise ValueError("no words survive the EDL; check the plan")
@@ -1632,7 +1770,7 @@ _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
     ("mix", "sfx"): {"video": None, "music": None, "studio": None,
                      "sfx_dir": "assets/sfx", "music_volume": 0.32},
     ("mix", "render"): {"kind": "whoosh"},
-    ("scenes", "list"): {"output": None},
+    ("scenes", "list"): {"value": "", "output": None},
     ("scenes", "show"): {"limit": 40, "output": None},
     ("scenes", "search"): {"output": None},
     ("scenes", "stats"): {"value": "", "limit": 40, "output": None},
@@ -1659,6 +1797,23 @@ _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
 
 
 def _reject_irrelevant_flags(args: argparse.Namespace) -> None:
+    # SRT carries no style/font/highlight/canvas: those flags with
+    # --format srt would be silently ignored.
+    if args.command == "captions" and getattr(args, "format", "ass") == "srt":
+        bad = []
+        if getattr(args, "style", "cinematic-gold") != "cinematic-gold":
+            bad.append("--style")
+        if getattr(args, "font", "Arial") != "Arial":
+            bad.append("--font")
+        if getattr(args, "no_highlight", False):
+            bad.append("--no-highlight")
+        if getattr(args, "preset", "reels") != "reels":
+            bad.append("--preset")
+        if bad:
+            raise ValueError(
+                f"flag(s) {', '.join(sorted(bad))} do not apply to "
+                "`reelforge captions --format srt` and would be silently "
+                "ignored; remove them or use --format ass")
     action = (getattr(args, "action", None) or getattr(args, "kind", None)
               or "")
     table = _IRRELEVANT_FLAGS.get((args.command, action), {})

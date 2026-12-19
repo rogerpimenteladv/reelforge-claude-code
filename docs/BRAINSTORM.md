@@ -27,6 +27,8 @@ is promised until it lands with tests.
 - ✅ Futuristic dashboard (GitHub Pages): pipeline map, caption-style
   simulator, command builder, prompt-bank search with copy buttons
 - ✅ Honest competitor comparison (`docs/COMPARISON.md`)
+- ✅ YouTube chapter markers (basic): `reelforge seo` emits chapters,
+  remappable onto the edited timeline with `--edl`
 
 ## Next — high value, feasible
 
@@ -40,7 +42,8 @@ is promised until it lands with tests.
   and render 3 covers for A/B choice
 - **Cover/thumbnail frame picker:** sharpest, eyes-open frame scoring
   from preview extracts
-- **Chapter markers** for YouTube from long pauses and topic shifts
+- **Chapter markers, improved:** topic-shift detection for YouTube
+  chapters (basic chapters already ship via `reelforge seo`)
 - **SRT/VTT/ASS round-trip** and caption translation track (PT→EN)
 - **Project templates:** lawyer authority, sales VSL, podcast clip,
   course lesson — preset + style + prompts bundled
@@ -59,5 +62,6 @@ is promised until it lands with tests.
 2. Local-first and private: ReelForge itself never sends media off
    the machine by default. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 3. Windows and Mac are first-class platforms, tested in CI (with Ubuntu).
-4. Portuguese-first, English always alongside.
+4. Portuguese-first prompt bank, dashboard and PT README; technical
+   docs in English, English always alongside.
 5. Honest docs: roadmap items are not features; no virality promises.

@@ -42,7 +42,11 @@ def _validate_detection(row: Any, index: int = 0) -> dict[str, float]:
 
 
 def load_detections(path: str | Path) -> list[dict[str, float]]:
+    from .core import validate_local_path
+    validate_local_path(path, label="detections file")
     try:
+        if Path(path).stat().st_size > 64 * 1024 * 1024:
+            raise ValueError(f"detections file too large (>64 MiB): {path}")
         text = Path(path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"detections file is not valid UTF-8: {path} ({error})") from error
@@ -52,6 +56,9 @@ def load_detections(path: str | Path) -> list[dict[str, float]]:
         raise ValueError(
             f"invalid JSON in detections {path}: {error.msg} "
             f"(line {error.lineno}, column {error.colno})") from error
+    except RecursionError as error:
+        raise ValueError(
+            f"detections JSON is nested too deeply: {path}") from error
     rows = data.get("detections", data) if isinstance(data, dict) else data
     if isinstance(rows, list) and len(rows) > 200_000:
         raise ValueError(f"too many detections: {len(rows)} (cap 200000)")
@@ -67,9 +74,12 @@ def load_detections(path: str | Path) -> list[dict[str, float]]:
 def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
                 deadband_px: float = 6.0) -> list[dict[str, float]]:
     """Exponential smoothing + deadband so the crop never jitters."""
-    if not math.isfinite(alpha) or not 0 < alpha <= 1:
+    if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) \
+            or not math.isfinite(alpha) or not 0 < alpha <= 1:
         raise ValueError("alpha must be finite and within (0, 1]")
-    if not math.isfinite(deadband_px) or deadband_px < 0:
+    if isinstance(deadband_px, bool) \
+            or not isinstance(deadband_px, (int, float)) \
+            or not math.isfinite(deadband_px) or deadband_px < 0:
         raise ValueError("deadband_px must be finite and >= 0")
     if not detections:
         raise ValueError("no face detections to smooth")
@@ -98,14 +108,15 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
               source_height: int, preset: str = "reels",
               headroom: float = 0.38) -> dict[str, Any]:
     """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
-    if preset not in PRESETS:
+    if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     for name, value in (("source_width", source_width),
                         ("source_height", source_height)):
         if isinstance(value, bool) or not isinstance(value, int) \
                 or not 2 <= value <= 16384:
             raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
-    if not math.isfinite(headroom) or not 0 <= headroom <= 1:
+    if isinstance(headroom, bool) or not isinstance(headroom, (int, float)) \
+            or not math.isfinite(headroom) or not 0 <= headroom <= 1:
         raise ValueError(f"headroom must be finite within 0-1: {headroom!r}")
     target_w, target_h = PRESETS[preset]
     aspect = target_w / target_h
@@ -203,7 +214,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                                  path: dict[str, Any], *,
                                  preset: str = "reels", fps: int = 30,
                                  has_audio: bool = True) -> list[str]:
-    if preset not in PRESETS:
+    if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
         raise ValueError(f"fps must be an integer 1-240: {fps!r}")
@@ -212,13 +223,18 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                               label="tracking output")
     width, height = PRESETS[preset]
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    # Build the COMPLETE graph first, then the command list around it:
+    # mutating command[6] used to overwrite the -filter_complex token
+    # itself, so every tracked render with audio was malformed.
     graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
              f"setsar=1,format=yuv420p[vout]")
-    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(source),
-               "-filter_complex", graph, "-map", "[vout]"]
     if has_audio:
-        command[6] = graph + (";[0:a]aresample=48000,"
-                              "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+        graph += (";[0:a]aresample=48000,"
+                  "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+    from .core import filter_complex_args
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(source),
+               *filter_complex_args(graph), "-map", "[vout]"]
+    if has_audio:
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-movflags", "+faststart", _safe(output)]

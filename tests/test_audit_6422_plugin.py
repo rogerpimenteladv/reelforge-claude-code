@@ -8,6 +8,8 @@ import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+VERSION = re.search(r'version = "([^"]+)"',
+                    (ROOT / "pyproject.toml").read_text(encoding="utf-8")).group(1)
 
 
 def read(rel):
@@ -38,12 +40,12 @@ class TestInstallers6422(unittest.TestCase):
         self.assertIn("$resolvedCmd.Source", ps)
         self.assertIn("shadowing it on PATH", ps)
         self.assertIn('& $expectedExe --version', ps)
-        self.assertIn('$installedVersion -ne "6.4.22"', ps)
+        self.assertIn(f'$installedVersion -ne "{VERSION}"', ps)
         sh = read("install.sh")
         self.assertIn('EXPECTED="$SCRIPTS/reelforge"', sh)
         self.assertIn('RESOLVED="$(command -v reelforge', sh)
         self.assertIn('"$EXPECTED" --version', sh)
-        self.assertIn('"$INSTALLED_VERSION" != "6.4.22"', sh)
+        self.assertIn(f'"$INSTALLED_VERSION" != "{VERSION}"', sh)
 
     def test_windows_path_prepended_segment_exact(self):
         ps = read("install.ps1")
@@ -103,15 +105,15 @@ class TestInstallers6422(unittest.TestCase):
             text = read(rel)
             self.assertIn(
                 f'py -3.12 -m pip install --user '
-                f'"reelforge-claude-code[{extra}]==6.4.22"', text, rel)
+                f'"reelforge-claude-code[{extra}]=={VERSION}"', text, rel)
             self.assertIn(
                 f'python3.12 -m pip install --break-system-packages '
-                f'"reelforge-claude-code[{extra}]==6.4.22"', text, rel)
+                f'"reelforge-claude-code[{extra}]=={VERSION}"', text, rel)
             self.assertNotIn("py -3 -m pip", text, rel)
             self.assertNotIn("python3 -m pip", text, rel)
         self.assertIn(
             'python3.12 -m pip install --break-system-packages '
-            '\\"reelforge-claude-code[transcribe]==6.4.22\\"',
+            f'\\"reelforge-claude-code[transcribe]=={VERSION}\\"',
             read("install.sh"))
 
     def test_zprofile_commented_line_does_not_count(self):

@@ -278,10 +278,10 @@ Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos do m
 
 ### Transcrição local privada (`transcrever-local`)
 
-_Whisper na própria máquina_
+_Whisper na própria máquina (mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI))_
 
 ```text
-Transcreva localmente com reelforge transcribe --model small --language pt. Se o faster-whisper não estiver instalado, me mostre o comando pip exato e peça meu ok antes.
+Transcreva localmente com reelforge transcribe --model small --language pt. Se o faster-whisper não estiver instalado, me mostre o comando pip exato e peça meu ok antes. A transcrição roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado.
 ```
 
 ### Novo projeto organizado (`projeto-novo`)
@@ -312,10 +312,10 @@ Rode reelforge voice qa na minha amostra WAV e me diga, item a item, se ela est�
 
 ### Clone local com XTTS (`voz-xtts-local`)
 
-_Sem upload da voz_
+_Sem upload da voz p/ provedor de voz (mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI))_
 
 ```text
-Monte o plano reelforge voice plan --provider xtts com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote.
+Monte o plano reelforge voice plan --provider xtts com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado.
 ```
 
 ### Clone PT-BR com F5-TTS (`voz-f5-ptbr`)
@@ -835,4 +835,3 @@ _Changelog e tag_
 ```text
 Prepare a release: changelog, testes verdes, dashboard atualizado e notas honestas do que mudou.
 ```
-

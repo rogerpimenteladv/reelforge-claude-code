@@ -26,8 +26,8 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "id": "voz-xtts-local",
         "category": "Voz clonada",
         "title": "Clone local com XTTS",
-        "goal": "Sem upload da voz",
-        "prompt": "Monte o plano reelforge voice plan --provider xtts com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote."
+        "goal": "Sem upload da voz p/ provedor de voz (mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI))",
+        "prompt": "Monte o plano reelforge voice plan --provider xtts com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado."
     },
     {
         "id": "voz-f5-ptbr",

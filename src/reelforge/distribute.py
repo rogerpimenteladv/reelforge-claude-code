@@ -18,9 +18,11 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
     """Scene-in-action cover typography as ASS (burn over any frame)."""
     if not isinstance(title, str) or not strip_c0(title).strip():
         raise ValueError("cover title must not be empty")
+    if not isinstance(subtitle, str):
+        raise ValueError(f"cover subtitle must be a string: {subtitle!r}")
     if len(title) > 200 or len(subtitle) > 200:
         raise ValueError("cover title/subtitle too long (cap 200 chars)")
-    if not re.fullmatch(r"&H[0-9A-Fa-f]{8}", accent or ""):
+    if not isinstance(accent, str) or not re.fullmatch(r"&H[0-9A-Fa-f]{8}", accent):
         raise ValueError(f"cover accent must be an ASS colour &HXXXXXXXX: {accent!r}")
     from .core import _check_canvas
     _check_canvas(width, height)
@@ -71,6 +73,8 @@ def _sanitize_text(text: str, *, cap: int) -> str:
 
 
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
+    if not isinstance(niche, str):
+        raise ValueError(f"seo niche must be a string: {niche!r}")
     if not words:
         raise ValueError("SEO pack needs a non-empty transcript")
     if len(words) > MAX_WORDS:

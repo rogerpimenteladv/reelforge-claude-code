@@ -38,7 +38,7 @@ reelforge broll render --base work/base.mp4 --plan work/broll.json -o output/fin
 reelforge probe output/final.mp4
 ```
 
-## Design rules the planner enforces
+## Design rules the checklist encodes — the agent must verify each one
 
 - Hook first: scene 1 is kinetic impact, readable with sound off.
 - One visual job per phrase — motion, B-roll and kinetic never compete.

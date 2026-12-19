@@ -1,6 +1,6 @@
 ---
 description: Generate word-highlighted captions from the transcript, remapped after cuts
-allowed-tools: Bash(reelforge captions:*), Bash(reelforge preview:*), Bash(reelforge approval:*), Bash(reelforge qa:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**)
+allowed-tools: Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**)
 argument-hint: [style: cinematic-gold|clean-white|bold-yellow|neon-cyan|minimal-mono|karaoke-box]
 ---
 
