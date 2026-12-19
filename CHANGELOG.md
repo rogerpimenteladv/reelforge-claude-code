@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.4.21
+
+- CI fix for 6.4.20: the atomic_write mode-preservation test asserted
+  POSIX mode bits (0o640/0o644) on Windows, where st_mode reports
+  0o666 — CI red on windows-latest Python 3.11/3.12 only. Mode
+  assertions are now POSIX-only; content + fsync asserted everywhere.
+  Dashboard v44. 225 tests.
+
 ## 6.4.20
 
 - Audit loop (6 parallel fronts incl. CI; CI and publication clean at

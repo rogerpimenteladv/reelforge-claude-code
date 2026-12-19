@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.20): if they differ, say so plainly — commands may call
+version (6.4.21): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -28,8 +28,8 @@ below to align them (never silently proceed on a skew).
   also exposes short forms, except where a built-in shadows them.)
 - Transcription needs the optional extra, pinned to this plugin's
   version and installed only with the user's explicit consent —
-  Windows: `py -3 -m pip install "reelforge-claude-code[transcribe]==6.4.20"`;
-  Mac: `python3 -m pip install "reelforge-claude-code[transcribe]==6.4.20"`
+  Windows: `py -3 -m pip install "reelforge-claude-code[transcribe]==6.4.21"`;
+  Mac: `python3 -m pip install "reelforge-claude-code[transcribe]==6.4.21"`
   (never bare `pip`: Store stub on Windows, PEP 668 on Mac). The
   installers above already include it, falling back to the core
   package with a clear warning if the extra cannot install.

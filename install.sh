@@ -99,14 +99,14 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]==6.4.20" \
-   && ! { echo "Pinned 6.4.20 not installable yet; trying latest [transcribe]..."; \
+if ! "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]==6.4.21" \
+   && ! { echo "Pinned 6.4.21 not installable yet; trying latest [transcribe]..."; \
           "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
   echo "  python3.12 -m pip install \"reelforge-claude-code[transcribe]\"  (use Python 3.11-3.12, not the one that just failed)"
-  "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code==6.4.20" \
+  "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code==6.4.21" \
     || "$PY" -m pip install --upgrade --break-system-packages reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on

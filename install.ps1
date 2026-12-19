@@ -114,16 +114,16 @@ $pipArgs = @("-m", "pip", "install", "--upgrade")
 if (-not $env:VIRTUAL_ENV) { $pipArgs += "--user" }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.20"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.21"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.20 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.21 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
     Write-Host "WARNING: reelforge-claude-code[transcribe] could not be installed on Python $pyVersion." -ForegroundColor Yellow
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
-    & $python @pipArgs "reelforge-claude-code==6.4.20"
+    & $python @pipArgs "reelforge-claude-code==6.4.21"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }

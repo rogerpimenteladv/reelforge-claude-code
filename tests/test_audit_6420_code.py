@@ -381,10 +381,16 @@ class AtomicWriteTests(unittest.TestCase):
             with mock.patch("os.fsync", wraps=os.fsync) as fsync:
                 atomic_write_text("new", target)
             self.assertGreaterEqual(fsync.call_count, 1)
-            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
             fresh = Path(tmp) / "fresh.txt"
             atomic_write_text("x", fresh)
-            self.assertEqual(stat.S_IMODE(fresh.stat().st_mode), 0o644)
+            if os.name == "nt":
+                # Windows has no POSIX mode bits (st_mode reports 0o666);
+                # mode preservation is a POSIX guarantee. Content + fsync
+                # above are the cross-platform part.
+                self.assertEqual(target.read_text(encoding="utf-8"), "new")
+            else:
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
+                self.assertEqual(stat.S_IMODE(fresh.stat().st_mode), 0o644)
 
 
 class MarginVTests(unittest.TestCase):
