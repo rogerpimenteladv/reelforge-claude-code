@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from .core import MAX_WORDS, _escape_ass, strip_c0
+from .core import MAX_WORDS, _escape_ass, _wrap_ass_lines, strip_c0
 
 STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
            "para com por pelo pela se ao aos à às é são foi ser você "
@@ -64,7 +64,7 @@ Style: Sub,Arial,52,&H00FFFFFF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:10.00,Cover,,0,0,0,,{{\\fad(120,0)}}{body}
-Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_escape_ass(subtitle)}
+Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_chars=34, max_lines=3, label="cover subtitle")}
 """
 
 

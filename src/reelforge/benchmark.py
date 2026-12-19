@@ -100,7 +100,7 @@ def benchmark_report() -> dict[str, Any]:
     rows.sort(key=lambda r: -r["checklist_percent"])
     return {
         "checked": "2026-12-16",
-        "checklist": CHECKLIST,
+        "checklist": list(CHECKLIST),
         "rows": rows,
         "method": (
             "Feature cells = shipped + verifiable in the public repo/README "

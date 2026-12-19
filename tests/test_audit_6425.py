@@ -46,7 +46,9 @@ class DashboardTests(unittest.TestCase):
         cls.html = read("docs/index.html")
 
     def test_scene_card_plain_click_opens_preview(self):
-        self.assertNotIn("e.altKey", self.html)
+        # e.altKey now only guards the '/' shortcut (v6.4.31);
+        # scene preview is button-only, no alt-click path.
+        self.assertNotIn("altKey&&openScene", self.html)
         # v6.4.29: scene card plain-click removed for keyboard a11y;
         # the Preview button is the action.
         self.assertIn('scenePrev', self.html)
@@ -58,7 +60,8 @@ class DashboardTests(unittest.TestCase):
 
     def test_scene_search_covers_displayed_fields(self):
         self.assertIn(
-            "s.archetype+s.palette+s.camera+s.format+s.prompt", self.html)
+            's.archetype+" "+s.palette+" "+s.camera+" "+s.format+" "+s.prompt',
+            self.html)
 
     def test_pipeline_and_transcribe_claims_qualified(self):
         self.assertNotIn("Cada etapa gera um arquivo", self.html)

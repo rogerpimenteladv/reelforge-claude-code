@@ -56,7 +56,11 @@ class TestPlugin6420(unittest.TestCase):
     def test_agents_read_scoped(self):
         for p in (ROOT / ".claude/agents").glob("*.md"):
             t = p.read_text(encoding="utf-8")
-            self.assertNotRegex(t, r"tools:.*\bRead,", p.name)
+            # v6.4.31: tools: is a bare-name allowlist (specifiers
+            # do not restrict); scope lives in the honest Scope note.
+            line = next(l for l in t.splitlines()
+                        if l.startswith("tools:"))
+            self.assertNotIn("(", line, p.name)
             self.assertIn("Read(input/**)", t, p.name)
 
     def test_skills_have_scoped_read(self):
@@ -74,7 +78,9 @@ class TestPlugin6420(unittest.TestCase):
         self.assertIn("reelforge approval --source input/source.mp4 --edl work/edl.json -o work/approval.html`", t)
 
     def test_hook_py_fallback(self):
-        self.assertIn('py -3 \\"$H\\" 2>/dev/null; then :; else', read("hooks/hooks.json"))
+        hook = read("hooks/hooks.json")
+        self.assertIn('py -3 \\"$H\\"', hook)
+        self.assertIn('"timeout": 10', hook)
 
     def test_example_scripts_do_not_overwrite_real_work(self):
         self.assertIn("example-edl.json", read("scripts/windows/Render-Example.ps1"))

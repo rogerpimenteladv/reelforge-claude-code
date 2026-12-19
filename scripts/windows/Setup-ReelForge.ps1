@@ -285,6 +285,17 @@ $doctorExit = 0
 Push-Location $RepoRoot
 try {
     $venvOk = $false
+    # Preflight BEFORE any use: a .venv that is a file, or a valid
+    # junction to a venv outside the clone, must not reach pip -e.
+    if (Test-Path ".venv") {
+        $venvPre = Get-Item ".venv" -Force
+        if (-not $venvPre.PSIsContainer) {
+            throw ".venv exists but is a file, not a directory. Remove/rename it and rerun with -Install."
+        }
+        if ($venvPre.LinkType -or ($venvPre.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            throw ".venv is a junction/symlink ($($venvPre.LinkType)) pointing outside the clone; pip would write into its target. Remove the link (not its target) and rerun with -Install."
+        }
+    }
     if (Test-Path ".venv\Scripts\python.exe") {
         $venvOk = Test-PythonExe ".venv\Scripts\python.exe" @()
         if (-not $venvOk) {

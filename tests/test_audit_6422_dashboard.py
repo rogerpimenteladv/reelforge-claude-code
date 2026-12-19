@@ -116,9 +116,10 @@ class Dashboard6422(unittest.TestCase):
         # real inner buttons carry the action instead.
         self.assertIn('promptCopy', DASH)
         self.assertIn('capToggle', DASH)
-        self.assertIn('e.key==="Enter"||e.key===" "', DASH)
+        # real <button>s handle Enter/Space natively (v6.4.29+)
+        self.assertIn("scenePrev", DASH)
         for fid in ["osSel", "preset", "fit", "style", "q", "sceneQ"]:
-            self.assertIn(f'<label for="{fid}">', DASH, fid)
+            self.assertIn(f'<label for="{fid}"', DASH, fid)
         self.assertGreaterEqual(
             DASH.count('matchMedia("(prefers-reduced-motion: reduce)")'), 3)
         self.assertIn("lastFocus=document.activeElement", DASH)

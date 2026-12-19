@@ -14,6 +14,6 @@ description: Clone the user's voice with consent using VoiceStudio/Qwen3-TTS cla
    (both fail without those flags — never run them bare). Voice consent is
    deliberately not pre-approved: the permission prompt is the user's
    consent gate, not an error.
-2. Engine: VoiceStudio (AGPL, external tool) or local TTS; segment narration naturally.
+2. Engine: VoiceStudio (AGPL, external tool) or local TTS; install any third-party engine only with the user's explicit consent, never copy AGPL code into this MIT repo; segment narration naturally.
 3. Verify intelligibility word by word; similarity is judged by the user listening.
 4. Remind about the platform AI label before posting. Never clone third parties without documented authorization.

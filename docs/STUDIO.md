@@ -18,7 +18,7 @@ before a single frame is rendered.
 | Voice clone | `reelforge voice consent\|qa\|plan\|providers` | consent manifest, sample QA, provider commands/payloads |
 | 3D | `reelforge 3d three\|blender\|shotlist` | Three.js scene, Blender Cycles script, shot list |
 | Prompt OS | `reelforge prompts list\|show\|search`, `reelforge prompts-export` | 100 briefs in 17 categories |
-| Cinema | `reelforge cinema templates\|plan\|player\|render` | 52 product-film templates, eased scenes |
+| Cinema | `reelforge cinema templates\|plan\|player\|render` | 52 product-film templates; easing/camera live in the plan/player metadata — the FFmpeg render is an animated gradient + kinetic title per scene |
 | Tracking + retakes | `reelforge tracking detect\|plan\|render`, `reelforge retakes` | auto-reframe crop path; repeated takes removed from the EDL |
 | Music/SFX mix | `reelforge mix render` | sidechain ducking, synthesized SFX, -14 LUFS |
 | Styles | `reelforge styles`, `render --style` | 24 style recipes; `render --style` applies the color grade only — caption style, punch-in cadence and music/SFX density are listed by `reelforge styles` and applied in the captions/plan/mix steps, not by `render --style` |

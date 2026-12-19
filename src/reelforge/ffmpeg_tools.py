@@ -426,6 +426,19 @@ def build_filter_graph(
         video_chain += f",subtitles={_escape_filter_path(overlay)}"
     if captions:
         video_chain += f",subtitles={_escape_filter_path(captions)}"
+    if progress_bar and not edited_duration:
+        raise ValueError(
+            "progress_bar needs edited_duration (the bar is a "
+            "fraction of it); refusing to silently omit the bar")
+    if edited_duration is not None and (
+            isinstance(edited_duration, bool)
+            or not isinstance(edited_duration, (int, float))
+            or edited_duration != edited_duration
+            or edited_duration in (float("inf"), float("-inf"))
+            or not 0 < edited_duration <= 7 * 24 * 3600):
+        raise ValueError(
+            f"edited_duration must be finite within (0, 7d]: "
+            f"{edited_duration!r}")
     if progress_bar and edited_duration:
         video_chain += (
             f",drawbox=x=0:y=ih-10:w='iw*min(t/{edited_duration:.3f},1)':"
@@ -561,6 +574,13 @@ def atomic_media_output(output: str | Path, verify=None):
         pass  # Windows ACLs: best-effort
     tmp = private / _temp_sibling(target).name
     tmp.touch(exist_ok=False)
+    # Preserve an existing target's mode: replacing a 0600 private
+    # video must not widen it to the umask default (0644).
+    try:
+        if target.is_file():
+            os.chmod(tmp, target.stat().st_mode & 0o7777)
+    except OSError:
+        pass  # Windows ACLs: best-effort
     try:
         yield tmp
         if verify is not None:
@@ -621,6 +641,11 @@ def run_render(command: list[str], output: str | Path | None = None,
     then discards the temp output). The default is generous (6h,
     see DEFAULT_RENDER_TIMEOUT); pass None to wait indefinitely."""
     timeout = _check_render_timeout(timeout)
+    if not command or Path(str(command[0])).name.lower() \
+            not in {"ffmpeg", "ffmpeg.exe"}:
+        raise ValueError(
+            "run_render only runs FFmpeg commands; refusing "
+            f"{command[0] if command else command!r}")
     require_tool("ffmpeg")
     if output is None:
         cmd = materialize_filter_scripts(_with_nostdin(command))

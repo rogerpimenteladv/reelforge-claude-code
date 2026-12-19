@@ -89,7 +89,7 @@ class Dashboard6428(unittest.TestCase):
 
     def test_palette_activedescendant(self):
         self.assertIn('el.id="pal-item-"+i', DASH)
-        self.assertIn('pq.setAttribute("aria-activedescendant",pl.firstChild?"pal-item-0":"")',
+        self.assertIn('setAttribute("aria-activedescendant","pal-item-0")',
                       DASH)
         self.assertIn('pq.setAttribute("aria-activedescendant",items[palSel].id)', DASH)
 

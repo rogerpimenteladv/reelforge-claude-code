@@ -222,9 +222,9 @@ if ($pipMajor -lt 23) {
 }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.30"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.31"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.30 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.31 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
@@ -232,7 +232,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
     $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-    & $python @pipArgs "reelforge-claude-code==6.4.30"
+    & $python @pipArgs "reelforge-claude-code==6.4.31"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }
@@ -285,12 +285,18 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     # no matter how the user PATH is ordered, and the session check
     # below cannot see it (this session's PATH was just rewritten).
     $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    # PATHEXT matters: a reelforge.cmd/.bat in a Machine entry wins
+    # over the user reelforge.exe in every new process too.
+    $pathExts = @($env:PATHEXT -split ";" | Where-Object { $_ })
+    if ($pathExts.Count -eq 0) { $pathExts = @(".EXE", ".CMD", ".BAT") }
     foreach ($entry in @($machinePath -split ";" | Where-Object { $_ })) {
         $cleanEntry = $entry.Trim().Trim('"')
-        $candidate = Join-Path ([Environment]::ExpandEnvironmentVariables($cleanEntry)) "reelforge.exe"
-        if ((Test-Path $candidate) -and ((& $norm $cleanEntry) -ne (& $norm $scripts))) {
-            Write-Host "WARNING: $candidate (Machine PATH) shadows the just-installed reelforge in every new terminal/app." -ForegroundColor Yellow
-            $incomplete += "Machine PATH shadow: $candidate wins over $scripts\reelforge.exe in new processes. Remove/reorder that Machine PATH entry (requires admin) or delete the old install, then open a new terminal."
+        foreach ($ext in $pathExts) {
+            $candidate = Join-Path ([Environment]::ExpandEnvironmentVariables($cleanEntry)) ("reelforge" + $ext.ToLower())
+            if ((Test-Path $candidate) -and ((& $norm $cleanEntry) -ne (& $norm $scripts))) {
+                Write-Host "WARNING: $candidate (Machine PATH) shadows the just-installed reelforge in every new terminal/app." -ForegroundColor Yellow
+                $incomplete += "Machine PATH shadow: $candidate wins over $scripts\reelforge.exe in new processes. Remove/reorder that Machine PATH entry (requires admin) or delete the old install, then open a new terminal."
+            }
         }
     }
 }
@@ -308,11 +314,11 @@ if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
 $installedVersion = (& $expectedExe --version)
 Assert-LastExit "reelforge --version"
 $installedVersion = "$installedVersion".Trim()
-if ($installedVersion -ne "6.4.30") {
-    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.30 (CLI/plugin skew)." -ForegroundColor Yellow
-    $incomplete += "CLI version $installedVersion != plugin pin 6.4.30; rerun the installer once 6.4.30 is on PyPI so CLI and plugin match."
+if ($installedVersion -ne "6.4.31") {
+    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.31 (CLI/plugin skew)." -ForegroundColor Yellow
+    $incomplete += "CLI version $installedVersion != plugin pin 6.4.31; rerun the installer once 6.4.31 is on PyPI so CLI and plugin match."
 } else {
-    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.30)." -ForegroundColor Green
+    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.31)." -ForegroundColor Green
 }
 # Capture the doctor exit instead of throwing on it: the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -332,6 +338,7 @@ Write-Host "(Absolute path on purpose: the MCP server otherwise calls plain 'ree
 Write-Host "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)." -ForegroundColor Yellow
 Write-Host "Claude Code MCP (absolute path, global):  claude mcp add --scope user reelforge -- `"$expectedExe`" mcp" -ForegroundColor Yellow
 Write-Host "(--scope user = global; without it the registration is local to one project. Note: inside a repo clone, the project .mcp.json / .codex/config.toml (plain 'reelforge') shadows this global absolute-path registration.)" -ForegroundColor Yellow
+Write-Host "Note: the plugin ships its own .mcp.json server (plain 'reelforge'); dedup is by command, not name, so both can connect (9 tools twice). If /mcp shows duplicates, disable the plugin server there and keep this absolute-path registration." -ForegroundColor Yellow
 Write-Host "IMPORTANT: if Claude Code Desktop / Codex Desktop is already open, close and REOPEN it now: an already-open app does not inherit the new user PATH, so plain 'reelforge' (plugin commands and the .mcp.json MCP server) will not resolve inside it until it is reopened." -ForegroundColor Yellow
 Write-Host "Then open Claude Code Desktop or Codex Desktop in your project folder and choose mode 1, 2 or 3." -ForegroundColor Green
 if ($incomplete.Count -gt 0) {

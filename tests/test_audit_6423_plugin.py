@@ -24,10 +24,12 @@ def tool_entries(path):
 
 class TestPowerShellParity6423(unittest.TestCase):
     def test_every_bash_reelforge_entry_has_powershell_twin(self):
+        # v6.4.31: agents use bare tool names + Scope note (their
+        # specifiers never restricted anything); parity is checked
+        # on commands/skills allowed-tools, agents in 6431 guards.
         files = (list((ROOT / ".claude/commands").glob("*.md"))
-                 + list((ROOT / ".claude/skills").glob("*/SKILL.md"))
-                 + list((ROOT / ".claude/agents").glob("*.md")))
-        self.assertEqual(len(files), 15 + 6 + 6)
+                 + list((ROOT / ".claude/skills").glob("*/SKILL.md")))
+        self.assertEqual(len(files), 15 + 6)
         for path in files:
             entries = tool_entries(path)
             bash = {e[len("Bash("):-1] for e in entries
@@ -42,16 +44,19 @@ class TestPowerShellParity6423(unittest.TestCase):
         # Unrestricted Grep reads .env/credentials, bypassing scoped Read.
         for path in (ROOT / ".claude/agents").glob("*.md"):
             self.assertNotIn("Grep", tool_entries(path), str(path))
-            self.assertIn("Read(input/**)", tool_entries(path), str(path))
-            self.assertNotIn("Glob(input/**)", tool_entries(path), str(path))
+            self.assertIn("Read(input/**)",
+                          path.read_text(encoding="utf-8"), str(path))
+            self.assertNotIn("Glob", tool_entries(path), str(path))
 
     def test_agents_have_tools_their_body_promises(self):
-        orch = tool_entries(ROOT / ".claude/agents/orchestrator.md")
+        orch = (ROOT / ".claude/agents/orchestrator.md").read_text(
+            encoding="utf-8")
         for sub in ("ecosystem catalog", "ecosystem onboard", "doctor"):
             self.assertIn(f"Bash(reelforge {sub}:*)", orch)
             self.assertIn(f"PowerShell(reelforge {sub}:*)", orch)
         self.assertNotIn("Bash(reelforge ecosystem:*)", orch)
-        analyst = tool_entries(ROOT / ".claude/agents/reference-analyst.md")
+        analyst = (ROOT / ".claude/agents/reference-analyst.md").read_text(
+            encoding="utf-8")
         for sub in ("probe", "preview"):
             self.assertIn(f"Bash(reelforge {sub}:*)", analyst)
             self.assertIn(f"PowerShell(reelforge {sub}:*)", analyst)

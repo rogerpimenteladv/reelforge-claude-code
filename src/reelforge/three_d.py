@@ -145,6 +145,16 @@ def _validate_model_extension(model_path: str) -> None:
             "re-export it in one of those formats")
 
 
+def _validate_hdri_extension(hdri_path: str) -> None:
+    """HDRI must be an image Blender can load; a .mp4 used to pass
+    and only fail deep inside Blender."""
+    if hdri_path and not hdri_path.lower().endswith(
+            (".exr", ".hdr", ".png", ".jpg", ".jpeg", ".tif", ".tiff")):
+        raise ValueError(
+            f"3d hdri must be .exr/.hdr/.png/.jpg/.jpeg/.tif/.tiff: "
+            f"{hdri_path!r}")
+
+
 def blender_script(title: str, *, model_path: str | None = "",
                    hdri_path: str | None = "",
                    frames: int = 180, fps: int = 30,
@@ -159,6 +169,7 @@ def blender_script(title: str, *, model_path: str | None = "",
             from .core import validate_local_path
             validate_local_path(value, label=f"3d {label}")
     _validate_model_extension(model_path)
+    _validate_hdri_extension(hdri_path)
     for name, value, low, high in (("frames", frames, 1, 1_000_000),
                                    ("fps", fps, 1, 240),
                                    ("width", width, 16, 8192),
@@ -218,7 +229,11 @@ if MODEL:
     elif MODEL.lower().endswith(".fbx"):
         bpy.ops.import_scene.fbx(filepath=MODEL)
     else:
-        bpy.ops.import_scene.obj(filepath=MODEL)
+        # Blender 4.0 removed import_scene.obj; wm.obj_import is
+        # the current operator (fallback keeps 3.x working).
+        _obj_import = getattr(bpy.ops.wm, "obj_import", None) \
+            or bpy.ops.import_scene.obj
+        _obj_import(filepath=MODEL)
     if not bpy.context.selected_objects:
         raise RuntimeError(
             "model import produced no selected objects: " + MODEL
@@ -288,6 +303,7 @@ def shot_list(title: str, *, duration: float = 6.0,
             from .core import validate_local_path
             validate_local_path(_value, label=f"3d {_label}")
     _validate_model_extension(model_path)
+    _validate_hdri_extension(hdri_path)
     """Cinematic shot plan + realism requirements, stated plainly."""
     from pathlib import Path as _Path
     warnings = []

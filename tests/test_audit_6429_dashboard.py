@@ -39,7 +39,7 @@ class Dashboard6429(unittest.TestCase):
             self.assertIn(s, dest)
         # exibição e filtro bilíngues
         self.assertIn('el.textContent=window.__rfLang==="en"?(d[2]||d[0]):d[0]', DASH)
-        self.assertIn('fold2(d[2]||"").includes(fold2(q))', DASH)
+        self.assertIn('fold2(d[0])+" "+fold2(d[2]||"")', DASH)
         # placeholder traduzido no applyLang
         self.assertIn('pqEl.placeholder=lang==="en"?"Go to: prompts, scenes, benchmark, '
                       'install, faq...":"Ir para: prompts, cenas, benchmark, instalação, faq..."',
@@ -64,9 +64,9 @@ class Dashboard6429(unittest.TestCase):
         for s in (
             'if($("#punch").checked)exec.push("aplique punch-in (zoom alternado) no plan/render")',
             'if($("#progress").checked)exec.push("ative a barra de progresso dourada no render (--progress-bar)")',
-            'if(title)exec.push("gere o título no topo sem brand (work/title.ass) e queime no render com --title-file work/title.ass")',
-            'if($("#lowerChk").checked)exec.push("gere o lower third separado a partir de 3,2s (work/lower.ass) como overlay',
-            'if($("#kineticChk").checked)exec.push("gere kinetic typography (work/kinetic.ass, overlay central)',
+            'if(title)exec.push("gere o título no topo sem brand (work/title.ass) com os placeholders',
+            'if($("#lowerChk").checked)exec.push("gere o lower third separado a partir de 3,2s (work/lower.ass) com os placeholders',
+            'if($("#kineticChk").checked)exec.push("gere kinetic typography com --style impact (work/kinetic.ass, overlay central)',
             'if($("#cinemaChk").checked)exec.push("gere também o cinema em arquivo separado output/cinema.mp4 '
             '(sempre 1080×1920 mesmo com outro preset) com os templates '
             'morph-blob-hero,prompt-to-product,logo-resolve',

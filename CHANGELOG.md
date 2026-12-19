@@ -1,5 +1,46 @@
 # Changelog
 
+## 6.4.31
+
+- Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.30 —
+  main = Latest release = PyPI; CI #64-#66 red because the hardened
+  local workflows still cannot be pushed through the GitHub
+  integration, which lacks the workflows permission, while their
+  guard tests are on main; dependabot PRs #6/#7 do not fix it and
+  should be closed unmerged once the SHA-pinned workflows land via a
+  channel with that permission). Code: retakes no longer deletes an
+  intact sub-0.12s segment, b-roll plan never emits overlapping or
+  >512 slots, multi-word subtitle/brand/cover/callout text wraps and
+  lower-third/counter/chart text shrinks to fit (WrapStyle 2),
+  Blender 4 obj_import + HDRI extension validation, atomic media
+  output preserves an existing file's mode, progress-bar requires a
+  capped edited_duration, run_render refuses non-FFmpeg commands,
+  CLI finite-number parsing outside argparse no longer tracebacks,
+  crop keyframes validated against source bounds, malformed
+  transcript words segments refused, word/font caps, Windows
+  CONIN$/CONOUT$/superscript device names, voice --language
+  validated and refused where the provider ignores it, MCP/benchmark
+  registries no longer leak by reference, MCP arguments:null is
+  -32602. Dashboard v54: section-12 order, builder agent-prompt
+  clauses (tracking source/edl-clean, QA caption-size, kinetic
+  impact, cinema title confirmation), palette toggle/focus, '/'
+  shortcut guards, top button vs scene modal + print, simulator
+  reduced-motion, keyboard-scrollable tables, trimmed search with
+  separated haystacks, B-roll pause clause without QA, copy feedback
+  live region (plus the previous round's 12 local dashboard fixes).
+  Docs: easing qualifiers, QA-loop iteration ceiling everywhere,
+  FLOW installer Git wording, PT/EN feature parity, PYTHONPATH test
+  command. Plugin/installers: agent tools: are bare names with an
+  honest Scope note (specifiers never restricted subcommands/paths),
+  MCP plugin/user duplication disclosed, install.sh profile
+  precedence (.bash_login/ZDOTDIR/XDG) + fish escaping + brew
+  validated by execution + post-install Python validation,
+  install.ps1 PATHEXT Machine-PATH shadow, hook timeout/Darwin CLT
+  gate/JSON-validated py fallback, smoke-script version skew,
+  Setup .venv file/junction preflight, consent wording, reelforge
+  title pre-approved. Guards: tests/test_audit_6431_{code,dashboard,
+  docs,plugin}.py; 733 tests.
+
 ## 6.4.30
 
 - Audit loop (6 parallel fronts incl. CI; CI #63 + Publish #34 green at

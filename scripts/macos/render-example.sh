@@ -15,6 +15,14 @@ fi
 { command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version >/dev/null 2>&1; } || { echo "ffmpeg not found or not runnable: run ./install.sh first, then reopen the terminal."; exit 1; }
 { command -v ffprobe >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1; } || { echo "ffprobe not found or not runnable: run ./install.sh first, then reopen the terminal."; exit 1; }
 { command -v "$REELFORGE" >/dev/null 2>&1 || [ -x "$REELFORGE" ]; } && "$REELFORGE" --version >/dev/null 2>&1 || { echo "reelforge not found or not runnable ('$REELFORGE --version' failed): run ./install.sh first, then reopen the terminal."; exit 1; }
+# A stale .venv must not smoke-test old code as if it were this clone.
+CLONE_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+RF_VERSION=$("$REELFORGE" --version)
+if [ -n "$CLONE_VERSION" ] && [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
+  echo "reelforge version skew: '$REELFORGE' reports $RF_VERSION but this clone is $CLONE_VERSION."
+  echo "Reinstall into the venv (./install.sh or pip install -e .) so the smoke tests this code."
+  exit 1
+fi
 mkdir -p input work output
 
 # Regenerate a partial clip left by an interrupted run.

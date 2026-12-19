@@ -102,7 +102,8 @@ Windows ou Mac) -> primeira interação oferece os 13 repositórios companheiros
 3) Editar do zero (24 estilos, 52 templates cinema, 768 cenas).
 Envie só o que o modo pede; o agente analisa, constrói para superar
 as referências (matriz de superioridade medida no loop de QA, nunca
-garantida), renderiza e roda o loop de QA até passar (subagentes no
+garantida), renderiza e roda o loop de QA até passar, atingir o
+máximo de iterações ou o usuário parar (subagentes no
 Claude Code; no Codex, o mesmo fluxo via `AGENTS.md` + MCP) ->
 vídeo final + pacote de legenda.
 Sequência completa: [docs/FLOW.md](docs/FLOW.md).
@@ -407,12 +408,13 @@ scripts/macos/        Render de exemplo no Mac (bash)
 install.ps1 / .sh     Setup de um comando Windows (winget) / Mac (brew)
 examples/             Transcrição, projeto e studio plan de exemplo
 docs/                 Dashboard + FLOW, ECOSYSTEM, STUDIO, VOICE, arquitetura, roadmap e mais
-tests/                Testes unitários (python -m unittest discover -s tests)
+tests/                Testes unitários (PYTHONPATH=src python -m unittest discover -s tests;
+                      PowerShell: $env:PYTHONPATH='src'; python -m unittest discover -s tests)
 ```
 
 ## Status honesto
 
-O ReelForge está na **v6.4.30**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 671 testes passando.
+O ReelForge está na **v6.4.31**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 733 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

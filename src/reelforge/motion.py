@@ -87,6 +87,15 @@ def format_pt_br(value: float, decimals: int = 0) -> str:
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
+def _fit_fs(text: str, base: int, avail_px: float,
+            factor: float = 0.62) -> int:
+    """Font size that keeps one unwrapped line inside avail_px
+    (WrapStyle 2 never wraps; a capped-but-long line at full size
+    renders off the canvas edge)."""
+    n = max(len(text), 1)
+    return max(18, min(base, int(avail_px / (n * factor))))
+
+
 def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
     # ASS centisecond floor: a zero-duration event renders nothing.
     end = max(float(end), float(start) + 0.01)
@@ -116,12 +125,14 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
             r"m 0 0 l 14 0 l 14 150 l 0 150")
     lines.append(_event(1, start, end, "Motion", plate))
     lines.append(_event(2, start, end, "Motion", rule))
+    name_fs = _fit_fs(name, 64, 640)
     lines.append(_event(3, start, end, "Motion",
-                        rf"{{\an7\move({x-660},{y+18},{x+40},{y+18},0,450)\fad(250,250)}}"
+                        rf"{{\an7\move({x-660},{y+18},{x+40},{y+18},0,450)\fad(250,250)\fs{name_fs}}}"
                         + _esc(name.upper())))
     if role:
+        role_fs = _fit_fs(role, 38, 640, factor=0.55)
         lines.append(_event(3, start, end, "MotionSmall",
-                            rf"{{\an7\move({x-660},{y+92},{x+40},{y+92},0,520)\fad(350,250)\c{GOLD}}}"
+                            rf"{{\an7\move({x-660},{y+92},{x+40},{y+92},0,520)\fad(350,250)\c{GOLD}\fs{role_fs}}}"
                             + _esc(role)))
     return "\n".join(lines) + "\n"
 
@@ -158,8 +169,9 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
         scale = 100 + int(18 * math.sin(math.pi * i / steps))
         lines.append(_event(4, t0, t1, "Kinetic",
                             rf"{{\an5\pos({cx},{cy})\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
+    label_fs = _fit_fs(label, 38, width - 80, factor=0.55)
     lines.append(_event(4, start, start + duration + 1.2, "MotionSmall",
-                        rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)}}" + _esc(label.upper())))
+                        rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)\fs{label_fs}}}" + _esc(label.upper())))
     return "\n".join(lines) + "\n"
 
 
@@ -199,8 +211,9 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     chart_w = int(width * 0.80)
     row_h = 92
     lines = [_header(width, height, "ReelForge chart")]
+    title_fs = _fit_fs(title, 64, width - left - 40)
     lines.append(_event(4, start, start + duration, "Motion",
-                        rf"{{\an7\pos({left},{top - 110})\fad(250,250)\c{GOLD}}}" + _esc(title.upper())))
+                        rf"{{\an7\pos({left},{top - 110})\fad(250,250)\c{GOLD}\fs{title_fs}}}" + _esc(title.upper())))
     for i, (label, value) in enumerate(items):
         y = top + i * row_h
         bar_w = int(chart_w * abs(value) / max_value)
@@ -210,9 +223,11 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
                rf"\t({delay},{delay + 650},\clip({left},{y},{left + bar_w},{y+44}))}}"
                rf"m 0 0 l {bar_w} 0 l {bar_w} 44 l 0 44")
         lines.append(_event(3, start, start + duration, "Motion", bar))
+        row_text = f"{label}  {format_pt_br(value, 2).rstrip('0').rstrip(',')}"
+        row_fs = _fit_fs(row_text, 38, width - left - 40, factor=0.55)
         lines.append(_event(4, start, start + duration, "MotionSmall",
-                            rf"{{\an7\pos({left},{y + 50})\fad({delay + 200},250)}}"
-                            + _esc(f"{label}  {format_pt_br(value, 2).rstrip('0').rstrip(',')}")))
+                            rf"{{\an7\pos({left},{y + 50})\fad({delay + 200},250)\fs{row_fs}}}"
+                            + _esc(row_text)))
     return "\n".join(lines) + "\n"
 
 
@@ -238,8 +253,11 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
                 rf"\pos({cx},{cy})\fad({i * 180},300)}}"
                 + _circle_path(radius))
         lines.append(_event(3, start, start + duration, "Motion", ring))
+    from .core import _wrap_ass_lines
+    callout_text = _wrap_ass_lines(
+        text.upper(), max_chars=28, max_lines=3, label="callout text")
     lines.append(_event(4, start, start + duration, "MotionSmall",
-                        rf"{{\an5\pos({cx},{cy + 130})\fad(250,250)\bord3}}" + _esc(text.upper())))
+                        rf"{{\an5\pos({cx},{cy + 130})\fad(250,250)\bord3}}" + callout_text))
     return "\n".join(lines) + "\n"
 
 

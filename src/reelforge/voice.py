@@ -322,9 +322,18 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # Join uses stream copy of WAV chunks: a .mp3/.m4a target would hold
     # WAV data under the wrong extension.
     validate_output_extension(output, {".wav"}, label="voice output")
-    if not isinstance(language, str) or not language.strip() \
-            or len(language) > 35:
-        raise ValueError(f"language must be a short language code: {language!r}")
+    if not isinstance(language, str) or not re.fullmatch(
+            r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", language or ""):
+        raise ValueError(
+            f"language must be a language code like 'pt' or "
+            f"'pt-BR': {language!r}")
+    if provider != "xtts" and language != "pt":
+        # Only XTTS consumes --language; accepting it silently for
+        # the other providers promised a control that does nothing.
+        raise ValueError(
+            f"provider {provider!r} does not take a language "
+            f"option (only xtts does); drop --language {language} "
+            "or choose xtts")
     info = PROVIDERS[provider]
     chunks = segment_script(script)
     # The join step writes `output` by concatenating work/voice-NNN.wav

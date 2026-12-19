@@ -113,7 +113,7 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
                 "cinema_templates": len(CINEMA_TEMPLATES)}
     if name == "reelforge_cinema_templates":
         return [{"name": n, "description": d, "easing": e, "camera": c,
-                 "palette": pal}
+                 "palette": list(pal)}
                 for n, (d, e, c, pal) in CINEMA_TEMPLATES.items()]
     if name == "reelforge_cinema_plan":
         templates = arguments.get("templates", [])
@@ -185,6 +185,11 @@ def handle(request: Any) -> dict[str, Any] | None:
             return {"jsonrpc": "2.0", "id": req_id,
                     "error": {"code": -32602,
                               "message": "invalid params: expected object"}}
+        if params.get("arguments") is None and "arguments" in params:
+            return {"jsonrpc": "2.0", "id": req_id,
+                    "error": {"code": -32602,
+                              "message": "invalid params: arguments "
+                                         "must be an object"}}
         try:
             value = call_tool(params.get("name", ""),
                               params.get("arguments", {}))

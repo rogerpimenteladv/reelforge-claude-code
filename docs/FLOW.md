@@ -7,8 +7,9 @@ Windows or Mac**. It is not a standalone Windows program.
 Clean machine first (no Git/Python 3.11+/FFmpeg yet): run the
 one-command installer before the plugin and before any `git clone` —
 `install.ps1` on Windows (winget) or `install.sh` on Mac (brew);
-each checks Git (on Mac it may come with Apple's Command Line Tools)
-and checks/installs Python 3.11+ and FFmpeg, pip-installs
+each checks/installs Git, Python 3.11+ and FFmpeg (winget on
+Windows, brew on Mac; on Mac Git may already come with Apple's
+Command Line Tools), pip-installs
 ReelForge (trying the `[transcribe]` extra, falling back to the core
 package with a warning if it cannot install), persists PATH and runs
 the doctor. Reopen the app afterwards so it inherits the new PATH.
@@ -88,7 +89,8 @@ Then you choose 1 of 3 modes:
    storyboard, motion graphics, kinetic
    captions, B-roll, music/SFX mix ducked under your cloned voice.
 5. Render -> QA loop (approval sheet, safe zones, caption sync,
-   loudness, reference-match) -> fix -> re-render until pass.
+   loudness, reference-match) -> fix -> re-render until pass, max
+   iterations reached, or the user stops.
 6. You receive the final video + caption pack. AI label reminder.
 
 ## Mode 2 — Edit with reference (you send 2 things only)
@@ -96,7 +98,8 @@ Then you choose 1 of 3 modes:
 2. Same reference analysis + superiority matrix.
 3. Raw video: probe, transcribe, cut pauses/retakes, plan punch-ins,
    captions in the chosen style, motion/B-roll built to surpass the references (measured in the QA loop, never guaranteed).
-4. Render -> QA loop until pass -> final video + caption pack.
+4. Render -> QA loop until pass, max iterations reached, or the
+   user stops -> final video + caption pack.
 
 ## Mode 3 — Edit from scratch (raw video + your choice)
 1. You send the raw video; the agent lists every possibility:

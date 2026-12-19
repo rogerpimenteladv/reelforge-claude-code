@@ -34,7 +34,8 @@ class TestInstallSh6428(unittest.TestCase):
         sh = read("install.sh")
         self.assertIn('LOGIN_SHELL=$(basename "${SHELL:-zsh}")', sh)
         self.assertIn('PROFILE="$HOME/.bash_profile"', sh)
-        self.assertIn('PROFILE="$HOME/.config/fish/config.fish"', sh)
+        self.assertIn('PROFILE="$HOME/.bash_login"', sh)
+        self.assertIn('fish/config.fish', sh)
         self.assertIn("fish_add_path", sh)
         self.assertIn("unknown login shell", sh)
 

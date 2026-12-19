@@ -16,7 +16,8 @@ Render -> approval sheet (one frame per segment, midpoint) -> checks:
 safe zones, caption sync, loudness target -14 LUFS (parameter
 check, not measured), hook in second 1, reference-match
 matrix -> fix list -> re-render. Loop until QA passes, max iterations
-set by user, every iteration diffed in Git. In Claude Code, the
+(set by the user) are reached, or the user stops; every iteration
+diffed in Git. In Claude Code, the
 PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|mix|tracking|cinema render` in command position (not `--dry-run`/`--help`; preview/approval/extract-audio and renders via scripts/aliases do not trigger it).
 
 ## Connectors / MCP / plugins

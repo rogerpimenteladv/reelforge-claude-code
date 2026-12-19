@@ -359,7 +359,14 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
             "needs_asset": not matches,
             "search_query": " ".join(sorted(_tokens(text))[:6]),
         })
-        next_allowed = start + every_seconds
+        if len(slots) > 512:
+            raise ValueError(
+                f"b-roll plan would exceed 512 slots (cap 512, the "
+                "same cap the render enforces); raise --every or "
+                "shorten the transcript")
+        # Never schedule the next slot inside this one: the render
+        # rejects overlapping slots, so the plan must not emit them.
+        next_allowed = max(start + every_seconds, slot_end)
     return {
         "version": 1,
         "mode": mode,

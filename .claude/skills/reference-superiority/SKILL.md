@@ -6,9 +6,9 @@ description: 'Surpass reference videos technique by technique: shot analysis, ma
 
 # Reference superiority
 
-1. Analyze each reference shot by shot (rea-video/video-remake-kit if approved).
+1. Analyze each reference shot by shot (rea-video/video-remake-kit only with the user's explicit consent after checking its license; never install third-party tools silently, never copy their code).
 2. Build a technique matrix: where the reference is strong, where our render must beat it (hook second 1, kinetic type, camera movement, B-roll, SFX sync, caption design).
 3. Storyboard original scenes — surpass techniques, never copy footage or text.
-4. Render, then QA loop: approval sheet, safe zones, caption sync, loudness, reference-match score. Fix and re-render until pass.
+4. Render, then QA loop: approval sheet, safe zones, caption sync, loudness, reference-match score. Fix and re-render until pass, max iterations reached, or the user stops.
 
 Note: the first `reelforge transcribe` run downloads the faster-whisper model (network, hundreds of MB) — warn the user before that first run.

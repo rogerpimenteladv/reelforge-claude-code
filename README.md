@@ -80,7 +80,9 @@ machine run the one-command installer above first, otherwise
 `pip install reelforge-claude-code`; then reopen Codex Desktop (so it
 inherits the updated PATH) and ask it to run `reelforge doctor`.
 **Route B, your own project (global, no clone needed):**
-`pip install reelforge-claude-code` provides the engine, then
+`pip install reelforge-claude-code` provides the engine first (and
+the MCP server, 9 tools; for local transcription,
+`pip install "reelforge-claude-code[transcribe]"`), then
 register the MCP server globally with
 `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and put **both**
 `AGENTS.md` **and** `CLAUDE.md` in your project root, downloaded
@@ -97,7 +99,8 @@ pick the mode in chat.
 
 Clean-machine installer first if Git/Python/FFmpeg are missing, then install inside the app -> first interaction offers the 13 companion
 repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
-what the mode asks -> the agent analyzes, builds to surpass (measured in the QA loop, never guaranteed), renders and QA-loops ->
+what the mode asks -> the agent analyzes, builds to surpass (measured in the QA loop, never guaranteed), renders and QA-loops (until pass, max iterations reached, or the
+user stops) ->
 final video + caption pack. Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
 
 ## First interaction: choose 1 of 3 modes
@@ -203,10 +206,22 @@ not like, you edit one number and re-render. That is the whole point:
   Codex Desktop loads `AGENTS.md` (same 3 modes and rules) plus the
   MCP server via `.codex/config.toml` — the slash commands, skills,
   agents and hook are Claude Code plugin components.
+- **First interaction in 3 modes** — (1) reference + narration +
+  voice clone with consent, (2) edit with reference, (3) edit from
+  scratch (24 styles, 52 cinema templates, 768 scenes). In Claude
+  Code, `/reelforge-claude-code:onboard 1`,
+  `/reelforge-claude-code:remake` and
+  `/reelforge-claude-code:edit-video` (plugin commands are
+  namespaced; plain `/doctor` is Claude Code's built-in); in Codex,
+  pick the mode in chat (`AGENTS.md` + MCP, no ReelForge slash
+  commands).
+- **Companion ecosystem** — rea-video, hypit, openmotion,
+  OpenMontage, popost, reelmimic, MotionClone, capsule-cinema,
+  BlendClone, video-remake-kit, VoiceStudio, HyperFrames and
+  video-shotcraft (`reelforge ecosystem catalog`), installed only
+  with the user's consent and licenses checked.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
   Windows, `install.sh` (brew) on Mac; both check/install Git, Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac login-shell profile: ~/.zprofile, ~/.bash_profile or fish config) and run the doctor.
-- **Zero dependencies in the core** (optional extras: `[transcribe]`, `[tracking]`) — standard library only; FFmpeg does the
-  heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 - **Studio planner** — `reelforge studio` turns a transcript into a
   storyboard with per-scene jobs (hook, proof number, risk, B-roll, CTA),
   visual/SFX/music cues and a QA checklist.
@@ -267,6 +282,8 @@ not like, you edit one number and re-render. That is the whole point:
   **punch-in zooms**, **batch renders** and six caption styles.
 - **Interactive dashboard** — pipeline map, caption simulator, command
   builder and searchable prompt bank on GitHub Pages.
+- **Zero dependencies in the core** (optional extras: `[transcribe]`, `[tracking]`) — standard library only; FFmpeg does the
+  heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 
 ## Quick start (Windows)
 
@@ -366,15 +383,16 @@ scripts/macos/        Mac example render (bash)
 install.ps1 / .sh      Windows (winget) / Mac (brew) one-command setup
 examples/             Example transcript, project file and studio plan
 docs/                 Dashboard + FLOW, ECOSYSTEM, STUDIO, VOICE, architecture, roadmap and more
-tests/                Unit tests (python -m unittest discover -s tests)
+tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s tests;
+                      PowerShell: $env:PYTHONPATH='src'; python -m unittest discover -s tests)
 ```
 
 ## Honest status
 
-ReelForge is at **v6.4.30 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.31 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (671 unit tests; CI also runs a
+render, verify — works and is tested (733 unit tests; CI also runs a
 basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
 FFmpeg render smoke test — plan, captions, render, probe — on
 Windows, macOS and Ubuntu. The one-command installers are only

@@ -29,7 +29,8 @@ the user to choose 1 of the 3 modes.
    text and a voice sample to clone (consent first). Analyze references
    shot by shot, clone the voice, build a storyboard designed to surpass
    each reference technique (superiority matrix measured in the QA
-   loop, never guaranteed), render, QA-loop until pass.
+   loop, never guaranteed), render, QA-loop until pass, max
+   iterations reached, or the user stops.
 2. **Edit with reference** — user sends reference video(s) + raw video.
    Analyze, probe/transcribe, plan cuts/captions/motion designed to surpass the
    references (measured in the QA loop, never guaranteed), render, QA-loop.
@@ -40,7 +41,7 @@ the user to choose 1 of the 3 modes.
 
 Every mode ends in the QA loop: render -> approval sheet + safe zones
 + caption sync + loudness + reference-match -> fix -> re-render, until
-QA passes or the user stops. Show the plan before rendering. Never
+QA passes, max iterations are reached, or the user stops. Show the plan before rendering. Never
 promise virality, followers or perfect cloning.
 
 

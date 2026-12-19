@@ -236,6 +236,7 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
             cut_index += 1
         cursor = segment.start
         probe = cut_index
+        touched = probe < len(merged) and merged[probe][0] < segment.end
         while probe < len(merged) and merged[probe][0] < segment.end:
             cut_start, cut_end = merged[probe]
             if cut_start > cursor:
@@ -253,7 +254,9 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
             if cursor >= segment.end:
                 break
             probe += 1
-        if segment.end - cursor >= 0.12:
+        # The 0.12s floor only drops fragments a cut created; an
+        # intact segment shorter than that is footage, not residue.
+        if segment.end - cursor >= 0.12 or not touched:
             if len(kept) >= max_pieces:
                 raise ValueError(
                     "retake removals would fragment the edit into "

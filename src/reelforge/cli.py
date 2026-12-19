@@ -148,6 +148,15 @@ def _finite_float(value: str) -> float:
             f"not a finite number: {value!r}") from error
 
 
+def _parse_finite(value: str, *, field: str) -> float:
+    """_finite_float for call sites outside argparse: there an
+    ArgumentTypeError would escape main() as a raw traceback."""
+    try:
+        return finite_float(value, field=field)
+    except ValueError:
+        raise ValueError(f"{field} must be a finite number: {value!r}")
+
+
 def _positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
@@ -768,7 +777,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
         raise ValueError(f"too many preview times: {len(raw_times)} (cap 100)")
     times = []
     for raw in raw_times:
-        at = _finite_float(raw)
+        at = _parse_finite(raw, field="preview time")
         if at < 0:
             raise ValueError(f"preview time must be >= 0: {raw!r}")
         if duration and at >= duration:
@@ -1009,7 +1018,8 @@ def cmd_motion(args: argparse.Namespace) -> int:
             if not sep or not label.strip() or not value.strip():
                 raise ValueError(
                     f"motion chart item must be 'label:value': {raw!r}")
-            items.append((label.strip(), _finite_float(value)))
+            items.append((label.strip(),
+                          _parse_finite(value, field="chart value")))
         content = motion_mod.bar_chart_ass(args.text, items, start=args.start,
                                            duration=args.duration + 2,
                                            width=width, height=height)

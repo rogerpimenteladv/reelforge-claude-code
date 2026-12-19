@@ -59,8 +59,10 @@ anything.
   optional extras (`[transcribe]`, `[tracking]`) stay isolated behind
   lazy imports.
 - New behavior needs a test in `tests/`; run the suite with
-  `python -m unittest discover -s tests` (a bare test run without
-  `discover` finds no tests).
+  `PYTHONPATH=src python -m unittest discover -s tests` (PowerShell:
+  `$env:PYTHONPATH='src'; python -m unittest discover -s tests`) —
+  without `PYTHONPATH=src` the `src/` layout is not importable, and a
+  bare test run without `discover` finds no tests.
 - Doc paths use forward slashes (valid in PowerShell and the Mac
   terminal alike); code uses `pathlib` and must
   keep working with spaces and accents in folder names.
@@ -77,7 +79,9 @@ anything.
 First interaction: install first, then offer the companion ecosystem (`reelforge ecosystem catalog`, consent before install, AGPL external only), and only then offer the 3 modes (1 reference+narration+voice clone, 2 edit-with-reference, 3 from scratch). In Claude Code, the orchestrator agent owns fan-out + QA loop — the orchestrator, the other agents, the skills, the slash commands and the QA hook are Claude Code plugin components only. Codex Desktop runs the same sequence and the same rules in chat via `AGENTS.md` + the MCP server, without agents, hook, skills or slash commands.
 
 - 52 cinema templates: `reelforge cinema templates|plan|player|render`.
-  One idea per scene, easing on every movement, original assets only.
+  One idea per scene, easing on every movement in the plan/player
+  metadata (the FFmpeg render itself is an animated gradient +
+  kinetic title per scene), original assets only.
 - Slash commands in `.claude/commands/` (15, namespaced `/reelforge-claude-code:<name>` as a plugin, incl. `/reelforge-claude-code:onboard`,
   `/reelforge-claude-code:reference`, `/reelforge-claude-code:remake`;
   short forms only inside a repo clone), skills in `.claude/skills/` (6:
@@ -87,7 +91,7 @@ First interaction: install first, then offer the companion ecosystem (`reelforge
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code==6.4.30` (pinned to match the
+  marketplace, or `pip install reelforge-claude-code==6.4.31` (pinned to match the
   plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;

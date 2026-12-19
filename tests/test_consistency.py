@@ -377,7 +377,7 @@ class Consistency(unittest.TestCase):
         # hard-coded the stale 74, so it passed while surfaces lied.
         # Derive the real count and check every mention against it.
         n = unittest.TestLoader().discover(str(ROOT/'tests')).countTestCases()
-        pats = [r'(\d+) unit tests', r'(\d+) testes', r'<b>(\d+)</b> testes']
+        pats = [r'(\d+) unit tests', r'(\d+) testes', r'<b>(\d+)</b> testes', r'<b>(\d+)</b> <span class="i18n">testes</span>']
         for name in ['README.md','README.pt-BR.md','docs/index.html']:
             t = (ROOT/name).read_text(encoding='utf-8')
             found = [int(m) for pat in pats for m in re.findall(pat, t)]

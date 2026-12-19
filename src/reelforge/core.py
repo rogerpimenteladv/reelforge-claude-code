@@ -40,9 +40,12 @@ _C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f"
                     r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 _UMASK_LOCK = threading.Lock()
 _WINDOWS_RESERVED = (
-    {"con", "prn", "aux", "nul"}
+    {"con", "prn", "aux", "nul", "conin$", "conout$"}
     | {f"com{i}" for i in range(1, 10)}
     | {f"lpt{i}" for i in range(1, 10)}
+    # Superscript-digit device aliases Windows also reserves.
+    | {f"com{c}" for c in "¹²³"}
+    | {f"lpt{c}" for c in "¹²³"}
 )
 
 
@@ -402,6 +405,10 @@ class Word:
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
             raise ValueError(f"word text must be a string: {self!r}")
+        if len(self.text) > 1000:
+            raise ValueError(
+                f"word text too long ({len(self.text)} chars, cap "
+                "1000); a single word that size cannot render")
         if any(isinstance(v, bool) or not isinstance(v, (int, float))
                for v in (self.start, self.end)):
             raise ValueError(f"word timings must be numbers (not bool): {self!r}")
@@ -512,8 +519,19 @@ def words_from_data(data: Any) -> list[Word]:
                             f"transcript segment #{seg_index} ends at "
                             f"or before it starts "
                             f"({seg_start}..{seg_end}): {segment!r}")
+                if "words" in segment and segment["words"] is not None \
+                        and not isinstance(segment["words"], list):
+                    raise ValueError(
+                        f"transcript segment #{seg_index} words must "
+                        f"be a list: {segment['words']!r}")
                 if isinstance(segment.get("words"), list) and segment["words"]:
                     extend_capped(segment["words"])
+                elif isinstance(segment.get("words"), list) \
+                        and not segment.get("text"):
+                    raise ValueError(
+                        f"transcript segment #{seg_index} has an "
+                        "empty words list and no text; refusing to "
+                        "drop speech silently")
                 elif segment.get("text"):
                     extend_capped(_split_segment(
                         segment, budget=MAX_WORDS - len(raw)))
@@ -946,6 +964,8 @@ CAPTION_STYLES = sorted(_ASS_STYLES)
 
 
 def _validate_font(font: str) -> str:
+    if isinstance(font, str) and len(font) > 128:
+        raise ValueError(f"font name too long ({len(font)} chars, cap 128)")
     if not isinstance(font, str) or not re.fullmatch(r"[\w .\-]+", font or ""):
         raise ValueError(
             f"invalid font name {font!r}: use letters, digits, spaces, "
@@ -1179,6 +1199,27 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
     }
 
 
+def _wrap_ass_lines(text: str, *, max_chars: int, max_lines: int,
+                    label: str) -> str:
+    """Word-wrap one ASS text field (WrapStyle 2 never wraps, so a
+    long multi-word line would render off both canvas edges)."""
+    lines, current = [], ""
+    for word in strip_c0(text).split():
+        if len(current) + len(word) + 1 > max_chars and current:
+            lines.append(current)
+            current = word
+        else:
+            current = f"{current} {word}".strip()
+    if current:
+        lines.append(current)
+    if len(lines) > max_lines:
+        raise ValueError(
+            f"{label} wraps to {len(lines)} lines (max {max_lines} "
+            "fit the canvas); shorten it instead of rendering "
+            "off-canvas text")
+    return "\\N".join(_escape_ass(line) for line in lines)
+
+
 def to_title_ass(
     title: str,
     *,
@@ -1262,11 +1303,15 @@ def to_title_ass(
     if subtitle:
         lines.append(
             f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
-            "Subtitle,,0,0,0,," + _escape_ass(subtitle)
+            "Subtitle,,0,0,0,," + _wrap_ass_lines(
+                subtitle, max_chars=38, max_lines=4,
+                label="title subtitle")
         )
     if brand:
         lines.append(
             f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
-            "Brand,,0,0,0,," + _escape_ass(brand.upper())
+            "Brand,,0,0,0,," + _wrap_ass_lines(
+                brand.upper(), max_chars=44, max_lines=2,
+                label="title brand")
         )
     return "\n".join(lines) + "\n"

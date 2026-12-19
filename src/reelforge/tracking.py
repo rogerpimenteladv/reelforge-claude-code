@@ -296,6 +296,24 @@ def crop_expression(path: dict[str, Any]) -> str:
                 or not 0 <= clean["y"] <= 16384 \
                 or not 2 <= clean["w"] <= 16384 or not 2 <= clean["h"] <= 16384:
             raise ValueError(f"crop keyframe #{index} out of range: {frame!r}")
+        source = path.get("source") if isinstance(
+            path.get("source"), dict) else None
+        if source is not None:
+            for dim, pos, size in (("width", "x", crop["width"]),
+                                   ("height", "y", crop["height"])):
+                bound = source.get(dim)
+                if isinstance(bound, bool) \
+                        or not isinstance(bound, (int, float)) \
+                        or not _finite(bound) or bound < 2:
+                    raise ValueError(
+                        f"crop source {dim} must be a number >= 2: "
+                        f"{bound!r}")
+                if clean[pos] + size > bound:
+                    raise ValueError(
+                        f"crop keyframe #{index} {pos}={clean[pos]:g} "
+                        f"with crop {dim} {size} exceeds source "
+                        f"{dim} {bound:g}; FFmpeg would reject the "
+                        "crop filter")
         if previous_t is not None and clean["t"] < previous_t:
             raise ValueError("crop keyframes must be in chronological order")
         previous_t = clean["t"]

@@ -50,6 +50,7 @@ and only then choose 1 of the 3 modes.
   analysis/edit/voice/cinema in parallel where independent; in Codex
   the same sequence runs via `AGENTS.md` + MCP. Then the QA loop
   (render -> approval sheet, safe zones, caption sync, loudness,
-  reference-match -> fix -> re-render) until pass or user stop.
+  reference-match -> fix -> re-render) until pass, max iterations
+  reached, or the user stops.
   The Claude Code PostToolUse hook reminds QA after renders.
 - MCP: 9 tools for Claude Code and Codex alike.

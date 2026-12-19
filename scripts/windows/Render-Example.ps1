@@ -51,6 +51,15 @@ try {
     if (-not $reelforgeOk) {
         throw "reelforge not found or not runnable ('$reelforge --version' failed): run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
     }
+    # A stale .venv must not smoke-test old code as if it were this clone.
+    $cloneVersion = $null
+    foreach ($line in Get-Content "pyproject.toml") {
+        if ($line -match '^version = "(.+)"') { $cloneVersion = $Matches[1]; break }
+    }
+    $rfVersion = ("$(& $reelforge --version)").Trim()
+    if ($cloneVersion -and $rfVersion -ne $cloneVersion) {
+        throw "reelforge version skew: '$reelforge' reports $rfVersion but this clone is $cloneVersion. Reinstall into the venv (Setup-ReelForge.ps1 -Install) so the smoke tests this code."
+    }
     New-Item -ItemType Directory -Force input, work, output | Out-Null
 
     if (-not (Test-Path "input\example.mp4") -or (Get-Item "input\example.mp4").Length -lt 10000) {
