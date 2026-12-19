@@ -188,9 +188,9 @@ if ($pipMajor -lt 23) {
 }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.23"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.24"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.23 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.24 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
@@ -198,7 +198,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
     $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-    & $python @pipArgs "reelforge-claude-code==6.4.23"
+    & $python @pipArgs "reelforge-claude-code==6.4.24"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }
@@ -240,11 +240,11 @@ if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
 $installedVersion = (& $expectedExe --version)
 Assert-LastExit "reelforge --version"
 $installedVersion = "$installedVersion".Trim()
-if ($installedVersion -ne "6.4.23") {
-    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.23 (CLI/plugin skew)." -ForegroundColor Yellow
-    $incomplete += "CLI version $installedVersion != plugin pin 6.4.23; rerun the installer once 6.4.23 is on PyPI so CLI and plugin match."
+if ($installedVersion -ne "6.4.24") {
+    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.24 (CLI/plugin skew)." -ForegroundColor Yellow
+    $incomplete += "CLI version $installedVersion != plugin pin 6.4.24; rerun the installer once 6.4.24 is on PyPI so CLI and plugin match."
 } else {
-    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.23)." -ForegroundColor Green
+    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.24)." -ForegroundColor Green
 }
 # Capture the doctor exit instead of throwing on it: the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

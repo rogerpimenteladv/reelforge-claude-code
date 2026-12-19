@@ -150,15 +150,15 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.23" \
-   && ! { echo "Pinned 6.4.23 not installable yet; trying latest [transcribe]..."; \
+if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.24" \
+   && ! { echo "Pinned 6.4.24 not installable yet; trying latest [transcribe]..."; \
           "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.23\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.24\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.23" \
+  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.24" \
     || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -214,11 +214,11 @@ if [ "$RESOLVED" != "$EXPECTED" ]; then
   exit 1
 fi
 INSTALLED_VERSION="$("$EXPECTED" --version)"
-if [ "$INSTALLED_VERSION" != "6.4.23" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.23 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.23; rerun the installer once 6.4.23 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.24" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.24 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.24; rerun the installer once 6.4.24 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.23)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.24)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

@@ -65,7 +65,11 @@ class DoctorTests(unittest.TestCase):
     def _doctor(self, fake_run):
         def which(name):
             return f"/fake/{name}" if name in {"ffmpeg", "ffprobe"} else None
+        # platform.platform() on macOS shells out (sw_vers) through
+        # subprocess.run; stub it so the fake run only sees ffmpeg.
         with mock.patch.object(cli.shutil, "which", side_effect=which), \
+                mock.patch.object(cli.platform, "platform",
+                                  return_value="TestOS"), \
                 mock.patch.object(cli.subprocess, "run", side_effect=fake_run):
             code, out, _ = run_main(["doctor"])
         return code, json.loads(out)
@@ -134,7 +138,11 @@ class FilterScriptTests(unittest.TestCase):
         cmd = ffmpeg_tools.build_render_command(
             "in.mp4", "out.mp4", segments=segments)
         self.assertFalse(script.exists())
-        with mock.patch.object(ffmpeg_tools.subprocess, "run") as run:
+        # CI unit jobs have no FFmpeg: stub the PATH check too, the
+        # point is script materialization, not a real render.
+        with mock.patch.object(ffmpeg_tools, "require_tool",
+                               return_value="ffmpeg"), \
+                mock.patch.object(ffmpeg_tools.subprocess, "run") as run:
             ffmpeg_tools.run_render(cmd)
         self.assertTrue(script.is_file())
         self.assertIn("concat=n=500", script.read_text(encoding="utf-8"))

@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.4.24
+
+- CI fix for 6.4.23 (CI #61 red on all matrices): the new guard tests
+  assumed FFmpeg on PATH in unit jobs (filter-script materialization
+  now stubs the PATH check) and the doctor tests' fake subprocess.run
+  intercepted macOS platform.platform()'s sw_vers call (now stubbed).
+  No product behavior change; supersedes 6.4.23, whose PyPI publish
+  already succeeded.
+
 ## 6.4.23
 
 - Audit loop (6 parallel fronts incl. CI; CI #60 and Publish #31 green
