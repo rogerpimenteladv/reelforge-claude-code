@@ -53,6 +53,8 @@ def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
 def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: float = 4.0,
                     width: int = 1080, height: int = 1920) -> str:
     """Animated name/role card sliding in from the left, safe-zone aware."""
+    if not name.strip():
+        raise ValueError("lower-third name must not be empty")
     x = int(width * 0.08)
     y = int(height * 0.68)
     end = start + duration
@@ -100,6 +102,8 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
 def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 0.0,
                   duration: float = 5.0, width: int = 1080, height: int = 1920) -> str:
     """Animated horizontal bar chart drawn with ASS vector shapes."""
+    if not title.strip():
+        raise ValueError("chart title must not be empty")
     if not items:
         raise ValueError("bar chart needs at least one item")
     max_value = max(abs(v) for _, v in items) or 1.0
@@ -127,6 +131,8 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
 def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0.0,
                 duration: float = 3.0, width: int = 1080, height: int = 1920) -> str:
     """Pulsing callout ring + label pointing at a screen position (0..1)."""
+    if not text.strip():
+        raise ValueError("callout text must not be empty")
     cx, cy = int(width * x), int(height * y)
     lines = [_header(width, height, "ReelForge callout")]
     for i, radius in enumerate((46, 66, 86)):

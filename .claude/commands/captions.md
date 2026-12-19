@@ -1,6 +1,6 @@
 ---
 description: Generate word-highlighted captions from the transcript, remapped after cuts
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [style: cinematic-gold|clean-white|bold-yellow|neon-cyan|minimal-mono|karaoke-box]
 ---
 

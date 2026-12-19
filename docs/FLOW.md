@@ -10,7 +10,7 @@ Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
 3 modes and rules, `.codex/config.toml` registers the MCP server
 (the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
 Code plugin components, not loaded by Codex).
-Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/reelforge-claude-code:doctor` in Claude Code Desktop (plain `/doctor` is Claude Code's built-in)
+Clean machine (no Python 3.11+/FFmpeg yet): clone the repo and run the one-command installer — `install.ps1` on Windows (winget) or `./install.sh` on Mac (brew); each checks/installs Python 3.11+ and FFmpeg, pip-installs ReelForge, persists PATH and runs the doctor. Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/reelforge-claude-code:doctor` in Claude Code Desktop (plain `/doctor` is Claude Code's built-in)
 (or ask Codex Desktop to run `reelforge doctor`).
 
 ## Step 1 — First interaction: ecosystem + mode
@@ -43,7 +43,7 @@ Then you choose 1 of 3 modes:
 1. You send: reference video(s) + your raw video.
 2. Same reference analysis + superiority matrix.
 3. Raw video: probe, transcribe, cut pauses/retakes, plan punch-ins,
-   captions in the chosen style, motion/B-roll surpassing references.
+   captions in the chosen style, motion/B-roll built to surpass the references (measured in the QA loop).
 4. Render -> QA loop until pass -> final video + caption pack.
 
 ## Mode 3 — Edit from scratch (raw video + your choice)

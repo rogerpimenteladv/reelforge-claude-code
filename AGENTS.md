@@ -11,8 +11,8 @@ they apply identically here.
    shot by shot, clone the voice, build a storyboard that surpasses
    each reference technique, render, QA-loop until pass.
 2. **Edit with reference** — user sends reference video(s) + raw video.
-   Analyze, probe/transcribe, plan cuts/captions/motion surpassing the
-   references, render, QA-loop.
+   Analyze, probe/transcribe, plan cuts/captions/motion designed to surpass the
+   references (measured in the QA loop), render, QA-loop.
 3. **Edit from scratch** — user sends raw video, picks a style
    (24 styles / 52 cinema templates / 768 scenes), full pipeline.
 

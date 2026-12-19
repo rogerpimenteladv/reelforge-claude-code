@@ -79,6 +79,10 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
     wanted = _tokens(text)
     scored = []
     for asset in catalog:
+        if not isinstance(asset, dict) or not asset.get("path"):
+            raise ValueError(
+                f"b-roll catalog entry lacks a 'path': {asset!r}; "
+                "regenerate it with `reelforge broll scan`")
         overlap = wanted & set(asset.get("tokens", []))
         if overlap:
             scored.append({**asset, "score": len(overlap), "matched": sorted(overlap)})
@@ -110,6 +114,8 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
         text = " ".join(w.text for w in phrase)
         matches = match_assets(text, catalog)
         slot_end = min(end, start + slot_duration)
+        if slot_end <= start:
+            continue  # zero-length phrase: never emit a slot render rejects
         slots.append({
             "start": round(start, 3),
             "end": round(slot_end, 3),

@@ -21,9 +21,9 @@ _EXE = (
     r"|'[^']*reelforge(?:\.exe)?'"
     r"|(?:[^\s\"']*[\\/])?reelforge(?:\.exe)?)")
 _PYTHON = (
-    r"(?:\"[^\"]*(?:python3?|py)(?:\.exe)?\""
-    r"|'[^']*(?:python3?|py)(?:\.exe)?'"
-    r"|(?:[^\s\"']*[\\/])?(?:python3?|py)(?:\.exe)?)")
+    r"(?:\"[^\"]*(?:python3(?:\.\d+)?|py)(?:\.exe)?\""
+    r"|'[^']*(?:python3(?:\.\d+)?|py)(?:\.exe)?'"
+    r"|(?:[^\s\"']*[\\/])?(?:python3(?:\.\d+)?|py)(?:\.exe)?)")
 RENDER = re.compile(
     _POSITION + _EXE + r"\s+" + _SUBCOMMAND
     + r"|" + _POSITION + _PYTHON
@@ -53,7 +53,15 @@ def main() -> int:
     except (ValueError, OSError):
         return 0
     command = str((data.get("tool_input") or {}).get("command", ""))
-    if "--dry-run" in command or not RENDER.search(command):
+    # Per segment: a --dry-run/--help render must not mask a real render
+    # later in the same compound command (and vice versa).
+    segments = re.split(r"[;&|\n]+", command)
+    def _flags(seg):
+        return re.sub(r'"[^"]*"|\'[^\']*\'', "", seg)  # ignore quoted text
+    real = [seg for seg in segments
+            if RENDER.search(seg) and "--dry-run" not in _flags(seg)
+            and "--help" not in _flags(seg) and " -h" not in _flags(seg)]
+    if not real:
         return 0
     cwd = str(data.get("cwd") or os.getcwd())
     print(json.dumps({

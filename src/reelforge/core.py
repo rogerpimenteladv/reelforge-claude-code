@@ -98,6 +98,15 @@ def words_from_data(data: Any) -> list[Word]:
         if "start" not in item or "end" not in item:
             raise ValueError(
                 f"transcript word #{index} ({text!r}) lacks start/end timings")
+        if isinstance(item["start"], bool) or isinstance(item["end"], bool):
+            raise ValueError(
+                f"transcript word #{index} ({text!r}) has boolean timings")
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ValueError(
+                f"transcript word #{index} contains unpaired surrogates"
+            ) from error
         try:
             start, end = float(item["start"]), float(item["end"])
         except (TypeError, ValueError) as error:
@@ -113,6 +122,8 @@ def words_from_data(data: Any) -> list[Word]:
 
 def _split_segment(segment: dict[str, Any]) -> list[dict[str, Any]]:
     tokens = str(segment["text"]).split()
+    if isinstance(segment.get("start"), bool) or isinstance(segment.get("end"), bool):
+        raise ValueError("transcript segment has boolean timings")
     start, end = float(segment["start"]), float(segment["end"])
     if not tokens or end <= start:
         return []
@@ -217,14 +228,14 @@ def build_edl(
 def segments_from_edl(edl: dict[str, Any]) -> list[Segment]:
     if not edl.get("segments"):
         raise ValueError("EDL has no segments; refusing to treat it as the whole video")
-    return [
-        Segment(
-            float(item["start"]),
-            float(item["end"]),
-            zoom=float(item.get("zoom", 1.0)),
-        )
-        for item in edl.get("segments", [])
-    ]
+    segments = []
+    for item in edl.get("segments", []):
+        values = (item["start"], item["end"], item.get("zoom", 1.0))
+        if any(isinstance(v, bool) for v in values):
+            raise ValueError(f"EDL segment has boolean timing/zoom: {item!r}")
+        segments.append(Segment(float(values[0]), float(values[1]),
+                                zoom=float(values[2])))
+    return segments
 
 
 def remap_time(time: float, segments: list[Segment]) -> float | None:
@@ -404,13 +415,33 @@ def slugify(value: str) -> str:
     return slug or "video-project"
 
 
-def dump_json(data: Any, path: str | Path) -> Path:
+def atomic_write_text(content: str, path: str | Path) -> Path:
+    """Encode first, write to a sibling temp, os.replace: a surrogate or
+    crash mid-write can never truncate the previous good file."""
+    import os
+    import tempfile
+    data = content.encode("utf-8")  # raises before touching the target
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+    fd, tmp = tempfile.mkstemp(dir=str(target.parent),
+                               prefix=target.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return target
+
+
+def dump_json(data: Any, path: str | Path) -> Path:
+    return atomic_write_text(
+        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        path)
 
 
 def word_to_dict(word: Word) -> dict[str, Any]:
@@ -475,6 +506,8 @@ def to_title_ass(
     font: str = "Arial",
 ) -> str:
     """Title card + optional lower-third brand, outside platform safe zones."""
+    if not title.strip():
+        raise ValueError("title text must not be empty")
     font = _validate_font(font)
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("title duration must be finite and > 0")

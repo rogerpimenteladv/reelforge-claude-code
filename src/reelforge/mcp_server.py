@@ -53,12 +53,18 @@ TOOLS = [
 
 def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     if name == "reelforge_prompts_search":
+        if not str(arguments.get("term", "")).strip():
+            raise ValueError("term is required (non-empty string)")
         term = str(arguments.get("term", "")).lower()
         return [p for p in all_prompts()
                 if term in (p["id"] + p["title"] + p["category"]).lower()][:20]
     if name == "reelforge_scenes_search":
+        if not str(arguments.get("term", "")).strip():
+            raise ValueError("term is required (non-empty string)")
         return search_scenes(str(arguments.get("term", "")))[:20]
     if name == "reelforge_scene_show":
+        if not str(arguments.get("id", "")).strip():
+            raise ValueError("id is required (non-empty string)")
         return get_scene(str(arguments.get("id", "")))
     if name == "reelforge_ecosystem":
         from . import ecosystem as eco
@@ -80,8 +86,8 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
                 for n, (d, e, c, pal) in CINEMA_TEMPLATES.items()]
     if name == "reelforge_cinema_plan":
         templates = arguments.get("templates", [])
-        if not isinstance(templates, list) or not all(
-                isinstance(t, str) for t in templates):
+        if not isinstance(templates, list) or not templates or not all(
+                isinstance(t, str) and t.strip() for t in templates):
             raise ValueError(
                 f"templates must be a list of template names: {templates!r}")
         return cinema_plan(str(arguments.get("title", "REELFORGE")), templates)
@@ -120,6 +126,11 @@ def handle(request: Any) -> dict[str, Any] | None:
 
 
 def serve() -> int:
+    for stream in (sys.stdin, sys.stdout):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
     for line in sys.stdin:
         line = line.strip()
         if not line:

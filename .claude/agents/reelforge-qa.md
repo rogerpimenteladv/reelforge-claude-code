@@ -1,6 +1,6 @@
 ---
 name: reelforge-qa
-tools: Bash, Read, Write, Grep, Glob
+tools: Bash(reelforge:*), Read, Grep, Glob
 description: Reviews a finished ReelForge edit: safe zones, caption sync, loudness, approval sheet, honest pass/fail report.
 ---
 

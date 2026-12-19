@@ -1,5 +1,37 @@
 # Changelog
 
+## 6.4.19
+
+- Audit loop (6 parallel fronts incl. CI, none clean). CI was RED on
+  Python 3.11 (all OSes): a PEP 701 nested-quote f-string in qa.py is
+  SyntaxError before 3.12 despite requires-python >=3.11 — fixed, with
+  a textual guard (ast feature_version does not catch it). Code:
+  renders can no longer false-succeed (EDL/slots beyond the source,
+  audio-only source, empty output MP4 all error; output probed after
+  every render), hardlink output=input destruction closed
+  (os.path.samefile), 3d/voice output collisions, voice QA EOFError
+  traceback + stereo right channel ignored, utf-8 explicit in
+  subprocess/stdin/stdout (Windows cp1252), atomic text writes
+  (surrogate JSON truncated existing files), cover dropping words,
+  empty title/motion text, b-roll zero-length slots + malformed
+  catalog, preview partial side effects + frame name collisions,
+  FCPXML control characters, bool timings, cinema template stripping,
+  MCP required arguments, dry-run missing-file honesty, fps/volume
+  caps, SEO skeleton hashtags. Dashboard v42: builder retakes
+  output=input, approval/tracking on the wrong timeline, caption
+  gallery safe zones/mono/karaoke, cinema/cover honesty, nav/palette,
+  pipeline preview-before-render. Docs: --dry-run scope, Mac quick
+  start clone, FLOW installers, README plugin commands, PATH parity,
+  privacy/hook/voice-QA/surpass qualifiers. Plugin/installers: PS 5.1
+  probe NativeCommandError on clean Windows, QA hook Store/CLT stub
+  guard + per-segment dry-run/help, install.sh real executable
+  location + hard PATH failure, Git prerequisite, executable Codex
+  MCP step, least-privilege Read/Write + agent tools, namespaced
+  agents/skills, /remake mode pin, preset propagation, complete
+  voice/caption-qa/transcribe commands, skills allowed-tools,
+  installer version pin (plugin/CLI skew), ensurepip/venv, PATH
+  merge/dedupe, example-script guidance. 166 tests.
+
 ## 6.4.18
 
 - Audit loop (5 parallel fronts, none clean). Code: PowerShell

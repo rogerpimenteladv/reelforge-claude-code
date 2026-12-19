@@ -12,7 +12,7 @@ the local providers.
    --purpose "conteúdo educativo" --sample input/voz.wav -o work/consent.json`
    Never clone a third party without documented authorization.
 2. **Sample QA.** `reelforge voice qa --sample input/voz.wav` — 16-bit PCM WAV,
-   30–120s of clean speech, no clipping, low silence ratio.
+   minimum 6s to pass QA (record 30–120s of clean speech — that range is the recommendation, not a gate), no clipping, low silence ratio.
 3. **Plan.** `reelforge voice plan --provider xtts --sample input/voz.wav
    --script work/roteiro.txt -o work/voice-plan.json` gives exact commands
    per chunk; ElevenLabs gives API payloads (key only in

@@ -35,6 +35,7 @@ from .core import (
     to_ass,
     to_srt,
     to_title_ass,
+    atomic_write_text,
 )
 from .prompts import PROMPTS, get_prompt, list_prompts, search_prompts
 from . import broll as broll_mod
@@ -140,8 +141,44 @@ def _positive_int(value: str) -> int:
 
 
 def _check_distinct(source: object, output: object) -> None:
-    if source and output and Path(str(source)).resolve() == Path(str(output)).resolve():
+    if not source or not output:
+        return
+    src, out = Path(str(source)), Path(str(output))
+    same = src.resolve() == out.resolve()
+    if not same and src.exists() and out.exists():
+        try:
+            same = os.path.samefile(src, out)  # hardlink: resolve() misses it
+        except OSError:
+            same = False
+    if same:
         raise ValueError(f"output must differ from input: {output}")
+
+
+def _require_video(info: dict, source: object) -> None:
+    if not info.get("has_video") or not info.get("width"):
+        raise ValueError(
+            f"source has no video stream: {source}; render/preview/"
+            "approval need a video file, not audio-only")
+
+
+def _verify_video_output(output: object) -> dict:
+    """Post-render truth check: an empty/0s MP4 is a failure, never rc=0."""
+    info = probe(output)
+    if (not info.get("has_video") or not info.get("width")
+            or not info.get("duration") or info["duration"] <= 0):
+        raise ValueError(
+            f"render produced no playable video (duration="
+            f"{info.get('duration')}s, width={info.get('width')}): "
+            f"{output}; check that EDL/slots fall inside the source")
+    return info
+
+
+def _check_segments_inside(segments, duration: float, source: object) -> None:
+    if duration and segments and max(seg.end for seg in segments) > duration + 0.05:
+        raise ValueError(
+            f"EDL segment ends at {max(seg.end for seg in segments):.2f}s, "
+            f"beyond the source duration {duration:.2f}s ({source}); "
+            "the plan does not match this video")
 
 
 def _require(args: argparse.Namespace, *names: str, usage: str) -> None:
@@ -172,7 +209,8 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
             try:
                 out = subprocess.run(
                     [str(checks[tool]), "-version"], capture_output=True,
-                    text=True, timeout=15)
+                    text=True, encoding="utf-8", errors="replace",
+                    timeout=15)
             except (OSError, subprocess.TimeoutExpired):
                 checks[f"{tool}_version"] = None
                 continue
@@ -271,9 +309,7 @@ def cmd_captions(args: argparse.Namespace) -> int:
             highlight=not args.no_highlight,
         )
     if args.output:
-        target = Path(args.output)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        target = atomic_write_text(content, args.output)
         print(f"{len(words)} words captioned -> {target}")
     else:
         print(content)
@@ -291,12 +327,17 @@ def cmd_render(args: argparse.Namespace) -> int:
         raise ValueError(
             "--style and --grade cannot be combined (the style already "
             "carries its grade); pass only one")
+    for extra in [args.captions, args.title_file] + list(args.overlay_ass or []):
+        if extra and not Path(extra).exists():
+            raise ValueError(f"caption/overlay file not found: {extra}")
     info = probe(args.source)
+    _require_video(info, args.source)
     segments = None
     edited_duration = info["duration"]
     if args.edl:
         edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
         segments = segments_from_edl(edl)
+        _check_segments_inside(segments, info["duration"], args.source)
         edited_duration = sum(s.duration for s in segments)
     command = build_render_command(
         args.source,
@@ -320,7 +361,7 @@ def cmd_render(args: argparse.Namespace) -> int:
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
-    _print_json(probe(args.output))
+    _print_json(_verify_video_output(args.output))
     return 0
 
 
@@ -359,9 +400,7 @@ def cmd_title(args: argparse.Namespace) -> int:
         height=height,
     )
     if args.output:
-        target = Path(args.output)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        target = atomic_write_text(content, args.output)
         print(f"title card -> {target}")
     else:
         print(content)
@@ -370,16 +409,24 @@ def cmd_title(args: argparse.Namespace) -> int:
 
 def cmd_preview(args: argparse.Namespace) -> int:
     out_dir = Path(args.out_dir)
-    duration = probe(args.source)["duration"]
+    info = probe(args.source)
+    _require_video(info, args.source)
+    duration = info["duration"]
+    times = []
     for raw in args.times.split(","):
         at = _finite_float(raw)
         if at < 0:
             raise ValueError(f"preview time must be >= 0: {raw!r}")
-        output = out_dir / f"frame-{at:07.2f}s.png"
-        _check_distinct(args.source, output)
         if duration and at >= duration:
             raise ValueError(f"preview time {at}s is beyond the video duration {duration}s")
-        out_dir.mkdir(parents=True, exist_ok=True)
+        times.append(at)
+    if len({round(t, 3) for t in times}) != len(times):
+        raise ValueError(f"duplicate preview times: {args.times!r}")
+    outputs = [out_dir / f"frame-{at:08.3f}s.png" for at in times]
+    for output in outputs:  # validate everything before any side effect
+        _check_distinct(args.source, output)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for at, output in zip(times, outputs):
         run_render(preview_command(args.source, output, at_seconds=at,
                                    safe_zones=not args.no_safe_zones))
         if not output.exists() or output.stat().st_size == 0:
@@ -468,6 +515,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
         used.add(output.name.lower())
         try:
             info = probe(video)
+            _require_video(info, video)
             command = build_render_command(
                 video, output, preset=args.preset, fit=args.fit,
                 has_audio=bool(info["has_audio"]),
@@ -476,7 +524,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
                 print(_quote_cmd(command))
                 continue
             run_render(command)
-            results.append(probe(output))
+            results.append(_verify_video_output(output))
         except Exception as error:  # one bad file must not kill the batch
             failures.append({"source": str(video), "error": str(error)})
     if results:
@@ -491,9 +539,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
 
 def _write_text(content: str, output: str | None, label: str) -> int:
     if output:
-        target = Path(output)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        target = atomic_write_text(content, output)
         print(f"{label} -> {target}")
     else:
         print(content)
@@ -610,6 +656,19 @@ def cmd_broll(args: argparse.Namespace) -> int:
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
     for slot in plan.get("slots", []):
         _check_distinct(slot.get("asset"), args.output)
+    # Dry-run may preview a command before the base exists; a real render
+    # (or an existing base) is always probed and slot-checked.
+    base_info = probe(args.base) if (Path(args.base).exists()
+                                     or not args.dry_run) else None
+    if base_info is not None:
+        _require_video(base_info, args.base)
+    for slot in plan.get("slots", []):
+        if (base_info is not None and slot.get("asset")
+                and float(slot.get("start", 0)) >= base_info["duration"]):
+            raise ValueError(
+                f"b-roll slot starts at {slot['start']}s, beyond the base "
+                f"duration {base_info['duration']}s; the plan does not "
+                "match this video")
     command = broll_mod.build_broll_command(args.base, plan, args.output,
                                             preset=args.preset,
                                             mode=args.mode)
@@ -618,7 +677,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
-    _print_json(probe(args.output))
+    _print_json(_verify_video_output(args.output))
     return 0
 
 
@@ -647,6 +706,7 @@ def cmd_voice(args: argparse.Namespace) -> int:
                    "--text '...'")
     _check_distinct(args.sample, args.output)
     _check_distinct(args.script, args.output)
+    _check_distinct(args.output, args.voice_output)
     _check_distinct(args.sample, args.voice_output)
     _check_distinct(args.script, args.voice_output)
     script = Path(args.script).read_text(encoding="utf-8-sig") if args.script else args.text
@@ -664,6 +724,8 @@ def cmd_voice(args: argparse.Namespace) -> int:
 
 
 def cmd_3d(args: argparse.Namespace) -> int:
+    _check_distinct(args.model, args.output)
+    _check_distinct(args.hdri, args.output)
     if args.kind == "three":
         return _write_text(
             three_mod.three_scene_html(args.title, args.subtitle,
@@ -758,7 +820,7 @@ def cmd_tracking(args: argparse.Namespace) -> int:
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
-    _print_json(probe(args.output))
+    _print_json(_verify_video_output(args.output))
     return 0
 
 
@@ -808,10 +870,16 @@ def cmd_mix(args: argparse.Namespace) -> int:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
             _check_distinct(target, args.output)
             _check_distinct(cue.get("path"), args.output)
+            if not target.exists() and args.dry_run:
+                print(f"# dry-run note: {target} will be synthesized "
+                      "before this command runs", file=sys.stderr)
             if not target.exists() and not args.dry_run:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 run_render(mix_mod.synth_sfx_command(cue["kind"], target))
+    if args.music and not Path(args.music).exists():
+        raise ValueError(f"music file not found: {args.music}")
     _info = probe(args.video)
+    _require_video(_info, args.video)
     command = mix_mod.build_mix_command(
         args.video, args.output, music=args.music, cues=cues,
         sfx_dir=args.sfx_dir, music_volume=args.music_volume,
@@ -821,7 +889,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
         return 0
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     run_render(command)
-    _print_json(probe(args.output))
+    _print_json(_verify_video_output(args.output))
     return 0
 
 
@@ -901,6 +969,9 @@ def cmd_approval(args: argparse.Namespace) -> int:
     _check_distinct(getattr(args,'source',None), args.output); _check_distinct(getattr(args,'edl',None), args.output)
     edl = _load_optional(args.edl)
     segments = segments_from_edl(edl)  # normalized/validated first
+    info = probe(args.source)
+    _require_video(info, args.source)
+    _check_segments_inside(segments, info["duration"], args.source)
     frames = []
     out = Path(args.output)
     frame_dir = out.parent / (out.stem + "-frames")
@@ -916,8 +987,12 @@ def cmd_approval(args: argparse.Namespace) -> int:
         run_render(["ffmpeg", "-hide_banner", "-y", "-ss", f"{at:.3f}",
                     "-i", safe(args.source), "-frames:v", "1", "-q:v", "4",
                     safe(frame)])
+        if not frame.exists() or frame.stat().st_size == 0:
+            raise ValueError(
+                f"approval frame was not created for segment {position} "
+                f"at {at:.2f}s; source/EDL mismatch?")
         frames.append(f"{frame_dir.name}/{frame.name}")
-    out.write_text(qa_mod.approval_sheet_html(edl, frames), encoding="utf-8")
+    atomic_write_text(qa_mod.approval_sheet_html(edl, frames), out)
     print(f"approval sheet ({len(frames)} cuts) -> {out}")
     return 0
 
@@ -969,7 +1044,8 @@ def cmd_cinema(args: argparse.Namespace) -> int:
         for name, (desc, easing, camera, palette) in cinema_mod.TEMPLATES.items():
             print(f"{name:22} {camera:10} {easing:18} {desc}")
         return 0
-    templates = args.templates.split(",") if args.templates else None
+    templates = ([t.strip() for t in args.templates.split(",") if t.strip()]
+                 if args.templates else None)
     plan = cinema_mod.build_plan(args.title, templates, args.seconds)
     if args.action == "plan":
         if args.dry_run:
@@ -988,9 +1064,7 @@ def cmd_cinema(args: argparse.Namespace) -> int:
         if args.dry_run:
             print(f"dry-run: would write cinema player -> {args.output}")
             return 0
-        target = Path(args.output)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(cinema_mod.html_player(plan), encoding="utf-8")
+        target = atomic_write_text(cinema_mod.html_player(plan), args.output)
         print(args.output); return 0
     args.output = args.output or "cinema.mp4"
     cmd = cinema_mod.render_command(plan, args.output)
@@ -998,7 +1072,8 @@ def cmd_cinema(args: argparse.Namespace) -> int:
         print(_quote_cmd(cmd)); return 0
     require_tool("ffmpeg")
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(cmd, check=True); print(args.output); return 0
+    subprocess.run(cmd, check=True); _verify_video_output(args.output)
+    print(args.output); return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1298,7 +1373,8 @@ def _validate_args(args: argparse.Namespace) -> None:
         ("start", lambda v: v >= 0, ">= 0"),
         ("every", lambda v: v > 0, "> 0"),
         ("threshold", lambda v: 0 <= v <= 1, "between 0 and 1"),
-        ("music_volume", lambda v: v >= 0, ">= 0"),
+        ("music_volume", lambda v: 0 <= v <= 4, "between 0 and 4"),
+        ("fps", lambda v: 1 <= v <= 240, "between 1 and 240"),
         ("crf", lambda v: 0 <= v <= 51, "between 0 and 51"),
         ("seconds", lambda v: v > 0.5, "> 0.5"),
     ]
@@ -1310,6 +1386,11 @@ def _validate_args(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

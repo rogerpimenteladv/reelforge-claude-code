@@ -23,9 +23,15 @@ try {
         "reelforge"
     }
 
+    if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+        throw "ffmpeg not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
+    }
+    if ($reelforge -eq "reelforge" -and -not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
+        throw "reelforge not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
+    }
     New-Item -ItemType Directory -Force input, work, output | Out-Null
 
-    if (-not (Test-Path "input\example.mp4")) {
+    if (-not (Test-Path "input\example.mp4") -or (Get-Item "input\example.mp4").Length -lt 10000) {
         ffmpeg -hide_banner -y `
             -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" `
             -f lavfi -i "sine=frequency=220:duration=8" `

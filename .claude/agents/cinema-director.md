@@ -1,6 +1,6 @@
 ---
 name: cinema-director
-tools: Bash, Read, Write, Grep, Glob
+tools: Bash(reelforge:*), Read, Write(work/**), Write(output/**), Grep, Glob
 description: Directs cinematic product films from the 52 ReelForge cinema templates: scene story, easing, camera, palette.
 ---
 

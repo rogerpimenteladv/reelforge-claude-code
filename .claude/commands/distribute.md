@@ -1,6 +1,6 @@
 ---
 description: Cover, SEO pack, caption and hashtags for distribution
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [details]
 ---
 

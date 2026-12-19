@@ -11,9 +11,9 @@ Claude Code plugin components.
 1. **Reference + narration** — send reference video(s), narration text,
    voice sample (consent). The agent analyzes (Claude Code subagents;
    in Codex, the same flow via `AGENTS.md`), clones, storyboards
-   surpassing each technique, renders, QA-loops.
+   building to surpass each technique (measured in the QA loop), renders, QA-loops.
 2. **Edit with reference** — send reference(s) + raw video. Full edit
-   surpassing the references.
+   built to surpass the references (superiority matrix measured in the QA loop, never guaranteed).
 3. **Edit from scratch** — send raw video, pick among 24 styles, 52
    cinema templates, 768 scenes, kinetic/motion/B-roll/3D options.
 
@@ -30,8 +30,9 @@ into this MIT repository. Nothing auto-installs.
 
 - Agents (Claude Code): orchestrator, reference-analyst,
   reelforge-editor, voice-clone, cinema-director, reelforge-qa.
-- Commands (Claude Code): 15 slash commands incl. `/onboard`,
-  `/reference`, `/remake`.
+- Commands (Claude Code): 15 slash commands incl. `/reelforge-claude-code:onboard`,
+  `/reelforge-claude-code:reference`, `/reelforge-claude-code:remake`
+  (short forms only inside a repo clone).
 - Skills (Claude Code): 6 (video-editing, cinema-films, caption-qa,
   distribution, reference-superiority, voice-cloning).
 - Dynamic workflow: in Claude Code the orchestrator fans out

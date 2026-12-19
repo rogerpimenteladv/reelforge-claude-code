@@ -56,8 +56,9 @@ First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-
 
 - 52 cinema templates: `reelforge cinema templates|plan|player|render`.
   One idea per scene, easing on every movement, original assets only.
-- Slash commands in `.claude/commands/` (15, namespaced `/reelforge-claude-code:<name>` as a plugin, incl. `/onboard`,
-  `/reference`, `/remake`), skills in `.claude/skills/` (6:
+- Slash commands in `.claude/commands/` (15, namespaced `/reelforge-claude-code:<name>` as a plugin, incl. `/reelforge-claude-code:onboard`,
+  `/reelforge-claude-code:reference`, `/reelforge-claude-code:remake`;
+  short forms only inside a repo clone), skills in `.claude/skills/` (6:
   video-editing, cinema-films, caption-qa, distribution,
   reference-superiority, voice-cloning), agents in `.claude/agents/`
   (6: orchestrator, reference-analyst, reelforge-editor, voice-clone,

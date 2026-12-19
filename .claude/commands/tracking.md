@@ -1,12 +1,19 @@
 ---
 description: Face tracking auto-reframe + retake detection
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [details]
 ---
 
 Face tracking auto-reframe + retake detection. Details: $ARGUMENTS
 
-Use the ReelForge CLI (`reelforge tracking --help` first if unsure of flags).
+Face tracking: `reelforge tracking detect --source input/source.mp4
+-o work/faces.json` (needs OpenCV: `pip install opencv-python`),
+then `reelforge tracking render --source input/source.mp4
+--detections work/faces.json -o work/tracked.mp4` — render tracking
+on the SOURCE timeline, before the main EDL render, never on the
+cut/framed final. Retakes: `reelforge retakes work/transcript.json
+--edl work/edl.json -o work/edl-clean.json` (output must differ from
+the input EDL; use the clean EDL downstream).
 Show the plan before rendering, never cover the speaker's face, keep text
 out of platform safe zones, verify the output with `reelforge probe`, and
 report exactly what was produced. Never promise virality or followers.

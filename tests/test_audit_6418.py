@@ -136,7 +136,7 @@ class DistinctOutputTests(unittest.TestCase):
         (out_dir / "a-final.mp4").write_bytes(b"existing")
         commands = []
         with mock.patch.object(cli, "probe", return_value={
-                "has_audio": True, "duration": 1.0}), \
+                "has_audio": True, "has_video": True, "width": 1080, "duration": 1.0}), \
              mock.patch.object(cli, "run_render",
                                side_effect=commands.append):
             code, _, _ = run_main(["batch", str(src), str(out_dir)])
@@ -147,7 +147,7 @@ class DistinctOutputTests(unittest.TestCase):
         (src / "a-final.mp4").write_bytes(b"second-source")
         commands.clear()
         with mock.patch.object(cli, "probe", return_value={
-                "has_audio": True, "duration": 1.0}), \
+                "has_audio": True, "has_video": True, "width": 1080, "duration": 1.0}), \
              mock.patch.object(cli, "run_render",
                                side_effect=commands.append):
             code, _, _ = run_main(["batch", str(src), str(src)])

@@ -1,5 +1,6 @@
 ---
 name: caption-qa
+allowed-tools: Bash(reelforge:*)
 description: Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.
 ---
 
@@ -9,7 +10,9 @@ description: Caption quality assurance: safe zones, remapping after cuts, contra
    work/transcript.json --edl work/edl.json`.
 2. Safe zones: top ~12%, bottom ~22% on Reels/TikTok/Shorts. Never cover
    the face. Extract preview frames and look at them.
-3. `reelforge approval --source output/final.mp4 --edl work/edl.json
+3. `reelforge approval --source input/source.mp4 --edl work/edl.json
+   (SOURCE timeline, before the final render — never the cut final)
    -o work/approval.html` — frame at every cut for human approval.
-4. `reelforge qa --edl work/edl.json --studio work/studio.json` —
+4. `reelforge qa --edl work/edl.json` (add `--studio work/studio.json`
+   ONLY if a studio plan exists) —
    self-check before delivery. Report pass/fail item by item.

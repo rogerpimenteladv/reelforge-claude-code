@@ -1,6 +1,7 @@
 ---
 name: cinema-films
-description: Create cinematic product films with the 52 ReelForge cinema templates distilled from 18 reference films. Use for product launches, app promos, kinetic manifestos, dashboards, logo resolves and any scene-first motion film.
+allowed-tools: Bash(reelforge:*)
+description: Create cinematic product films with the 52 original ReelForge cinema templates. Use for product launches, app promos, kinetic manifestos, dashboards, logo resolves and any scene-first motion film.
 ---
 
 # Cinema films with ReelForge

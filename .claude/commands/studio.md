@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 description: Full studio edit — storyboard, kinetic type, motion, B-roll, voice/3D plan
 argument-hint: [video/style details]
 ---
@@ -11,7 +11,11 @@ Run the ReelForge Studio workflow on the video in `input/`. Details: $ARGUMENTS
 3. `reelforge studio work/transcript.json --edl work/edl.json -o work/studio.json` for the storyboard; review scene jobs with the owner.
 4. Generate captions + kinetic + motion layers; stack with `--overlay-ass`.
 5. `reelforge broll scan/plan/render` with the license manifest checked.
-6. Voice clone only with a consent manifest (`reelforge voice consent`)
+6. Voice clone only with a consent manifest
+   (`reelforge voice consent --speaker "<name>" --owner "<name>"
+   --purpose "<purpose>" --sample work/voice-sample.wav
+   -o work/consent.json`, then `reelforge voice qa
+   --sample work/voice-sample.wav`)
    and sample QA; 3D via `reelforge 3d` when the storyboard asks for it.
 7. Render, probe, preview safe zones, report duration/resolution/size.
    Never promise views; label synthetic media where required.

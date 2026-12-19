@@ -1,9 +1,13 @@
 ---
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 description: Check that Python, FFmpeg and FFprobe are ready on this machine (Windows or Mac)
 ---
 
 Run `reelforge doctor` and explain the result in plain language.
+Compare the `reelforge` version it reports with this plugin's
+version (6.4.19): if they differ, say so plainly — commands may call
+flags the installed CLI does not have — and offer the installer
+below to align them (never silently proceed on a skew).
 
 - If `reelforge` itself is not found (CLI missing, not just FFmpeg):
   install it first — Windows: `powershell -ExecutionPolicy Bypass -File

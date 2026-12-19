@@ -26,7 +26,7 @@ source ─────────────► metadata ───────
   grouping, ASS/SRT rendering. No I/O beyond JSON, fully unit-tested.
 - `reelforge.ffmpeg_tools` — ffprobe inspection and filter-graph
   construction (trim/concat, framing, subtitles, progress bar,
-  loudnorm). Commands are argument lists, printable with `--dry-run`.
+  loudnorm). Commands are argument lists; the FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print theirs with `--dry-run` (preview/approval extract frames directly).
 - `reelforge.cli` — the `reelforge` command (34 subcommands):
   `doctor`, `init`, `probe`, `extract-audio`, `plan`, `captions`,
   `render`, `analyze`, `prompts`, `title`, `preview`, `transcribe`,

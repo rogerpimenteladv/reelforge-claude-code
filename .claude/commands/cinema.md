@@ -1,6 +1,6 @@
 ---
 description: Create a cinematic product film from the 52 ReelForge cinema templates
-allowed-tools: Bash(reelforge:*), Read, Write
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [details]
 ---
 

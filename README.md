@@ -49,7 +49,7 @@ server. `pip install reelforge-claude-code` provides the engine.
 
 Install inside the app -> first interaction offers the 13 companion
 repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
-what the mode asks -> the agent analyzes, surpasses, renders and QA-loops ->
+what the mode asks -> the agent analyzes, builds to surpass (measured in the QA loop, never guaranteed), renders and QA-loops ->
 final video + caption pack. Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
 
 ## First interaction: choose 1 of 3 modes
@@ -60,7 +60,7 @@ in chat and describe it — `AGENTS.md` carries the same 3 modes/rules
 and `.codex/config.toml` registers the MCP server.
 
 1. **Reference + narration** — send reference video(s), narration text
-   and a voice sample (consent); agents surpass the references and
+   and a voice sample (consent); agents build to surpass the references (superiority matrix measured in the QA loop) and
    clone the voice. Claude Code: `/reelforge-claude-code:onboard 1`
 2. **Edit with reference** — send reference(s) + raw video. Claude Code: `/reelforge-claude-code:remake`
 3. **Edit from scratch** — raw video + style choice (24 styles, 52
@@ -76,10 +76,10 @@ licenses checked. See [docs/ECOSYSTEM.md](https://github.com/rogerpimenteladv/re
 
 ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 
-1. Add this repository as a plugin marketplace in Claude Code Desktop
-   (`.claude-plugin/marketplace.json` ships in the repo), then install
-   the `reelforge-claude-code` plugin: 15 slash commands, 6 skills,
-   6 agents and a QA hook.
+1. In Claude Code Desktop run
+   `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
+   then `/plugin install reelforge-claude-code@reelforge`:
+   15 slash commands, 6 skills, 6 agents and a QA hook.
 2. Install the engine the plugin drives: `pip install reelforge-claude-code`
    (provides the `reelforge` CLI and the MCP server, 9 tools).
 3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
@@ -138,9 +138,9 @@ not like, you edit one number and re-render. That is the whole point:
   MCP server via `.codex/config.toml` — the slash commands, skills,
   agents and hook are Claude Code plugin components.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
-  Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew); the Windows one also refreshes PATH.
+  Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge, persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
-  heavy lifting. Every render can be printed with `--dry-run`.
+  heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 - **Studio planner** — `reelforge studio` turns a transcript into a
   storyboard with per-scene jobs (hook, proof number, risk, B-roll, CTA),
   visual/SFX/music cues and a QA checklist.
@@ -228,6 +228,8 @@ the full pipeline on the bundled example transcript.
 ## Quick start (Mac)
 
 ```bash
+git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
+cd reelforge-claude-code
 ./install.sh   # brew installs FFmpeg/Python 3.11+ if missing, then pip install + reelforge doctor
 ```
 
@@ -268,10 +270,10 @@ tests/                Unit tests (python -m unittest)
 
 ## Honest status
 
-ReelForge is at **v6.4.18 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.19 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (144 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (166 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and

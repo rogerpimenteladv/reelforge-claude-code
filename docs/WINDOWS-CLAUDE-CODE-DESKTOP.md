@@ -80,6 +80,8 @@ Two ways in — pick one:
 
 ## Privacy
 
-Everything runs locally. Your video, transcript and renders stay in the
-project folder, and `.gitignore` keeps media out of Git. ReelForge
-never uploads or posts anything.
+By default everything runs locally: your video, transcript and renders
+stay in the project folder, and `.gitignore` keeps media out of Git.
+Nothing is uploaded or posted unless you explicitly choose an optional
+cloud provider (e.g. ElevenLabs voice) or open a generated page that
+loads a CDN library (Three.js scenes).

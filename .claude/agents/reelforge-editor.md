@@ -1,6 +1,6 @@
 ---
 name: reelforge-editor
-tools: Bash, Read, Write, Grep, Glob
+tools: Bash(reelforge:*), Read, Write(work/**), Write(output/**), Grep, Glob
 description: Edits talking-head video end to end with ReelForge: probe, transcribe, pause cuts, captions, render, verify.
 ---
 

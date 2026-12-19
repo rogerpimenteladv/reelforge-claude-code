@@ -54,6 +54,8 @@ def probe(path: str | Path) -> dict[str, Any]:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=True,
         timeout=60,
     )
@@ -73,6 +75,7 @@ def probe(path: str | Path) -> dict[str, Any]:
         "video_codec": video.get("codec_name"),
         "audio_codec": audio.get("codec_name"),
         "has_audio": bool(audio),
+        "has_video": bool(video),
         "size_bytes": int(data.get("format", {}).get("size") or 0),
     }
 

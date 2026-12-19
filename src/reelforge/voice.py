@@ -101,7 +101,7 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     peak = sumsq = 0.0
     try:
         handle_cm = wave.open(str(path), "rb")
-    except wave.Error as error:
+    except (wave.Error, EOFError) as error:
         raise ValueError(f"invalid WAV sample: {error}") from error
     with handle_cm as handle:
         channels, width, rate = (
@@ -122,8 +122,10 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
                 break
             samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
             usable = len(samples) - len(samples) % channels
-            for s in samples[:usable:channels]:
-                count += 1
+            # ALL channels: a clipped/muted right channel must not hide
+            # behind a clean left one. count stays in frames.
+            for s in samples[:usable]:
+                count += 1 / channels
                 peak = max(peak, abs(s))
                 sumsq += s * s
                 clipped_n += abs(s) >= 32760
@@ -268,6 +270,7 @@ def dubbing_plan(words_text: str, *, target_language: str) -> dict[str, Any]:
 def dump_plan(plan: dict[str, Any], path: str | Path) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                      encoding="utf-8")
+    from .core import atomic_write_text
+    atomic_write_text(json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                      target)
     return target

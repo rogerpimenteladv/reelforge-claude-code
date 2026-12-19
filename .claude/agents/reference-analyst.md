@@ -1,6 +1,6 @@
 ---
 name: reference-analyst
-tools: Bash, Read, Write, Grep, Glob
+tools: Read, Grep, Glob
 description: Analyzes reference videos shot by shot and builds the technique-superiority matrix.
 ---
 

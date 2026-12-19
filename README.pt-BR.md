@@ -75,8 +75,7 @@ ponto: **a timeline é código.**
   video-shotcraft (`reelforge ecosystem catalog`), instalados só com
   consentimento do usuário e licenças conferidas.
 - **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
-  motor/MCP; no Windows, `install.ps1` verifica ou instala Python e
-  FFmpeg via winget; no Mac, `./install.sh` verifica ou instala Python 3.11+ e FFmpeg via brew e instala o ReelForge via pip.
+  motor/MCP; no Windows, `install.ps1` verifica ou instala Python 3.11+ e FFmpeg via winget, instala o ReelForge via pip (`[transcribe]` com fallback), persiste o PATH e roda o doctor; no Mac, `./install.sh` verifica ou instala Python 3.11+ e FFmpeg via brew, instala o ReelForge via pip, persiste o PATH no `~/.zprofile` e roda o doctor.
 - **Studio/motion/kinetic** — plano de cenas, lower thirds, contadores,
   gráficos, callouts e tipografia cinética palavra a palavra.
 - **B-roll, voz e 3D** — slots de B-roll com manifesto de licença,
@@ -87,7 +86,7 @@ ponto: **a timeline é código.**
   52 templates cinema, 24 estilos, aprovação/exportação (CMX3600/
   FCPXML), capa/SEO e dashboard interativo.
 - **Zero dependências Python** — só biblioteca padrão; o FFmpeg faz o
-  trabalho pesado. Todo render pode ser exibido com `--dry-run`.
+  trabalho pesado. Os subcomandos que renderizam com FFmpeg (render/batch/broll/mix/tracking/cinema/extract-audio) exibem o comando exato com `--dry-run`; preview/approval extraem frames direto.
 
 ## Começo rápido (Windows)
 
@@ -106,6 +105,8 @@ Reabra o **Claude Code Desktop**, abra esta pasta, coloque um vídeo em
 ## Começo rápido (Mac)
 
 ```bash
+git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
+cd reelforge-claude-code
 ./install.sh   # brew instala Python 3.11+/FFmpeg se faltarem, depois pip install + reelforge doctor
 ```
 
@@ -128,7 +129,7 @@ mesmo fluxo via `AGENTS.md` + MCP). Sequência completa: docs/FLOW.md.
 
 ## Status honesto
 
-O ReelForge está na **v6.4.18**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 144 testes passando.
+O ReelForge está na **v6.4.19**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 166 testes passando.
 Fidelidade de voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU;
 o ReelForge garante workflow, consentimento, QA e pipeline de render.
 A qualidade da edição é controlável; views e viralização não são, e este

@@ -1,5 +1,6 @@
 ---
 name: video-editing
+allowed-tools: Bash(reelforge:*)
 description: Edit and create talking-head video 100% through code with ReelForge Studio — probe, pause cuts, captions, storyboard, kinetic typography, motion graphics, B-roll, voice-clone workflow, 3D scenes, FFmpeg renders and verification. Use whenever the user asks to edit, cut, caption, animate, dub, add B-roll/3D or render a video in this repository.
 ---
 
@@ -10,22 +11,24 @@ description: Edit and create talking-head video 100% through code with ReelForge
 1. **Doctor + probe.** `reelforge doctor`, then
    `reelforge probe <source>`. Report duration, resolution, audio.
 2. **Transcribe.** Extract audio first:
-   `reelforge extract-audio input/source.mp4 work/audio.wav`.
-   Transcribe with a word-timestamp engine (faster-whisper recommended)
-   into `work/transcript.json`. Read the transcript before using it;
+   `reelforge extract-audio input/source.mp4 work/audio.wav`, then
+   `reelforge transcribe work/audio.wav -o work/transcript.json`
+   (local faster-whisper; needs the `[transcribe]` extra — if it is
+   missing, say so and offer the installer, never improvise a script
+   or a pip install). Read the transcript before using it;
    recognizers invent words over silence — drop anything not spoken.
 3. **Plan the cut.** `reelforge plan work/transcript.json --source
    input/source.mp4 -o work/edl.json`. Show the user how many seconds
    of pauses will be removed. Tune `--max-gap` (0.45s default) and
    `--padding` (0.08s) to the speaker's rhythm.
-4. **Captions on the edited timeline.**
+4. **Captions on the edited timeline** (same preset as the render).
    `reelforge captions work/transcript.json --edl work/edl.json
-   --preset reels --style cinematic-gold -o work/captions.ass`.
+   --preset <chosen-preset> --style cinematic-gold -o work/captions.ass`.
 5. **Preview before rendering.** Extract frames at the title, a caption
    moment and the climax; confirm faces are uncovered and captions sit
    above the bottom safe zone.
 6. **Render.** `reelforge render input/source.mp4 output/final.mp4
-   --preset reels --edl work/edl.json --captions work/captions.ass
+   --preset <chosen-preset> --edl work/edl.json --captions work/captions.ass
    --progress-bar`.
 7. **Studio layers (when asked or when the storyboard calls for them).**
    `reelforge studio` for the storyboard; `reelforge kinetic` and

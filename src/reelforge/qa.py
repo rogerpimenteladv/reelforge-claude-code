@@ -15,7 +15,16 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 from typing import Any
-from xml.sax.saxutils import escape as xml_escape
+from xml.sax.saxutils import escape as _xml_escape_raw
+
+_QUOTE = {'"': "&quot;"}
+_XML_INVALID = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd]")
+
+
+def xml_escape(text, entities=None):
+    """Escape for XML 1.0: also drop control chars XML forbids outright
+    (\x01 etc. make the whole FCPXML not well-formed)."""
+    return _xml_escape_raw(_XML_INVALID.sub("", str(text)), entities or {})
 
 from .core import segments_from_edl
 
@@ -137,7 +146,7 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
         duration = float(segment["end"]) - float(segment["start"])
         clips.append(
             f'          <asset-clip ref="r2" offset="{segment["timeline_start"]:.3f}s" '
-            f'name="segment-{xml_escape(str(segment.get("index", "")), {'"': '&quot;'})}" start="{segment["start"]:.3f}s" '
+            f'name="segment-{xml_escape(str(segment.get("index", "")), _QUOTE)}" start="{segment["start"]:.3f}s" '
             f'duration="{duration:.3f}s"/>')
     total = edl["edited_duration"]
     source_duration = edl.get("source_duration", total)
@@ -145,7 +154,7 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
         raise ValueError(
             f"EDL source_duration must be finite and > 0: {source_duration!r}")
     raw_source = str(edl.get("source", "source.mp4"))
-    source = xml_escape(raw_source, {'"': "&quot;"})
+    source = xml_escape(raw_source, _QUOTE)
     try:
         source_uri = Path(raw_source).resolve().as_uri()
     except (ValueError, OSError):
@@ -155,7 +164,7 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
   <resources>
     <format id="r1" name="FFVideoFormat{width}x{height}p{fps}" frameDuration="1/{fps}s" width="{width}" height="{height}"/>
     <asset id="r2" name="{source}" start="0s" duration="{source_duration:.3f}s" hasVideo="1" hasAudio="1" format="r1">
-      <media-rep kind="original-media" src="{xml_escape(source_uri, {'"': '&quot;'})}"/>
+      <media-rep kind="original-media" src="{xml_escape(source_uri, _QUOTE)}"/>
     </asset>
   </resources>
   <library><event name="ReelForge"><project name="ReelForge edit">

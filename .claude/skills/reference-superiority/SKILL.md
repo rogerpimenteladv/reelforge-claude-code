@@ -1,5 +1,6 @@
 ---
 name: reference-superiority
+allowed-tools: Bash(reelforge:*)
 description: Surpass reference videos technique by technique: shot analysis, matrix of gaps, storyboard, QA loop. Use in modes 1 and 2.
 ---
 

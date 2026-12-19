@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-tools: Bash, Read, Write, Grep, Glob
+tools: Read, Grep, Glob
 description: Coordinates the 3 ReelForge modes, subagents, ecosystem installs with consent, and the QA loop.
 ---
 

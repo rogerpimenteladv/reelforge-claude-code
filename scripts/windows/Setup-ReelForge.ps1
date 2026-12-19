@@ -34,19 +34,27 @@ if ($normalizedRoot -match "\\\.claude\\plugins\\cache(\\|$)") {
     throw "This copy of ReelForge is inside the Claude Code plugin cache ($($RepoRoot.Path)), so an editable .venv install here would be lost on plugin updates. Run the plugin-root installer instead: powershell -ExecutionPolicy Bypass -File `"$($RepoRoot.Path)\install.ps1`""
 }
 
+function Test-PythonExe($exe, $prefixArgs) {
+    # PS 5.1 + Stop turns redirected native stderr into a terminating
+    # error; probe under Continue and decide only by exit code.
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $exe @prefixArgs -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false } finally { $ErrorActionPreference = $prev }
+}
 function Get-RealPython {
     # Validate by executing (real Store Python passes, the stub does not).
     # Prefer the py launcher: it finds Python even without PATH entries.
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
-        if ($LASTEXITCODE -eq 0) {
+        if (Test-PythonExe "py" @("-3")) {
             $path = & py -3 -c "import sys; print(sys.executable)"
             if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
         }
     }
     foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
-        & $cmd.Source -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
-        if ($LASTEXITCODE -eq 0) { return $cmd.Source }
+        if (Test-PythonExe $cmd.Source @()) { return $cmd.Source }
     }
     return $null
 }
@@ -54,8 +62,18 @@ function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
 }
 function Refresh-Path {
-    $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
-                [System.Environment]::GetEnvironmentVariable("Path", "User")
+    $seen = @{}; $parts = @()
+    foreach ($chunk in @($env:Path,
+            [System.Environment]::GetEnvironmentVariable("Path", "Machine"),
+            [System.Environment]::GetEnvironmentVariable("Path", "User"))) {
+        foreach ($entry in ($chunk -split ";")) {
+            $e = $entry.Trim().TrimEnd("\")
+            if ($e -and -not $seen.ContainsKey($e.ToLower())) {
+                $seen[$e.ToLower()] = $true; $parts += $entry.Trim()
+            }
+        }
+    }
+    $env:Path = $parts -join ";"
 }
 function Install-WithWinget($id, $label) {
     # Same contract as install.ps1: winget also returns non-zero when
@@ -130,8 +148,7 @@ Push-Location $RepoRoot
 try {
     $venvOk = $false
     if (Test-Path ".venv\Scripts\python.exe") {
-        & ".venv\Scripts\python.exe" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
-        $venvOk = ($LASTEXITCODE -eq 0)
+        $venvOk = Test-PythonExe ".venv\Scripts\python.exe" @()
         if (-not $venvOk) {
             Write-Host "Existing .venv is broken or Python < 3.11 - recreating it..."
             Remove-Item -Recurse -Force ".venv"

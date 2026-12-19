@@ -1,5 +1,6 @@
 ---
 name: distribution
+allowed-tools: Bash(reelforge:*)
 description: Distribution pack: cover typography, SEO keywords, caption with exactly 5 hashtags, chapters and pinned comment. Use after the final render.
 ---
 

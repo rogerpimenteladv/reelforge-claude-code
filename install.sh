@@ -63,29 +63,67 @@ command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || {
   echo "ffmpeg/ffprobe still not on PATH after install; open a new terminal and rerun the installer (./install.sh, or the curl command from the README)"
   exit 1
 }
+if ! command -v git >/dev/null 2>&1; then
+  echo "Git not found: the Claude Code plugin marketplace clones via Git."
+  if xcode-select -p >/dev/null 2>&1; then
+    echo "Command Line Tools are present but git is not on PATH; open a new terminal and rerun."
+  else
+    echo "Install the Command Line Tools (xcode-select --install) or brew git, then rerun."
+  fi
+  need_brew "Git" && "$BREW" install git || true
+  find_brew
+  command -v git >/dev/null 2>&1 || echo "WARNING: git still missing; /plugin marketplace add will fail until Git is installed."
+fi
+"$PY" -m ensurepip --upgrade >/dev/null 2>&1 || true
 # Homebrew Python is externally managed (PEP 668); --break-system-packages
 # needs pip >= 23.0, so upgrade pip first (older pip rejects the flag).
 "$PY" -m pip install --upgrade --break-system-packages pip 2>/dev/null || "$PY" -m pip install --upgrade pip
 # Prefer the [transcribe] extra, but never abort the core install if it
 # cannot build/install on this Python (e.g. no faster-whisper wheel yet
 # for a brand-new Python): fall back to the core package and say so.
-if ! "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]"; then
+# Pin to this plugin's version so CLI and plugin cannot skew; fall
+# back to latest (with warning) if the pin is not on PyPI yet.
+if ! "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]==6.4.19" \
+   && ! { echo "Pinned 6.4.19 not installable yet; trying latest [transcribe]..."; \
+          "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
   echo "  $PY -m pip install \"reelforge-claude-code[transcribe]\""
-  "$PY" -m pip install --upgrade --break-system-packages reelforge-claude-code
+  "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code==6.4.19" \
+    || "$PY" -m pip install --upgrade --break-system-packages reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
 # PATH (user-site or the brew prefix). Persist it in ~/.zprofile
 # (idempotent: keyed on the exact export line) and use it this session.
-SCRIPTS="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')"
-if [ -n "$SCRIPTS" ]; then
+# Locate the REAL executable: framework Python without write access
+# falls back to a user install (~/Library/Python/3.x/bin), which the
+# default scripts scheme does not report.
+SCRIPTS="$("$PY" -c '
+import os, site, sysconfig
+cands = [sysconfig.get_path("scripts")]
+try:
+    cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
+except Exception:
+    pass
+cands.append(os.path.join(site.getuserbase(), "bin"))
+for c in cands:
+    if c and os.path.isfile(os.path.join(c, "reelforge")):
+        print(c); break
+else:
+    print(cands[0])
+')"
+if [ -n "$SCRIPTS" ] && [ -n "$HOME" ]; then
   ZPROFILE="$HOME/.zprofile"
-  EXPORT_LINE="export PATH=\"$SCRIPTS:\$PATH\""
+  ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
+  EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
   if ! grep -Fq "$EXPORT_LINE" "$ZPROFILE" 2>/dev/null; then
-    printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$ZPROFILE"
-    echo "Added $SCRIPTS to PATH in ~/.zprofile (new terminal sessions)."
+    if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$ZPROFILE" 2>/dev/null; then
+      echo "Added $SCRIPTS to PATH in ~/.zprofile (new terminal sessions; zsh login shells)."
+    else
+      echo "WARNING: could not write $ZPROFILE; add this line to your shell profile manually:"
+      echo "  $EXPORT_LINE"
+    fi
   fi
   case ":$PATH:" in
     *":$SCRIPTS:"*) ;;
@@ -94,13 +132,18 @@ if [ -n "$SCRIPTS" ]; then
 fi
 "$PY" -m reelforge doctor
 if ! command -v reelforge >/dev/null; then
-  echo "WARNING: the reelforge command is still not on PATH in this session (installed to $SCRIPTS)."
-  echo "Open a new terminal, or run: export PATH=\"$SCRIPTS:\$PATH\""
+  echo "ERROR: reelforge installed to $SCRIPTS but does not resolve on PATH;"
+  echo "plugin commands and the MCP server call plain 'reelforge' and would fail."
+  echo "Fix with: export PATH=\"$SCRIPTS:\$PATH\"  (then reopen the app) and rerun."
+  exit 1
 fi
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
 echo "then:                 /plugin install reelforge-claude-code@reelforge"
-echo "(Plugin commands are namespaced: /reelforge-claude-code:doctor. Codex Desktop uses AGENTS.md + MCP instead.)"
+echo "(Plugin commands are namespaced: /reelforge-claude-code:doctor.)"
+echo "Codex Desktop (no plugin): in your own project, register the MCP server globally with:"
+echo "  codex mcp add reelforge -- reelforge mcp"
+echo "and copy AGENTS.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
 echo "IMPORTANT: close and REOPEN Claude Code Desktop / Codex Desktop now. The MCP server"
 echo "calls plain 'reelforge' from the app's PATH, and an already-open app (or one launched"
 echo "from Finder, which may not read ~/.zprofile or see /opt/homebrew/bin) will not find it"

@@ -12,9 +12,12 @@ else
   REELFORGE="reelforge"
 fi
 
+command -v ffmpeg >/dev/null 2>&1 || { echo "ffmpeg not found: run ./install.sh first, then reopen the terminal."; exit 1; }
+command -v "$REELFORGE" >/dev/null 2>&1 || [ -x "$REELFORGE" ] || { echo "reelforge not found: run ./install.sh first, then reopen the terminal."; exit 1; }
 mkdir -p input work output
 
-if [ ! -f "input/example.mp4" ]; then
+# Regenerate a partial clip left by an interrupted run.
+if [ ! -s "input/example.mp4" ] || [ "$(wc -c < input/example.mp4)" -lt 10000 ]; then
   ffmpeg -hide_banner -y \
     -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" \
     -f lavfi -i "sine=frequency=220:duration=8" \
@@ -30,5 +33,6 @@ fi
   --preset reels --edl "work/edl.json" --captions "work/captions.ass" \
   --progress-bar
 
+[ -s "output/example-final.mp4" ] || { echo "Render reported success but output/example-final.mp4 was not created."; exit 1; }
 echo
 echo "Example render ready: output/example-final.mp4"

@@ -16,6 +16,8 @@ STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
 def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
               height: int = 1920, accent: str = "&H0000D7FF") -> str:
     """Scene-in-action cover typography as ASS (burn over any frame)."""
+    if not title.strip():
+        raise ValueError("cover title must not be empty")
     words = title.upper().split()
     lines, current = [], ""
     for word in words:
@@ -26,6 +28,11 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
             current = f"{current} {word}".strip()
     if current:
         lines.append(current)
+    if len(lines) > 4:
+        raise ValueError(
+            f"cover title wraps to {len(lines)} lines (max 4 fit the "
+            "canvas); shorten it instead of silently dropping words: "
+            + " ".join(lines[4:]))
     body = "\\N".join(_escape_ass(line) for line in lines[:4])
     return f"""[Script Info]
 ScriptType: v4.00+
@@ -52,6 +59,8 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
         t for t in tokens if t not in STOP).most_common(12)]
     hook = " ".join(w.text for w in words[:9]).strip()
     hashtags = ["#" + re.sub(r"[^a-zà-ÿ0-9]", "", k) for k in keywords[:5]]
+    hashtags = (hashtags + ["#reels", "#video", "#conteudo", "#dica",
+                            "#aprenda"])[:5]
     chapters, start = [], 0.0
     for i, word in enumerate(words):
         if i and word.start - start >= 20:
@@ -61,8 +70,7 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     return {
         "hook_first_line": hook,
         "seo_keywords": keywords,
-        "hashtags_exactly_5": (hashtags + ["#reels", "#video", "#conteudo",
-                                           "#dica", "#aprenda"])[:5],
+        "hashtags_exactly_5": hashtags,
         "caption_skeleton": (
             f"{hook}\n\nSalve para revisar e envie para quem precisa "
             f"ouvir isso hoje.\n\n" + " ".join(hashtags[:5])),
