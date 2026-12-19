@@ -3,8 +3,8 @@
 ReelForge is the production layer around real voice models: consent,
 sample QA, script segmentation, exact provider commands/payloads and
 synthetic-media disclosure. The model itself is your choice of local
-(XTTS, F5-TTS, OpenVoice) or cloud (ElevenLabs) — media stays local with
-the local providers.
+(XTTS, F5-TTS, OpenVoice) or cloud (ElevenLabs) — with the local
+providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 
 ## Non-negotiable order
 
@@ -34,7 +34,8 @@ the local providers.
 
 OpenVoice is not a TTS and ReelForge does not bundle it: it converts
 the *tone color* of speech a base TTS already synthesized, using your
-consented reference sample. `reelforge voice plan --provider openvoice`
+consented reference sample. `reelforge voice plan --provider openvoice
+--sample input/voz.wav --script work/roteiro.txt -o work/voice-plan.json`
 therefore emits a two-step plan per chunk — (1) synthesize base speech
 with a TTS of your choice, (2) convert tone color with OpenVoice.
 Step 2 is yours to run; the template below is the converter script

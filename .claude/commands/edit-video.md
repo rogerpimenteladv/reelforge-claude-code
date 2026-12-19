@@ -1,6 +1,6 @@
 ---
 description: Edit the video in input/ end to end (probe, pause cuts, captions, render, verify)
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge doctor:*), Bash(reelforge probe:*), Bash(reelforge extract-audio:*), Bash(reelforge transcribe:*), Bash(reelforge plan:*), Bash(reelforge captions:*), Bash(reelforge preview:*), Bash(reelforge render:*), Bash(reelforge studio:*), Bash(reelforge kinetic:*), Bash(reelforge motion:*), Bash(reelforge broll:*), Bash(reelforge voice:*), Bash(reelforge 3d:*), Bash(reelforge qa:*), Bash(reelforge approval:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [preset: reels|tiktok|shorts|youtube|square|portrait] [style notes]
 ---
 

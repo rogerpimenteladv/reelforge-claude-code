@@ -18,12 +18,23 @@ Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
 (the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
 Code plugin components, not loaded by Codex). In your own project
 instead of the clone, register the MCP server globally with
-`codex mcp add reelforge -- reelforge mcp` and copy `AGENTS.md` into
-the project. Already have Python/FFmpeg? `pip install reelforge-claude-code`
-(engine + MCP; add `[transcribe]` for local transcription), FFmpeg
-on PATH, restart the app, then `/reelforge-claude-code:doctor` in
-Claude Code Desktop (plain `/doctor` is Claude Code's built-in)
-(or ask Codex Desktop to run `reelforge doctor`).
+`codex mcp add reelforge -- reelforge mcp` and copy **both**
+`AGENTS.md` **and** `CLAUDE.md` into the project (`AGENTS.md` points
+to `CLAUDE.md` for the full rules). Already have Git/Python/FFmpeg?
+The pip route is engine-only and does not finish the setup by itself:
+`pip install reelforge-claude-code` (add `[transcribe]` for local
+transcription) — mind PATH (the `reelforge` script folder may not be
+on PATH; reopen the app after fixing it) and PEP 668 (on an
+externally-managed Python, e.g. Homebrew/Debian, pip refuses: use
+`pipx install reelforge-claude-code` + `pipx ensurepath`, a virtualenv,
+or the one-command installer). Then close the branch for your app:
+Claude Code Desktop still needs the plugin above
+(`/plugin marketplace add ...` + `/plugin install ...`) for the slash
+commands/skills/agents/hook — pip alone gives only CLI + MCP — then
+restart the app and run `/reelforge-claude-code:doctor` (plain
+`/doctor` is Claude Code's built-in); Codex Desktop needs the global
+MCP registration + copied `AGENTS.md`/`CLAUDE.md` above, then ask it
+to run `reelforge doctor`.
 
 ## Step 1 — First interaction: ecosystem + mode
 The orchestrator (Claude Code agent; in Codex, the same flow via
@@ -42,11 +53,13 @@ Then you choose 1 of 3 modes:
    (hook, kinetic type, camera, B-roll, SFX, transitions) and build
    the superiority matrix: every technique to beat, original scenes
    (superiority measured in the QA loop, never guaranteed).
-3. Voice clone step (voice-clone subagent in Claude Code): consent
+3. Voice clone step (voice-clone subagent in Claude Code; in Codex,
+   the same steps in chat via `AGENTS.md` + MCP): consent
    manifest, sample QA, clone
    (external VoiceStudio or a provider from docs/VOICE.md: XTTS/F5/OpenVoice/ElevenLabs), word-by-word intelligibility check.
 4. Edit + cinema direction (editor/cinema-director agents in Claude
-   Code): storyboard, motion graphics, kinetic
+   Code; in Codex, the same steps in chat via `AGENTS.md` + MCP):
+   storyboard, motion graphics, kinetic
    captions, B-roll, music/SFX mix ducked under your cloned voice.
 5. Render -> QA loop (approval sheet, safe zones, caption sync,
    loudness, reference-match) -> fix -> re-render until pass.
@@ -56,7 +69,7 @@ Then you choose 1 of 3 modes:
 1. You send: reference video(s) + your raw video.
 2. Same reference analysis + superiority matrix.
 3. Raw video: probe, transcribe, cut pauses/retakes, plan punch-ins,
-   captions in the chosen style, motion/B-roll built to surpass the references (measured in the QA loop).
+   captions in the chosen style, motion/B-roll built to surpass the references (measured in the QA loop, never guaranteed).
 4. Render -> QA loop until pass -> final video + caption pack.
 
 ## Mode 3 — Edit from scratch (raw video + your choice)

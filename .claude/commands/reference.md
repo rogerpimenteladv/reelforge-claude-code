@@ -1,6 +1,6 @@
 ---
 description: Mode 1/2: surpass reference video(s) shot by shot
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge ecosystem catalog:*), Bash(reelforge ecosystem onboard:*), Bash(reelforge doctor:*), Bash(reelforge probe:*), Bash(reelforge extract-audio:*), Bash(reelforge transcribe:*), Bash(reelforge plan:*), Bash(reelforge captions:*), Bash(reelforge preview:*), Bash(reelforge render:*), Bash(reelforge studio:*), Bash(reelforge kinetic:*), Bash(reelforge motion:*), Bash(reelforge broll:*), Bash(reelforge voice:*), Bash(reelforge 3d:*), Bash(reelforge qa:*), Bash(reelforge approval:*), Bash(reelforge cinema:*), Bash(reelforge tracking:*), Bash(reelforge retakes:*), Bash(reelforge mix:*), Bash(reelforge styles:*), Bash(reelforge cover:*), Bash(reelforge seo:*), Bash(reelforge export:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [mode/details]
 ---
 

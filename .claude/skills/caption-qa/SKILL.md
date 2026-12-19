@@ -1,6 +1,6 @@
 ---
 name: caption-qa
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge captions:*), Bash(reelforge approval:*), Bash(reelforge qa:*), Bash(reelforge preview:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
 description: Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.
 ---
 

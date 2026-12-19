@@ -12,7 +12,7 @@ import math
 import re
 from typing import Iterable
 
-from .core import Word, ass_timestamp
+from .core import MAX_WORDS, Word, ass_timestamp, strip_c0
 
 GOLD = "&H0000D7FF"
 WHITE = "&H00FFFFFF"
@@ -22,7 +22,8 @@ DARK = "&H1A101010"
 
 
 def _esc(text: str) -> str:
-    return (text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+    return (strip_c0(text).replace("\t", " ")
+            .replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
             .replace("\r\n", "\\N").replace("\r", "\\N").replace("\n", "\\N"))
 
 
@@ -49,6 +50,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 def _timing(start: float, duration: float, width: int, height: int) -> None:
     from .core import _check_canvas
     _check_canvas(width, height)
+    if isinstance(start, bool) or isinstance(duration, bool) \
+            or not isinstance(start, (int, float)) \
+            or not isinstance(duration, (int, float)):
+        raise ValueError("start/duration must be numbers, not bool")
     if not math.isfinite(start) or not 0 <= start <= 86400:
         raise ValueError(f"start must be finite and within 0-86400: {start!r}")
     if not math.isfinite(duration) or not 0 < duration <= 3600:
@@ -62,6 +67,8 @@ def format_pt_br(value: float, decimals: int = 0) -> str:
 
 
 def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
+    # ASS centisecond floor: a zero-duration event renders nothing.
+    end = max(float(end), float(start) + 0.01)
     return f"Dialogue: {layer},{ass_timestamp(start)},{ass_timestamp(end)},{style},,0,0,0,,{text}"
 
 
@@ -141,6 +148,8 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
             f"bar chart has {len(items)} items; at most {max_rows} rows "
             "fit above the bottom safe zone")
     for label, value in items:
+        if not isinstance(label, str) or len(label) > 80:
+            raise ValueError(f"bar chart label must be a string up to 80 chars: {label!r}")
         if not str(label).strip():
             raise ValueError("bar chart labels must not be empty")
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
@@ -216,6 +225,9 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     _check_canvas(width, height)
     cx, cy = width // 2, int(height * 0.42)
     lines = [_header(width, height, "ReelForge kinetic typography")]
+    words = list(words)
+    if len(words) > MAX_WORDS:
+        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
     for i, word in enumerate(words):
         clean = word.text.strip()
         if not clean:

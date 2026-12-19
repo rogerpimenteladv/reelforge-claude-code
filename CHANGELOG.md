@@ -1,5 +1,38 @@
 # Changelog
 
+## 6.4.22
+
+- Audit loop (6 parallel fronts incl. CI; CI #59 and Publish #30 green
+  at 6.4.21, publication in sync; the other four fronts found ~50
+  issues). Code: FFmpeg `-nostdin` + stdin DEVNULL everywhere (a stray
+  `q` truncated renders with rc=0), atomic media outputs (temp sibling
+  + verify + replace; failure no longer destroys the previous good
+  file), PowerShell quoting without comma/@, transcribe validates
+  before writing, UNC/empty/NUL paths rejected, tracking detect path
+  validation + isOpened, approval/preview symlink refusal, broll
+  sidecar distinct, mix validates before synthesizing SFX, MCP
+  survives malformed lines (-32700), probe video_duration drives
+  segment checks, C0 stripping in ASS/SRT/motion, retakes EDL
+  validation, atomic_write mode/prefix/reserved stems, irrelevant
+  flags rejected per action, plan input-existence warnings, collection
+  caps, forged-dict injection guards, QA never "ready" without
+  analysis, `analyze -o`, `seo --edl` remap, cinema fontfile discovery.
+  Dashboard v45: builder in two fail-fast blocks with approval pause,
+  no stacked brand/lower-third/caption defaults, wired graph
+  (analysis/catalog/SEO remap/preview/tracked approval), honest
+  prompts, karaoke-box simulator box, accessibility (tblwrap,
+  scroll-margin, keyboard, reduced-motion, modal focus), demo/chip
+  copy honesty, I18N buttons, doc/repo links. Docs: Codex global route
+  copies AGENTS.md+CLAUDE.md, agent-provider privacy qualifier,
+  honest smoke-test status, [tracking] extra documented, pip
+  PATH/PEP 668 warnings, Git in installer descriptions, surpass
+  qualifiers, app-neutral hero. Plugin/installers: resolved-path +
+  version verification (no stale-CLI shadowing), PATH prepend,
+  clean-machine pip commands, Setup Python preference, VIRTUAL_ENV
+  handling, winget Git user scope + INCOMPLETE exit 2, macOS git_ok,
+  least-privilege allowed-tools, quote-aware QA hook + PowerShell
+  matcher, pip upgrade only when needed, extra ceilings. 313 tests.
+
 ## 6.4.21
 
 - CI fix for 6.4.20: the atomic_write mode-preservation test asserted

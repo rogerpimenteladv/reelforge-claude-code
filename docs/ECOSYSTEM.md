@@ -6,15 +6,16 @@ and Mac**. Claude Code loads the plugin (15 slash commands (namespaced as `/reel
 + the MCP server via `.codex/config.toml` — it does not load the
 Claude Code plugin components. In your own project instead of the
 clone, register the MCP server globally with
-`codex mcp add reelforge -- reelforge mcp` and copy `AGENTS.md` into
-the project root.
+`codex mcp add reelforge -- reelforge mcp` and copy **both**
+`AGENTS.md` **and** `CLAUDE.md` into the project root (`AGENTS.md`
+points to `CLAUDE.md` for the full editing rules).
 
 ## First interaction — choose a mode
 
 1. **Reference + narration** — send reference video(s), narration text,
    voice sample (consent). The agent analyzes (Claude Code subagents;
    in Codex, the same flow via `AGENTS.md`), clones, storyboards
-   building to surpass each technique (measured in the QA loop), renders, QA-loops.
+   building to surpass each technique (measured in the QA loop, never guaranteed), renders, QA-loops.
 2. **Edit with reference** — send reference(s) + raw video. Full edit
    built to surpass the references (superiority matrix measured in the QA loop, never guaranteed).
 3. **Edit from scratch** — send raw video, pick among 24 styles, 52

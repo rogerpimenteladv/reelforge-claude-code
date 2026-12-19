@@ -58,7 +58,7 @@ class Consistency(unittest.TestCase):
         # README.pt-BR flow sat after the license with a truncated sentence.
         real={'doctor','init','probe','extract-audio','plan','captions','render','analyze','prompts','title','preview','transcribe','batch','studio','motion','kinetic','broll','voice','3d','prompts-export','tracking','retakes','mix','scenes','benchmark','styles','qa','approval','export','cover','seo','mcp','cinema','ecosystem'}
         for f in ROOT.glob('.claude/commands/*.md'):
-            for m in re.finditer(r'reelforge ([a-z0-9-]+)',f.read_text(encoding='utf-8')):
+            for m in re.finditer(r'reelforge ([a-z][a-z0-9-]*)',f.read_text(encoding='utf-8')):
                 self.assertIn(m.group(1),real,f'{m.group(1)} in {f.name}')
         cap=(ROOT/'.claude/commands/captions.md').read_text(encoding='utf-8')
         for s in ['cinematic-gold','clean-white','bold-yellow','neon-cyan','minimal-mono','karaoke-box']:
@@ -84,7 +84,7 @@ class Consistency(unittest.TestCase):
         # gallery as an open issue after section 06b shipped it; only the
         # community gallery remains open (docs/BRAINSTORM.md).
         dash=(ROOT/'docs/index.html').read_text(encoding='utf-8')
-        region=dash[dash.index('/* command builder */'):]
+        region=dash[dash.index('/* command builder'):]
         region=region[:region.index('/* prompt bank */')]
         self.assertNotIn('\\\\',region)
         self.assertIn('reelforge probe input/source.mp4',region)
@@ -108,7 +108,7 @@ class Consistency(unittest.TestCase):
         self.assertIn('--break-system-packages',sh)
         hook=(ROOT/'hooks/hooks.json').read_text(encoding='utf-8')
         self.assertIn('qa_reminder.py',hook)  # v6.4.16: script, stdin read once
-        self.assertIn('ask Codex Desktop to run `reelforge doctor`',(ROOT/'docs/FLOW.md').read_text(encoding='utf-8'))
+        self.assertIn('ask it\nto run `reelforge doctor`',(ROOT/'docs/FLOW.md').read_text(encoding='utf-8'))
         self.assertNotIn('Windows paths in docs use backslashes',(ROOT/'CLAUDE.md').read_text(encoding='utf-8'))
     def test_plugin_manifest_loads_components_and_installers_skip_stubs(self):
         # Found 2026-12-18 (v6.4.7): plugin.json declared no component

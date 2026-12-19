@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.21): if they differ, say so plainly — commands may call
+version (6.4.22): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -28,13 +28,25 @@ below to align them (never silently proceed on a skew).
   also exposes short forms, except where a built-in shadows them.)
 - Transcription needs the optional extra, pinned to this plugin's
   version and installed only with the user's explicit consent —
-  Windows: `py -3 -m pip install "reelforge-claude-code[transcribe]==6.4.21"`;
-  Mac: `python3 -m pip install "reelforge-claude-code[transcribe]==6.4.21"`
-  (never bare `pip`: Store stub on Windows, PEP 668 on Mac). The
+  Windows: `py -3.12 -m pip install --user "reelforge-claude-code[transcribe]==6.4.22"`;
+  Mac: `python3.12 -m pip install --break-system-packages "reelforge-claude-code[transcribe]==6.4.22"`
+  (never bare `pip`, never bare `py -3`/`python3`: Store stub or a
+  too-new Python on Windows, 3.9/PEP 668 on Mac; `--user` puts
+  reelforge.exe in the user Scripts folder, `--break-system-packages`
+  is required on Homebrew Python. If `py -3.12`/`python3.12` does not
+  exist, do NOT improvise another Python — run the installer above,
+  which installs Python 3.12 first). The
   installers above already include it, falling back to the core
   package with a clear warning if the extra cannot install.
 - The QA hook needs a POSIX shell on Windows (Git Bash, bundled with
   Git for Windows); without it the hook may error — install Git or
-  ignore/disable the hook, renders are unaffected.
+  ignore/disable the hook, renders are unaffected. Its matcher is
+  `Bash|PowerShell`: on hosts that expose only the Bash tool the
+  PowerShell alternative simply never fires.
+- The MCP server (`.mcp.json` / `.codex/config.toml`) calls plain
+  `reelforge` from the app's PATH. A GUI/launchd-launched app may not
+  inherit your shell PATH (`~/.zprofile` on Mac): if it does not
+  start, register the absolute path the installer printed, e.g.
+  `codex mcp add reelforge -- /absolute/path/reelforge mcp`.
 
 Do not install anything without my approval.

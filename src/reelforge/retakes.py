@@ -8,7 +8,7 @@ import re
 import unicodedata
 from typing import Any
 
-from .core import Word, group_words
+from .core import MAX_WORDS, Word, group_words, segments_from_edl
 
 
 def _normalize(text: str) -> str:
@@ -33,7 +33,11 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
             or not 0 <= window_seconds <= 3600:
         raise ValueError(
             f"window_seconds must be finite and within 0-3600: {window_seconds!r}")
+    if len(words) > MAX_WORDS:
+        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
     phrases = group_words(words, max_words=14, max_chars=110, max_duration=7.0)
+    if len(phrases) > 20_000:
+        raise ValueError(f"too many phrases: {len(phrases)} (cap 20000)")
     entries = []
     for i, phrase in enumerate(phrases):
         text = " ".join(w.text for w in phrase)
@@ -85,6 +89,13 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     """Subtract removal ranges from EDL segments, recomputing durations."""
     if not isinstance(report, dict) or not isinstance(report.get("removals"), list):
         raise ValueError("retake report must be an object with a removals list")
+    if len(report["removals"]) > 20_000:
+        raise ValueError(
+            f"retake report has too many removals: {len(report['removals'])} "
+            "(cap 20000)")
+    # Validate the EDL itself (segments, overlap, zoom) instead of
+    # trusting forged segment dicts.
+    validated = segments_from_edl(edl)
     removals = []
     for entry in report["removals"]:
         try:
@@ -97,8 +108,9 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
             raise ValueError(f"invalid retake removal range: {entry!r}")
         removals.append((float(start), float(end)))
     kept: list[dict[str, Any]] = []
-    for segment in edl.get("segments", []):
-        pieces = [(float(segment["start"]), float(segment["end"]))]
+    effective = 0
+    for segment in validated:
+        pieces = [(segment.start, segment.end)]
         for cut_start, cut_end in removals:
             next_pieces = []
             for start, end in pieces:
@@ -114,7 +126,13 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
             if end - start >= 0.12:
                 kept.append({"start": round(start, 3), "end": round(end, 3),
                              "duration": round(end - start, 3),
-                             "zoom": segment.get("zoom", 1.0)})
+                             "zoom": segment.zoom})
+    # Only removals that actually intersect a kept segment count as
+    # applied; a removal outside the EDL changes nothing.
+    effective = sum(
+        1 for cut_start, cut_end in removals
+        if any(cut_start < seg.end and cut_end > seg.start
+               for seg in validated))
     if not kept:
         raise ValueError(
             "retake removals would delete the whole edit; refusing to "
@@ -122,10 +140,16 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     for i, segment in enumerate(kept):
         segment["index"] = i
     edited = sum(s["duration"] for s in kept)
+    source_duration = edl.get("source_duration", edited)
+    if isinstance(source_duration, bool) \
+            or not isinstance(source_duration, (int, float)) \
+            or not math.isfinite(source_duration) or source_duration <= 0:
+        source_duration = edited
     return {
         **edl, "segments": kept,
         "edited_duration": round(edited, 3),
         "removed_duration": round(
-            max(0.0, float(edl.get("source_duration", edited)) - edited), 3),
-        "retakes_applied": len(removals),
+            max(0.0, float(source_duration) - edited), 3),
+        "retakes_applied": effective,
+        "retakes_ignored": len(removals) - effective,
     }

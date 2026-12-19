@@ -129,6 +129,15 @@ def library_stats() -> dict[str, Any]:
 
 def scene_preview_html(scene: dict[str, Any]) -> str:
     """Executable canvas preview for any library scene (seeded, original)."""
+    if not isinstance(scene, dict):
+        raise ValueError(f"scene must be an object: {scene!r}")
+    for key in ("title", "palette", "camera", "seed", "duration"):
+        if key not in scene:
+            raise ValueError(f"scene lacks {key!r}: {scene!r}")
+    if isinstance(scene["duration"], bool) \
+            or not isinstance(scene["duration"], (int, float)) \
+            or not 0 < scene["duration"] <= 3600:
+        raise ValueError(f"scene duration invalid: {scene['duration']!r}")
     title = html.escape(str(scene["title"]))
     palette = html.escape(str(scene["palette"]))
     camera = html.escape(str(scene["camera"]))

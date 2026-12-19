@@ -3,8 +3,14 @@
 # ReelForge para Claude Code
 
 **Edite vídeo 100% por código, a partir do Claude Code Desktop e do Codex Desktop, no Windows ou no Mac.** Sem timeline gráfica, sem arrastar clipes: você descreve a
-edição, o Claude roda um pipeline determinístico e cada decisão vira um
+edição, o agente roda um pipeline determinístico e cada decisão vira um
 arquivo que você lê, compara e versiona no Git.
+
+[![CI](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml/badge.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/pyproject.toml)
+[![Claude Code + Codex Desktop](https://img.shields.io/badge/Claude_Code_%2B_Codex-Desktop_Windows_%7C_Mac-D4AF37.svg)](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md)
+[![PyPI](https://img.shields.io/pypi/v/reelforge-claude-code.svg)](https://pypi.org/project/reelforge-claude-code/)
 
 [Read in English](README.md) ·
 **[Dashboard interativo](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
@@ -18,13 +24,23 @@ pip install reelforge-claude-code
 reelforge doctor
 ```
 
-Ou um comando no Windows (instala o FFmpeg via winget se faltar):
+Ressalvas do `pip install` puro: o script `reelforge` cai na pasta de
+scripts do seu Python, que pode não estar no PATH (aí `reelforge` dá
+"não encontrado" mesmo com a instalação ok — reabra o app/terminal
+depois de corrigir o PATH, ou use o instalador de um comando abaixo,
+que persiste o PATH). Num Python externally-managed (PEP 668, ex.:
+Python do Homebrew/Debian) o pip recusa com
+`externally-managed-environment`: use `pipx install
+reelforge-claude-code` (depois `pipx ensurepath`), um virtualenv, ou o
+instalador de um comando, em vez de `--break-system-packages`.
+
+Ou um comando no Windows (verifica/instala Git, Python 3.11+ e FFmpeg via winget se faltarem):
 
 ```powershell
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
 ```
 
-Ou um comando no Mac (instala FFmpeg/Python 3.11+ via brew se faltarem):
+Ou um comando no Mac (verifica/instala Git, Python 3.11+ e FFmpeg via brew se faltarem):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash
@@ -46,8 +62,9 @@ built-in do Claude Code). No Codex Desktop (Windows ou Mac), duas
 rotas: clone o repositório e abra — `AGENTS.md` carrega os 3 modos e
 as regras e `.codex/config.toml` registra o MCP; ou, no seu próprio
 projeto, registre o servidor MCP globalmente com
-`codex mcp add reelforge -- reelforge mcp` e copie o `AGENTS.md` do
-clone para o projeto (comandos/skills/agentes/hook são do plugin do
+`codex mcp add reelforge -- reelforge mcp` e copie **os dois**,
+`AGENTS.md` **e** `CLAUDE.md`, do clone para o projeto (o `AGENTS.md`
+aponta para o `CLAUDE.md` com as regras completas de edição) (comandos/skills/agentes/hook são do plugin do
 Claude Code, não do Codex; no Codex escolha o modo no chat). Já tem
 Python/FFmpeg? `pip install reelforge-claude-code` instala o motor e
 o MCP (9 ferramentas); para transcrição local,
@@ -83,7 +100,7 @@ source.mp4
   -> final.mp4        (render FFmpeg, verificado com ffprobe)
 ```
 
-A lista de decisões de edição é JSON puro. Se o Claude propuser um corte
+A lista de decisões de edição é JSON puro. Se o agente propuser um corte
 que você não gosta, você muda um número e renderiza de novo. Esse é o
 ponto: **a timeline é código.**
 
@@ -116,7 +133,7 @@ ponto: **a timeline é código.**
   video-shotcraft (`reelforge ecosystem catalog`), instalados só com
   consentimento do usuário e licenças conferidas.
 - **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
-  motor/MCP; no Windows, `install.ps1` verifica ou instala Python 3.11+ e FFmpeg via winget, instala o ReelForge via pip (`[transcribe]` com fallback), persiste o PATH e roda o doctor; no Mac, `./install.sh` verifica ou instala Git, Python 3.11+ e FFmpeg via brew, instala o ReelForge via pip (`[transcribe]` com fallback para o core, com aviso, igual ao Windows), persiste o PATH no `~/.zprofile` e roda o doctor.
+  motor/MCP; no Windows, `install.ps1` verifica ou instala Git, Python 3.11+ e FFmpeg via winget, instala o ReelForge via pip (`[transcribe]` com fallback), persiste o PATH e roda o doctor; no Mac, `./install.sh` verifica ou instala Git, Python 3.11+ e FFmpeg via brew, instala o ReelForge via pip (`[transcribe]` com fallback para o core, com aviso, igual ao Windows), persiste o PATH no `~/.zprofile` e roda o doctor.
 - **Planejador Studio** — `reelforge studio` transforma a transcrição
   num storyboard com função por cena (hook, número-prova, risco,
   B-roll, CTA), cues de visual/SFX/música e checklist de QA.
@@ -137,7 +154,10 @@ ponto: **a timeline é código.**
   cinematográficos, mais uma shot list que declara os requisitos de
   fotorrealismo sem rodeio (`reelforge 3d`).
 - **Tracking facial / reframe automático** — caminhos de crop
-  suavizados a partir de JSON de detecções ou OpenCV local opcional,
+  suavizados a partir de JSON de detecções ou OpenCV local opcional
+  (extra `[tracking]` — `pip install "reelforge-claude-code[tracking]"`,
+  que adiciona o opencv-python; sem ele, alimente JSON de detecções de
+  qualquer motor),
   âncoras de callout ao lado do rosto, só caixas e sem reconhecimento
   de identidade (`reelforge tracking`).
 - **Detecção de retakes** — frases repetidas mantêm a última tomada
@@ -179,7 +199,7 @@ ponto: **a timeline é código.**
   `[transcribe]`); por padrão sua mídia nunca sai da máquina — só sai
   se você escolher explicitamente um provedor de nuvem opcional
   (transcrição em nuvem, ElevenLabs) ou abrir uma página gerada que
-  carrega biblioteca de CDN (cenas Three.js).
+  carrega biblioteca de CDN (cenas Three.js). O ReelForge em si não faz upload de nada; note que o app do agente é separado — o que você compartilha com o Claude Code/Codex, ou arquivos que o agente lê na sessão, é processado pelo provedor desse app (Anthropic/OpenAI) nos termos dele, então pipeline local não significa que o provedor do agente não veja nada.
 - **Preview com safe zones**, **cards de título/lower-third**,
   **punch-in zooms**, **renders em lote** e seis estilos de legenda.
 - **Dashboard interativo** — mapa do pipeline, simulador de legendas,
@@ -230,7 +250,7 @@ roda o pipeline completo na transcrição de exemplo embutida.
 ```bash
 git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
 cd reelforge-claude-code
-./install.sh   # brew instala Python 3.11+/FFmpeg se faltarem, depois pip install + reelforge doctor
+./install.sh   # brew instala Git/Python 3.11+/FFmpeg se faltarem, depois pip install + reelforge doctor
 ```
 
 Esse comando já instala o pacote e roda o doctor — não precisa de
@@ -282,21 +302,26 @@ hooks/                Hook de QA (plugin do Claude Code)
 scripts/windows/      Setup PowerShell e render de exemplo
 scripts/macos/        Render de exemplo no Mac (bash)
 install.ps1 / .sh     Setup de um comando Windows (winget) / Mac (brew)
-examples/             Transcrição e projeto de exemplo
-docs/                 Dashboard, FLOW, ECOSYSTEM, arquitetura, roadmap
+examples/             Transcrição, projeto e studio plan de exemplo
+docs/                 Dashboard + FLOW, ECOSYSTEM, STUDIO, VOICE, arquitetura, roadmap e mais
 tests/                Testes unitários (python -m unittest discover -s tests)
 ```
 
 ## Status honesto
 
-O ReelForge está na **v6.4.21**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 225 testes passando.
+O ReelForge está na **v6.4.22**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 313 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,
-verify — funciona e é testada (além dos testes unitários, smoke tests
-reais de render com FFmpeg, incluindo camadas ASS empilhadas, um
-composto PiP de B-roll, um crop de reframe com tracking, um mix de
-música/SFX com ducking e um render de capa estilizada). Fidelidade de
+verify — funciona e é testada (além dos testes unitários, o CI roda um
+smoke test básico de CLI no Windows/macOS/Ubuntu e um smoke test básico
+de render FFmpeg sintetizado — plan, captions, render, probe — só no
+Ubuntu. Caminhos de render mais amplos, como crop de reframe com
+tracking e mix de música/SFX com ducking, foram verificados em smoke
+tests manuais de render registrados em 2026-12-16, não no CI; camadas
+ASS empilhadas, PiP de B-roll e render de capa são cobertos por testes
+unitários da construção dos comandos, não por render ponta a ponta
+automatizado no CI). Fidelidade de
 voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU; o
 ReelForge garante workflow, consentimento, QA e pipeline de render.
 Veja a [comparação honesta](docs/COMPARISON.md) com HyperFrames,

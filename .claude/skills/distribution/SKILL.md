@@ -1,6 +1,6 @@
 ---
 name: distribution
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge cover:*), Bash(reelforge seo:*), Bash(reelforge export:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
 description: Distribution pack: cover typography, SEO keywords, caption with exactly 5 hashtags, chapters and pinned comment. Use after the final render.
 ---
 

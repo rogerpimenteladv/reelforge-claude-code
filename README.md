@@ -3,7 +3,7 @@
 # ReelForge for Claude Code
 
 **Edit video 100% through code, from Claude Code Desktop and Codex Desktop, on Windows or Mac.**
-No timeline GUI, no dragging clips: you describe the edit, Claude runs a
+No timeline GUI, no dragging clips: you describe the edit, the agent runs a
 deterministic pipeline, and every decision lands in files you can read,
 diff and version in Git.
 
@@ -16,7 +16,7 @@ diff and version in Git.
 [Leia em português](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
 [Studio guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/STUDIO.md) · [Benchmark](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md) · [Scene library](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/SCENE-LIBRARY.md) · [Prompt bank](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/PROMPT-BANK.md) · [Comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) ·
-[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md)
+[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md) · [Complete flow](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md) · [Ecosystem](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md) · [Cinema](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/CINEMA.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
 
@@ -27,13 +27,22 @@ pip install reelforge-claude-code
 reelforge doctor
 ```
 
-Or one command on Windows (installs FFmpeg via winget if missing):
+Bare `pip install` caveats: the `reelforge` script lands in your Python
+scripts folder, which may not be on PATH (then `reelforge` is "not found"
+even though the install succeeded — reopen the app/terminal after fixing
+PATH, or use the one-command installer below, which persists PATH). On an
+externally-managed Python (PEP 668, e.g. Homebrew/Debian system Python)
+pip refuses with `externally-managed-environment`: use `pipx install
+reelforge-claude-code` (then `pipx ensurepath`), a virtualenv, or the
+one-command installer instead of `--break-system-packages`.
+
+Or one command on Windows (checks/installs Git, Python 3.11+ and FFmpeg via winget if missing):
 
 ```powershell
 irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
 ```
 
-Or one command on Mac (installs FFmpeg/Python 3.11+ via brew if missing):
+Or one command on Mac (checks/installs Git, Python 3.11+ and FFmpeg via brew if missing):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash
@@ -46,14 +55,15 @@ Desktop — `AGENTS.md` carries the same 3 modes and rules and
 `.codex/config.toml` registers the ReelForge MCP server. **Your own
 project (global):** `pip install reelforge-claude-code` provides the
 engine, then register the MCP server globally with
-`codex mcp add reelforge -- reelforge mcp` and copy `AGENTS.md` from
-the repo clone into your project, so the 3 modes and rules travel
-with it. Either way there are no ReelForge slash commands in Codex:
+`codex mcp add reelforge -- reelforge mcp` and copy **both**
+`AGENTS.md` **and** `CLAUDE.md` from the repo clone into your project
+(`AGENTS.md` points to `CLAUDE.md` for the full editing rules), so the
+3 modes and rules travel with it. Either way there are no ReelForge slash commands in Codex:
 pick the mode in chat.
 
 ## The complete flow (step by step)
 
-Clean-machine installer first if Python/FFmpeg are missing, then install inside the app -> first interaction offers the 13 companion
+Clean-machine installer first if Git/Python/FFmpeg are missing, then install inside the app -> first interaction offers the 13 companion
 repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
 what the mode asks -> the agent analyzes, builds to surpass (measured in the QA loop, never guaranteed), renders and QA-loops ->
 final video + caption pack. Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
@@ -66,7 +76,7 @@ in chat and describe it — `AGENTS.md` carries the same 3 modes/rules
 and `.codex/config.toml` registers the MCP server.
 
 1. **Reference + narration** — send reference video(s), narration text
-   and a voice sample (consent); agents build to surpass the references (superiority matrix measured in the QA loop) and
+   and a voice sample (consent); agents build to surpass the references (superiority matrix measured in the QA loop, never guaranteed) and
    clone the voice. Claude Code: `/reelforge-claude-code:onboard 1`
 2. **Edit with reference** — send reference(s) + raw video. Claude Code: `/reelforge-claude-code:remake`
 3. **Edit from scratch** — raw video + style choice (24 styles, 52
@@ -132,7 +142,7 @@ source.mp4
   -> final.mp4        (FFmpeg render, verified with ffprobe)
 ```
 
-The edit decision list is plain JSON. If Claude proposes a cut you do
+The edit decision list is plain JSON. If the agent proposes a cut you do
 not like, you edit one number and re-render. That is the whole point:
 **the timeline is code.**
 
@@ -156,7 +166,7 @@ not like, you edit one number and re-render. That is the whole point:
   MCP server via `.codex/config.toml` — the slash commands, skills,
   agents and hook are Claude Code plugin components.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
-  Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
+  Windows, `install.sh` (brew) on Mac; both check/install Git, Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 - **Studio planner** — `reelforge studio` turns a transcript into a
@@ -176,8 +186,11 @@ not like, you edit one number and re-render. That is the whole point:
   HDRI-ready lighting, PBR materials and cinematic camera moves, plus a
   shot list that states photoreal requirements plainly (`reelforge 3d`).
 - **Face tracking / auto-reframe** — smoothed crop paths from detection
-  JSON or optional local OpenCV, callout anchors beside the face, boxes
-  only and no identity recognition (`reelforge tracking`).
+  JSON or optional local OpenCV (the `[tracking]` extra —
+  `pip install "reelforge-claude-code[tracking]"`, which adds
+  opencv-python; without it, feed detection JSON from any engine),
+  callout anchors beside the face, boxes only and no identity
+  recognition (`reelforge tracking`).
 - **Retake detection** — repeated phrases keep the clean last take,
   applied directly to the EDL (`reelforge retakes`).
 - **Music/SFX mix** — sidechain ducking under the voice, SFX cues from
@@ -210,7 +223,7 @@ not like, you edit one number and re-render. That is the whole point:
   (`[transcribe]` extra); by default your media never leaves the
   machine — it only goes out if you explicitly choose an optional
   cloud provider (e.g. cloud transcription or ElevenLabs voice) or
-  open a generated page that loads a CDN library (Three.js scenes).
+  open a generated page that loads a CDN library (Three.js scenes). ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 - **Preview with safe zones**, **title/lower-third cards**,
   **punch-in zooms**, **batch renders** and six caption styles.
 - **Interactive dashboard** — pipeline map, caption simulator, command
@@ -258,7 +271,7 @@ the full pipeline on the bundled example transcript.
 ```bash
 git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
 cd reelforge-claude-code
-./install.sh   # brew installs FFmpeg/Python 3.11+ if missing, then pip install + reelforge doctor
+./install.sh   # brew installs Git/Python 3.11+/FFmpeg if missing, then pip install + reelforge doctor
 ```
 
 That one command already installs the package and runs the doctor —
@@ -304,12 +317,17 @@ tests/                Unit tests (python -m unittest discover -s tests)
 
 ## Honest status
 
-ReelForge is at **v6.4.21 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.22 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (225 unit tests plus real FFmpeg render smoke tests, including stacked
-ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
-ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
+render, verify — works and is tested (313 unit tests; CI also runs a
+basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
+FFmpeg render smoke test — plan, captions, render, probe — on Ubuntu
+only. Broader render paths such as a tracked auto-reframe crop and a
+ducked music/SFX mix were verified in manual render smokes recorded on
+2026-12-16, not in CI; stacked ASS layers, B-roll PiP and cover renders
+are covered by unit tests of their command construction, not by an
+automated end-to-end render in CI). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and
 render pipeline are what ReelForge guarantees. See the
 [honest comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) against HyperFrames,

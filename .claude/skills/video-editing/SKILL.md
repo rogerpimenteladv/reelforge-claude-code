@@ -1,6 +1,6 @@
 ---
 name: video-editing
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge doctor:*), Bash(reelforge probe:*), Bash(reelforge extract-audio:*), Bash(reelforge transcribe:*), Bash(reelforge plan:*), Bash(reelforge captions:*), Bash(reelforge preview:*), Bash(reelforge render:*), Bash(reelforge studio:*), Bash(reelforge kinetic:*), Bash(reelforge motion:*), Bash(reelforge broll:*), Bash(reelforge voice:*), Bash(reelforge 3d:*), Bash(reelforge qa:*), Bash(reelforge approval:*), Read(input/**), Read(work/**), Read(output/**)
 description: Edit and create talking-head video 100% through code with ReelForge Studio — probe, pause cuts, captions, storyboard, kinetic typography, motion graphics, B-roll, voice-clone workflow, 3D scenes, FFmpeg renders and verification. Use whenever the user asks to edit, cut, caption, animate, dub, add B-roll/3D or render a video in this repository.
 ---
 

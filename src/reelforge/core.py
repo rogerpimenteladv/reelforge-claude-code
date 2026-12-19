@@ -26,7 +26,24 @@ PRESETS: dict[str, tuple[int, int]] = {
 
 
 MAX_TIMELINE_SECONDS = 7 * 24 * 3600  # teto: 7 dias de timeline
+MAX_WORDS = 200_000  # teto de coleção: transcrição maior é erro/ataque
+MAX_SEGMENTS = 100_000
 _PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+_C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_WINDOWS_RESERVED = (
+    {"con", "prn", "aux", "nul"}
+    | {f"com{i}" for i in range(1, 10)}
+    | {f"lpt{i}" for i in range(1, 10)}
+)
+
+
+def strip_c0(text: str) -> str:
+    """Drop C0/DEL control chars (keep tab/CR/LF for the caller to map).
+
+    A raw control char inside ASS/SRT/motion text can corrupt the event
+    line or smuggle terminal escapes into logs; captions never need it.
+    """
+    return _C0_RE.sub("", str(text))
 
 
 def validate_local_path(path: str | Path, *, label: str = "path") -> str:
@@ -36,14 +53,22 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     an SSRF / local-file-disclosure vector via a crafted plan/EDL JSON.
     A single-letter Windows drive (``C:\\...``) is not a protocol.
     """
+    if not isinstance(path, (str, Path)):
+        raise ValueError(f"{label} must be a path string: {path!r}")
     text = str(path)
+    if not text.strip():
+        raise ValueError(f"{label} must not be empty")
+    if "\x00" in text:
+        raise ValueError(f"{label} must not contain NUL bytes: {text!r}")
     match = _PROTOCOL_RE.match(text)
     if match and len(match.group(1)) > 1:
         raise ValueError(
             f"{label} must be a local file path, not a URL/protocol: {text!r}")
-    if text.startswith("//"):
+    # UNC, POSIX network path and the mixed-slash variants Windows
+    # also treats as UNC.
+    if text.startswith(("//", "\\\\", "/\\", "\\/")):
         raise ValueError(
-            f"{label} must be a local file path, not a network path: {text!r}")
+            f"{label} must be a local file path, not a network/UNC path: {text!r}")
     return text
 
 
@@ -73,6 +98,11 @@ class Word:
     end: float
 
     def __post_init__(self) -> None:
+        if not isinstance(self.text, str):
+            raise ValueError(f"word text must be a string: {self!r}")
+        if any(isinstance(v, bool) or not isinstance(v, (int, float))
+               for v in (self.start, self.end)):
+            raise ValueError(f"word timings must be numbers (not bool): {self!r}")
         if not (math.isfinite(self.start) and math.isfinite(self.end)):
             raise ValueError(f"word timings must be finite: {self!r}")
         if self.end < self.start:
@@ -90,6 +120,9 @@ class Segment:
     zoom: float = 1.0
 
     def __post_init__(self) -> None:
+        if any(isinstance(v, bool) or not isinstance(v, (int, float))
+               for v in (self.start, self.end, self.zoom)):
+            raise ValueError(f"segment values must be numbers (not bool): {self!r}")
         if not all(math.isfinite(v) for v in (self.start, self.end, self.zoom)):
             raise ValueError(f"segment values must be finite: {self!r}")
         if self.start < 0 or self.end <= self.start:
@@ -114,7 +147,10 @@ def load_words(path: str | Path) -> list[Word]:
     * segment-level transcripts (``start``/``end``/``text``) as a fallback,
       split evenly across the segment so captioning still works.
     """
+    validate_local_path(path, label="transcript")
     try:
+        if Path(path).stat().st_size > 64 * 1024 * 1024:
+            raise ValueError(f"transcript too large (>64 MiB): {path}")
         text = Path(path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"transcript is not valid UTF-8: {path} ({error})") from error
@@ -136,6 +172,10 @@ def words_from_data(data: Any) -> list[Word]:
         if isinstance(data.get("words"), list):
             raw = data["words"]
         elif isinstance(data.get("segments"), list):
+            if len(data["segments"]) > MAX_SEGMENTS:
+                raise ValueError(
+                    f"transcript has too many segments: "
+                    f"{len(data['segments'])} (cap {MAX_SEGMENTS})")
             for segment in data["segments"]:
                 if not isinstance(segment, dict):
                     continue
@@ -143,11 +183,18 @@ def words_from_data(data: Any) -> list[Word]:
                     raw.extend(segment["words"])
                 elif segment.get("text"):
                     raw.extend(_split_segment(segment))
+    if len(raw) > MAX_WORDS:
+        raise ValueError(
+            f"transcript has too many words: {len(raw)} (cap {MAX_WORDS})")
     words: list[Word] = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             raise ValueError(f"transcript word #{index} is not an object: {item!r}")
-        text = str(item.get("word") or item.get("text") or "").strip()
+        raw_text = item.get("word") or item.get("text") or ""
+        if not isinstance(raw_text, str):
+            raise ValueError(
+                f"transcript word #{index} text must be a string: {raw_text!r}")
+        text = strip_c0(raw_text).strip()
         if not text:
             continue
         if "start" not in item or "end" not in item:
@@ -176,7 +223,13 @@ def words_from_data(data: Any) -> list[Word]:
 
 
 def _split_segment(segment: dict[str, Any]) -> list[dict[str, Any]]:
-    tokens = str(segment["text"]).split()
+    if not isinstance(segment.get("text"), str):
+        raise ValueError(f"transcript segment text must be a string: {segment!r}")
+    tokens = strip_c0(segment["text"]).split()
+    if len(tokens) > MAX_WORDS:
+        raise ValueError(
+            f"transcript segment has too many words: {len(tokens)} "
+            f"(cap {MAX_WORDS})")
     if isinstance(segment.get("start"), bool) or isinstance(segment.get("end"), bool):
         raise ValueError("transcript segment has boolean timings")
     try:
@@ -210,8 +263,12 @@ def plan_keep_segments(
     every cut so speech never sounds clipped.
     """
     ordered = sorted(words, key=lambda word: (word.start, word.end))
+    if len(ordered) > MAX_WORDS:
+        raise ValueError(f"too many words: {len(ordered)} (cap {MAX_WORDS})")
     if not ordered:
         raise ValueError("cannot plan an edit without words")
+    if any(isinstance(v, bool) for v in (max_gap, padding, min_segment)):
+        raise ValueError("max_gap/padding/min_segment must be numbers, not bool")
     if not (math.isfinite(max_gap) and math.isfinite(padding)) \
             or not 0 <= max_gap <= 3600 or not 0 <= padding <= 60:
         raise ValueError("max_gap must be 0-3600 and padding 0-60 (finite)")
@@ -265,6 +322,8 @@ def build_edl(
     punch_in: bool = False,
 ) -> dict[str, Any]:
     """Build a JSON edit decision list (EDL) an agent can review."""
+    if source:
+        validate_local_path(source, label="EDL source")
     segments = plan_keep_segments(
         words, max_gap=max_gap, padding=padding, duration=duration
     )
@@ -379,7 +438,11 @@ def group_words(
         raise ValueError(f"max_duration must be finite within (0, 60]: {max_duration!r}")
     groups: list[list[Word]] = []
     current: list[Word] = []
+    count = 0
     for word in words:
+        count += 1
+        if count > MAX_WORDS:
+            raise ValueError(f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
         candidate = current + [word]
         text = " ".join(item.text for item in candidate)
         too_long = (
@@ -398,8 +461,15 @@ def group_words(
     return groups
 
 
+def _check_seconds(seconds: float) -> float:
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) \
+            or not math.isfinite(seconds):
+        raise ValueError(f"timestamp must be a finite number: {seconds!r}")
+    return max(0.0, float(seconds))
+
+
 def srt_timestamp(seconds: float) -> str:
-    milliseconds = int(round(max(0.0, seconds) * 1000))
+    milliseconds = int(round(_check_seconds(seconds) * 1000))
     hours, milliseconds = divmod(milliseconds, 3_600_000)
     minutes, milliseconds = divmod(milliseconds, 60_000)
     secs, milliseconds = divmod(milliseconds, 1000)
@@ -407,7 +477,7 @@ def srt_timestamp(seconds: float) -> str:
 
 
 def ass_timestamp(seconds: float) -> str:
-    centiseconds = int(round(max(0.0, seconds) * 100))
+    centiseconds = int(round(_check_seconds(seconds) * 100))
     hours, centiseconds = divmod(centiseconds, 360_000)
     minutes, centiseconds = divmod(centiseconds, 6_000)
     secs, centiseconds = divmod(centiseconds, 100)
@@ -417,10 +487,13 @@ def ass_timestamp(seconds: float) -> str:
 def to_srt(words: Iterable[Word], **grouping: Any) -> str:
     blocks = []
     for index, group in enumerate(group_words(words, **grouping), start=1):
+        start = group[0].start
+        end = max(max(w.end for w in group), start + 0.001)
         blocks.append(
-            f"{index}\n{srt_timestamp(group[0].start)} --> "
-            f"{srt_timestamp(max(w.end for w in group))}\n"
-            + " ".join(re.sub(r"[\r\n]+", " ", word.text) for word in group)
+            f"{index}\n{srt_timestamp(start)} --> "
+            f"{srt_timestamp(end)}\n"
+            + " ".join(re.sub(r"[\r\n\t]+", " ", strip_c0(word.text))
+                       for word in group)
         )
     return "\n\n".join(blocks) + "\n"
 
@@ -441,7 +514,7 @@ CAPTION_STYLES = sorted(_ASS_STYLES)
 
 
 def _validate_font(font: str) -> str:
-    if not re.fullmatch(r"[\w .\-]+", font or ""):
+    if not isinstance(font, str) or not re.fullmatch(r"[\w .\-]+", font or ""):
         raise ValueError(
             f"invalid font name {font!r}: use letters, digits, spaces, "
             "dots or hyphens only (no commas or line breaks)")
@@ -450,7 +523,8 @@ def _validate_font(font: str) -> str:
 
 def _escape_ass(text: str) -> str:
     return (
-        text.replace("\\", "\\\\")
+        strip_c0(text).replace("\t", " ")
+        .replace("\\", "\\\\")
         .replace("{", "\\{")
         .replace("}", "\\}")
         .replace("\r\n", "\\N")
@@ -503,16 +577,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                         parts.append(f"{{\\c{accent}}}{text}{{\\c{primary}}}")
                     else:
                         parts.append(text)
+                # Zero-duration word: ASS would render nothing (and some
+                # players drop the event); hold it one centisecond.
+                end = max(active.end, active.start + 0.01)
                 events.append(
                     "Dialogue: 0,"
-                    f"{ass_timestamp(active.start)},{ass_timestamp(active.end)},"
+                    f"{ass_timestamp(active.start)},{ass_timestamp(end)},"
                     f"ReelForge,,0,0,0,,{' '.join(parts)}"
                 )
         else:
             text = " ".join(_escape_ass(word.text.upper()) for word in group)
+            end = max(max(w.end for w in group), group[0].start + 0.01)
             events.append(
                 "Dialogue: 0,"
-                f"{ass_timestamp(group[0].start)},{ass_timestamp(max(w.end for w in group))},"
+                f"{ass_timestamp(group[0].start)},{ass_timestamp(end)},"
                 f"ReelForge,,0,0,0,,{text}"
             )
     return header + "\n".join(events) + "\n"
@@ -530,16 +608,32 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     import os
     import tempfile
     data = content.encode("utf-8")  # raises before touching the target
+    validate_local_path(path, label="output")
     target = Path(path)
+    # Windows reserved device stems (CON.txt, nul.json, COM1...) cannot
+    # be created on Windows at all; refuse everywhere so a plan built on
+    # Mac does not explode when the same project opens on Windows.
+    stem = target.name.split(".")[0].strip().lower()
+    if stem in _WINDOWS_RESERVED:
+        raise ValueError(
+            f"output name {target.name!r} uses a Windows reserved device "
+            f"name ({stem.upper()}); choose another file name")
+    if target.name != target.name.strip() or target.name.endswith("."):
+        raise ValueError(
+            f"output name {target.name!r} has trailing space/dot, which "
+            "Windows silently strips; choose another file name")
     target.parent.mkdir(parents=True, exist_ok=True)
     # mkstemp creates 0600: preserve the previous file's mode (or a sane
     # 0644 for new files) instead of silently tightening permissions.
     try:
-        mode = target.stat().st_mode & 0o7777
+        # 0o777 only: never propagate setuid/setgid/sticky bits.
+        mode = target.stat().st_mode & 0o777
     except OSError:
         mode = 0o644
+    # Short fixed prefix: target.name can be near the 255-byte filename
+    # limit, and prefixing it makes mkstemp fail with ENAMETOOLONG.
     fd, tmp = tempfile.mkstemp(dir=str(target.parent),
-                               prefix=target.name + ".", suffix=".tmp")
+                               prefix=".rf-", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
@@ -587,6 +681,10 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
     """Editorial analytics an agent can act on before cutting anything."""
     if not words:
         raise ValueError("cannot analyze an empty transcript")
+    if len(words) > MAX_WORDS:
+        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
+    if isinstance(max_gap, bool):
+        raise ValueError("max_gap must be a number, not bool")
     duration = max(word.end for word in words)
     if duration <= 0:
         raise ValueError(
@@ -652,12 +750,14 @@ def to_title_ass(
     font: str = "Arial",
 ) -> str:
     """Title card + optional lower-third brand, outside platform safe zones."""
-    if not title.strip():
+    if not isinstance(title, str) or not strip_c0(title).strip():
         raise ValueError("title text must not be empty")
     font = _validate_font(font)
     _check_canvas(width, height)
-    if not math.isfinite(duration) or not 0 < duration <= 3600:
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
+            or not math.isfinite(duration) or not 0 < duration <= 3600:
         raise ValueError("title duration must be finite and within (0, 3600]")
+    duration = max(float(duration), 0.01)  # ASS centisecond floor
     title_y = int(height * 0.16)
     # Wrap long titles so they never overflow the canvas.
     words, lines_wrapped, current = title.upper().split(), [], ""

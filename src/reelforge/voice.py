@@ -20,7 +20,10 @@ import wave
 from pathlib import Path
 from typing import Any
 
-_PS_SAFE = re.compile(r"^[A-Za-z0-9_@%+=:,./\\-]+$")
+# No "," or "@" in the allowlist: in PowerShell a bare comma builds an
+# array argument and a leading @ starts splatting/array literals, so a
+# token like "a,b" or "@file" must be single-quoted, never raw.
+_PS_SAFE = re.compile(r"^[A-Za-z0-9_%+=:./\\-]+$")
 
 
 def _powershell_quote(command) -> str:
@@ -35,7 +38,7 @@ def _powershell_quote(command) -> str:
     parts = []
     for arg in command:
         arg = str(arg)
-        if _PS_SAFE.match(arg):
+        if arg and _PS_SAFE.match(arg):
             parts.append(arg)
         else:
             parts.append("'" + arg.replace("'", "''") + "'")
@@ -74,8 +77,14 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
     """A consent record that must exist before any clone is generated."""
     if not speaker.strip() or not owner.strip() or not purpose.strip():
         raise ValueError("speaker, owner and purpose are required for voice consent")
+    if not isinstance(speaker, str) or not isinstance(owner, str) \
+            or not isinstance(purpose, str) or not isinstance(sample, str):
+        raise ValueError("speaker, owner, purpose and sample must be strings")
     if not sample.strip():
         raise ValueError("a reference sample path is required for voice consent")
+    from .core import validate_local_path
+    validate_local_path(sample, label="voice sample")
+    sample_exists = Path(sample).is_file()
     return {
         "version": 1,
         "speaker": speaker,
@@ -83,6 +92,10 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
         "purpose": purpose,
         "commercial_use": commercial,
         "reference_sample": sample,
+        "sample_exists": sample_exists,
+        "warnings": ([] if sample_exists else [
+            f"reference sample not found yet: {sample}; record/copy it "
+            "before generating any clone"]),
         "rules": [
             "Clone only the named speaker, only for the stated purpose.",
             "Label synthetic speech where the platform requires an AI label.",
@@ -97,6 +110,8 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
 
 def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     """Quality-check a WAV reference sample with the standard library."""
+    from .core import validate_local_path
+    validate_local_path(path, label="voice sample")
     frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
     try:
@@ -165,8 +180,10 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) \
             or not 1 <= max_chars <= 10000:
         raise ValueError(f"max_chars must be an integer 1-10000: {max_chars!r}")
-    if not text.strip():
+    if not isinstance(text, str) or not text.strip():
         raise ValueError("script is empty")
+    if len(text) > 1_000_000:
+        raise ValueError(f"script too long: {len(text)} chars (cap 1000000)")
     sentences = []
     for raw in re.split(r"(?<=[.!?…])\s+", text.strip()):
         while len(raw) > max_chars:  # hard-split unpunctuated runs
@@ -208,11 +225,19 @@ def provider_plan(provider: str, *, sample: str, script: str,
     # Join uses stream copy of WAV chunks: a .mp3/.m4a target would hold
     # WAV data under the wrong extension.
     validate_output_extension(output, {".wav"}, label="voice output")
+    if not isinstance(language, str) or not language.strip() \
+            or len(language) > 35:
+        raise ValueError(f"language must be a short language code: {language!r}")
     info = PROVIDERS[provider]
     chunks = segment_script(script)
+    sample_exists = Path(sample).is_file()
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,
         "output": output, "chunks": chunks,
+        "sample_exists": sample_exists,
+        "warnings": ([] if sample_exists else [
+            f"reference sample not found yet: {sample}; the commands "
+            "below will fail until it exists"]),
         "requires_consent_manifest": True,
     }
     quote = (_powershell_quote if os.name == "nt" else shlex.join)
@@ -228,7 +253,10 @@ def provider_plan(provider: str, *, sample: str, script: str,
     elif provider == "f5":
         plan["commands"] = [
             quote(["f5-tts_infer-cli", "--model", "F5TTS_v1_Base",
-                   "--ref_audio", sample, "--ref_text", "",
+                   # Never an empty argument: PowerShell/shlex drop or
+                   # mangle "" and F5 then parses the next flag as text.
+                   "--ref_audio", sample, "--ref_text",
+                   "[transcreva aqui o texto exato da amostra]",
                    "--gen_text", chunk["text"], "--output_dir", "work",
                    "--output_file", f"voice-{chunk['index']:03d}.wav"])
             for chunk in chunks
@@ -257,7 +285,8 @@ def provider_plan(provider: str, *, sample: str, script: str,
     plan["join_list_content"] = "".join(
         f"file 'voice-{chunk['index']:03d}.wav'\n" for chunk in chunks)
     plan["join_command"] = quote(
-        ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
+        ["ffmpeg", "-nostdin", "-hide_banner", "-y",
+         "-f", "concat", "-safe", "0",
          "-i", "work/voice-list.txt", "-c", "copy",
          "./" + output if output.startswith("-") else output])
     return plan
@@ -265,6 +294,10 @@ def provider_plan(provider: str, *, sample: str, script: str,
 
 def dubbing_plan(words_text: str, *, target_language: str) -> dict[str, Any]:
     """Checklist + segmentation for dubbing a narration into another language."""
+    if not isinstance(target_language, str) or not target_language.strip() \
+            or len(target_language) > 35:
+        raise ValueError(
+            f"target_language must be a short language code: {target_language!r}")
     return {
         "target_language": target_language,
         "steps": [

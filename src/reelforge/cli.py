@@ -57,6 +57,7 @@ from . import qa as qa_mod
 from . import styles as styles_mod
 from .ffmpeg_tools import (
     ToolMissing,
+    atomic_media_output,
     require_tool,
     build_render_command,
     extract_audio,
@@ -104,7 +105,9 @@ def _print_json(data: object) -> None:
     print(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))
 
 
-_PS_SAFE = re.compile(r"^[A-Za-z0-9_@%+=:,./\\-]+$")
+# No "," or "@": in PowerShell a bare comma builds an array argument
+# and a leading @ starts splatting/array literals.
+_PS_SAFE = re.compile(r"^[A-Za-z0-9_%+=:./\\-]+$")
 
 
 def _quote_cmd(command: list[str]) -> str:
@@ -120,7 +123,7 @@ def _quote_cmd(command: list[str]) -> str:
         parts = []
         for arg in command:
             arg = str(arg)
-            if _PS_SAFE.match(arg):
+            if arg and _PS_SAFE.match(arg):
                 parts.append(arg)
             else:
                 parts.append("'" + arg.replace("'", "''") + "'")
@@ -156,6 +159,15 @@ def _check_distinct(source: object, output: object) -> None:
         raise ValueError(f"output must differ from input: {output}")
 
 
+def _check_distinct_asset(asset: object, output: object) -> None:
+    """Distinct from the asset AND its sidecar (<file>.json): writing a
+    catalog/plan/render over a sidecar destroys license metadata."""
+    _check_distinct(asset, output)
+    if asset:
+        path = Path(str(asset))
+        _check_distinct(path.with_suffix(path.suffix + ".json"), output)
+
+
 def _require_video(info: dict, source: object) -> None:
     if not info.get("has_video") or not info.get("width"):
         raise ValueError(
@@ -163,11 +175,16 @@ def _require_video(info: dict, source: object) -> None:
             "approval need a video file, not audio-only")
 
 
+def _video_duration(info: dict) -> float:
+    """Duration of the picture, not the container/audio track."""
+    return float(info.get("video_duration") or info.get("duration") or 0)
+
+
 def _verify_video_output(output: object) -> dict:
     """Post-render truth check: an empty/0s MP4 is a failure, never rc=0."""
     info = probe(output)
     if (not info.get("has_video") or not info.get("width")
-            or not info.get("duration") or info["duration"] <= 0):
+            or _video_duration(info) <= 0):
         raise ValueError(
             f"render produced no playable video (duration="
             f"{info.get('duration')}s, width={info.get('width')}): "
@@ -175,7 +192,45 @@ def _verify_video_output(output: object) -> dict:
     return info
 
 
+def _verify_audio_output(output: object) -> dict:
+    info = probe(output)
+    if not info.get("has_audio") or float(info.get("audio_duration")
+                                          or info.get("duration") or 0) <= 0:
+        raise ValueError(f"render produced no playable audio: {output}")
+    return info
+
+
+def _run_media(command: list[str], output: object, kind: str = "video") -> None:
+    """Atomic media write: temp sibling + verify + replace, so a failed
+    render never destroys a previous good output."""
+    verify = {"video": _verify_video_output,
+              "audio": _verify_audio_output}.get(kind)
+    target = Path(str(output))
+    with atomic_media_output(target, verify=verify) as tmp:
+        cmd = list(command)
+        for index in range(len(cmd) - 1, -1, -1):
+            if cmd[index] in {str(target), "./" + str(target)}:
+                cmd[index] = str(tmp)
+                break
+        else:
+            raise ValueError(
+                f"FFmpeg command does not write to the declared output {target}")
+        run_render(cmd)
+
+
+def _refuse_symlink_frames(frame_dir: Path, frames: list[Path]) -> None:
+    """Approval/preview frames must never be written through symlinks:
+    a linked frame dir/file would redirect frame writes outside the
+    chosen output folder (and could overwrite the source)."""
+    linked = [str(path) for path in [frame_dir, *frames] if path.is_symlink()]
+    if linked:
+        raise ValueError(
+            "refusing to write frames through symlink(s): "
+            + ", ".join(linked) + "; remove the link or choose a real folder")
+
+
 def _check_segments_inside(segments, duration: float, source: object) -> None:
+    # duration here is the VIDEO stream duration (see _video_duration).
     if duration and segments and max(seg.end for seg in segments) > duration + 0.05:
         raise ValueError(
             f"EDL segment ends at {max(seg.end for seg in segments):.2f}s, "
@@ -198,6 +253,8 @@ def _load_json(path, label: str, expect: type = dict):
     """
     validate_local_path(path, label=label)
     try:
+        if Path(path).stat().st_size > 64 * 1024 * 1024:
+            raise ValueError(f"{label} too large (>64 MiB): {path}")
         text = Path(path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"{label} is not valid UTF-8: {path} ({error})") from error
@@ -208,6 +265,8 @@ def _load_json(path, label: str, expect: type = dict):
             f"invalid JSON in {label} {path}: {error.msg} "
             f"(line {error.lineno}, column {error.colno}); fix the file "
             "and retry") from error
+    except RecursionError as error:
+        raise ValueError(f"{label} JSON is nested too deeply: {path}") from error
     if not isinstance(data, expect):
         kind = "object" if expect is dict else "array"
         raise ValueError(
@@ -248,6 +307,7 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
             try:
                 out = subprocess.run(
                     [str(checks[tool]), "-version"], capture_output=True,
+                    stdin=subprocess.DEVNULL,
                     text=True, encoding="utf-8", errors="replace",
                     timeout=15)
             except (OSError, subprocess.TimeoutExpired):
@@ -310,8 +370,7 @@ def cmd_extract_audio(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    run_render(command)
+    _run_media(command, args.output, "audio")
     print(args.output)
     return 0
 
@@ -323,7 +382,8 @@ def cmd_plan(args: argparse.Namespace) -> int:
     words = load_words(args.transcript)
     duration = args.duration
     if duration is None and args.source:
-        duration = probe(args.source)["duration"]
+        info = probe(args.source)
+        duration = _video_duration(info) or None
     edl = build_edl(
         words,
         source=args.source or "",
@@ -391,11 +451,11 @@ def cmd_render(args: argparse.Namespace) -> int:
     info = probe(args.source)
     _require_video(info, args.source)
     segments = None
-    edited_duration = info["duration"]
+    edited_duration = _video_duration(info)
     if args.edl:
         edl = _load_json(args.edl, "EDL")
         segments = segments_from_edl(edl)
-        _check_segments_inside(segments, info["duration"], args.source)
+        _check_segments_inside(segments, edited_duration, args.source)
         edited_duration = sum(s.duration for s in segments)
     command = build_render_command(
         args.source,
@@ -417,14 +477,20 @@ def cmd_render(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    run_render(command)
+    _run_media(command, args.output)
     _print_json(_verify_video_output(args.output))
     return 0
 
 
 def cmd_analyze(args: argparse.Namespace) -> int:
-    _print_json(analyze_transcript(load_words(args.transcript), max_gap=args.max_gap))
+    _check_ext(args.output, JSON_EXT, "analyze output")
+    _check_distinct(args.transcript, args.output)
+    report = analyze_transcript(load_words(args.transcript), max_gap=args.max_gap)
+    if args.output:
+        dump_json(report, args.output)
+        print(f"analysis ({report['words']} words) -> {args.output}")
+    else:
+        _print_json(report)
     return 0
 
 
@@ -467,10 +533,11 @@ def cmd_title(args: argparse.Namespace) -> int:
 
 
 def cmd_preview(args: argparse.Namespace) -> int:
+    validate_local_path(args.out_dir, label="preview out-dir")
     out_dir = Path(args.out_dir)
     info = probe(args.source)
     _require_video(info, args.source)
-    duration = info["duration"]
+    duration = _video_duration(info)
     raw_times = args.times.split(",")
     if len(raw_times) > 100:
         raise ValueError(f"too many preview times: {len(raw_times)} (cap 100)")
@@ -487,12 +554,13 @@ def cmd_preview(args: argparse.Namespace) -> int:
     outputs = [out_dir / f"frame-{at:08.3f}s.png" for at in times]
     for output in outputs:  # validate everything before any side effect
         _check_distinct(args.source, output)
+    _refuse_symlink_frames(out_dir, outputs)
     out_dir.mkdir(parents=True, exist_ok=True)
+    _refuse_symlink_frames(out_dir, outputs)
     for at, output in zip(times, outputs):
-        run_render(preview_command(args.source, output, at_seconds=at,
-                                   safe_zones=not args.no_safe_zones))
-        if not output.exists() or output.stat().st_size == 0:
-            raise ValueError(f"preview frame was not created at {at}s")
+        _run_media(preview_command(args.source, output, at_seconds=at,
+                                   safe_zones=not args.no_safe_zones),
+                   output, "image")
         print(output)
     return 0
 
@@ -500,6 +568,11 @@ def cmd_preview(args: argparse.Namespace) -> int:
 def cmd_transcribe(args: argparse.Namespace) -> int:
     _check_ext(args.output, JSON_EXT, "transcribe output")
     _check_distinct(args.source, args.output)
+    validate_local_path(args.source, label="transcribe source")
+    if not str(args.model).strip() or len(str(args.model)) > 100:
+        raise ValueError(f"invalid whisper model name: {args.model!r}")
+    if not str(args.language).strip() or len(str(args.language)) > 35:
+        raise ValueError(f"invalid language code: {args.language!r}")
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
@@ -515,11 +588,13 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
             f"(inside .venv: {venv_hint}). "
             "Transcription then runs 100% locally."
         ) from error
+    if not Path(args.source).is_file():
+        raise FileNotFoundError(f"transcribe source not found: {args.source}")
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "audio.wav"
-        run_render(extract_audio(args.source, wav))
+        _run_media(extract_audio(args.source, wav), wav, "audio")
         model = WhisperModel(args.model, device="cpu", compute_type="int8")
         segments, info = model.transcribe(
             str(wav), language=args.language, word_timestamps=True
@@ -539,8 +614,13 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
                 for segment in segments
             ],
         }
+    # Validate BEFORE writing: a transcript with no usable word timings
+    # must never overwrite a previous good transcript.json.
+    from .core import words_from_data
+    if len(data["segments"]) > 100_000:
+        raise ValueError("transcription produced too many segments (cap 100000)")
+    words = words_from_data(data)
     dump_json(data, args.output)
-    words = load_words(args.output)
     print(f"{len(words)} words transcribed locally -> {args.output}")
     return 0
 
@@ -556,6 +636,8 @@ def cmd_batch(args: argparse.Namespace) -> int:
     )
     if not videos:
         raise ValueError(f"no videos found in {source_dir}")
+    if len(videos) > 1000:
+        raise ValueError(f"too many videos in batch: {len(videos)} (cap 1000)")
     if not args.dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
     # Seed with what already lives in the output folder: a batch must
@@ -586,7 +668,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
             if args.dry_run:
                 print(_quote_cmd(command))
                 continue
-            run_render(command)
+            _run_media(command, output)
             results.append(_verify_video_output(output))
         except Exception as error:  # one bad file must not kill the batch
             failures.append({"source": str(video), "error": str(error)})
@@ -685,7 +767,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
     if args.action == "scan":
         catalog = broll_mod.scan_catalog(args.folder)
         for asset in catalog:
-            _check_distinct(asset["path"], args.output)
+            _check_distinct_asset(asset["path"], args.output)
         if args.dry_run:
             _print_json(catalog)
             return 0
@@ -712,7 +794,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
         _check_distinct(args.edl, args.output)
         _check_distinct(args.catalog, args.output)
         for asset in catalog:
-            _check_distinct(asset.get("path"), args.output)
+            _check_distinct_asset(asset.get("path"), args.output)
         if args.dry_run:
             _print_json(plan)
             return 0
@@ -733,7 +815,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
             isinstance(slot, dict) for slot in plan.get("slots", [])):
         raise ValueError("b-roll plan slots must be a list of objects")
     for slot in plan.get("slots", []):
-        _check_distinct(slot.get("asset"), args.output)
+        _check_distinct_asset(slot.get("asset"), args.output)
     # Dry-run may preview a command before the base exists; a real render
     # (or an existing base) is always probed and slot-checked.
     base_info = probe(args.base) if (Path(args.base).exists()
@@ -742,10 +824,10 @@ def cmd_broll(args: argparse.Namespace) -> int:
         _require_video(base_info, args.base)
     for slot in plan.get("slots", []):
         if (base_info is not None and slot.get("asset")
-                and float(slot.get("start", 0)) >= base_info["duration"]):
+                and float(slot.get("start", 0)) >= _video_duration(base_info)):
             raise ValueError(
                 f"b-roll slot starts at {slot['start']}s, beyond the base "
-                f"duration {base_info['duration']}s; the plan does not "
+                f"duration {_video_duration(base_info)}s; the plan does not "
                 "match this video")
     command = broll_mod.build_broll_command(args.base, plan, args.output,
                                             preset=args.preset,
@@ -753,8 +835,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    run_render(command)
+    _run_media(command, args.output)
     _print_json(_verify_video_output(args.output))
     return 0
 
@@ -767,6 +848,8 @@ def cmd_voice(args: argparse.Namespace) -> int:
         manifest = voice_mod.consent_manifest(
             speaker=args.speaker, owner=args.owner, purpose=args.purpose,
             sample=args.sample, commercial=args.commercial)
+        for warning in manifest.get("warnings", []):
+            print(f"warning: {warning}", file=sys.stderr)
         if args.output:
             dump_json(manifest, args.output)
             print(f"consent manifest -> {args.output}")
@@ -799,6 +882,8 @@ def cmd_voice(args: argparse.Namespace) -> int:
     plan = voice_mod.provider_plan(args.provider, sample=args.sample,
                                    script=script, output=args.voice_output,
                                    language=args.language)
+    for warning in plan.get("warnings", []):
+        print(f"warning: {warning}", file=sys.stderr)
     if args.output:
         dump_json(plan, args.output)
         print(f"voice plan ({args.provider}, {len(plan['chunks'])} chunks) -> {args.output}")
@@ -819,13 +904,21 @@ def cmd_3d(args: argparse.Namespace) -> int:
                                        duration=args.duration),
             args.output, "three.js scene")
     if args.kind == "blender":
+        for label, value in (("model", args.model), ("hdri", args.hdri)):
+            if value and not Path(value).is_file():
+                print(f"warning: 3d {label} not found yet: {value}; "
+                      "the Blender script will fail until it exists",
+                      file=sys.stderr)
         width, height = PRESETS[args.preset]
         return _write_text(
             three_mod.blender_script(args.title, model_path=args.model,
                                      hdri_path=args.hdri, width=width, height=height,
                                      frames=max(1, int(args.duration * 30))),
             args.output, "blender script")
-    plan = three_mod.shot_list(args.title, duration=args.duration)
+    plan = three_mod.shot_list(args.title, duration=args.duration,
+                               model_path=args.model, hdri_path=args.hdri)
+    for warning in plan.get("warnings", []):
+        print(f"warning: {warning}", file=sys.stderr)
     if args.output:
         dump_json(plan, args.output)
         print(f"shot list -> {args.output}")
@@ -911,8 +1004,7 @@ def cmd_tracking(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    run_render(command)
+    _run_media(command, args.output)
     _print_json(_verify_video_output(args.output))
     return 0
 
@@ -948,11 +1040,11 @@ def cmd_mix(args: argparse.Namespace) -> int:
     if args.action == "sfx":
         _check_ext(args.output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
                    "mix output")
+        command = mix_mod.synth_sfx_command(args.kind, args.output)
         if getattr(args, "dry_run", False):
-            print(_quote_cmd(mix_mod.synth_sfx_command(args.kind, args.output)))
+            print(_quote_cmd(command))
             return 0
-        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-        run_render(mix_mod.synth_sfx_command(args.kind, args.output))
+        _run_media(command, args.output, "audio")
         print(args.output)
         return 0
     _require(args, "video",
@@ -961,6 +1053,9 @@ def cmd_mix(args: argparse.Namespace) -> int:
     _check_distinct(args.video, args.output)
     _check_distinct(args.music, args.output)
     _check_distinct(args.studio, args.output)
+    # Validate EVERYTHING (output ext, music, studio cues, probe, mix
+    # command) before synthesizing any SFX file: a bad cue/music/output
+    # must not leave half-synthesized assets behind.
     cues = []
     if args.studio:
         plan = _load_json(args.studio, "studio plan")
@@ -969,26 +1064,30 @@ def cmd_mix(args: argparse.Namespace) -> int:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
             _check_distinct(target, args.output)
             _check_distinct(cue.get("path"), args.output)
-            if not target.exists() and args.dry_run:
-                print(f"# dry-run note: {target} will be synthesized "
-                      "before this command runs", file=sys.stderr)
-            if not target.exists() and not args.dry_run:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                run_render(mix_mod.synth_sfx_command(cue["kind"], target))
+    _check_ext(args.output, VIDEO_EXT, "mix output")
     if args.music and not Path(args.music).exists():
         raise ValueError(f"music file not found: {args.music}")
-    _check_ext(args.output, VIDEO_EXT, "mix output")
     _info = probe(args.video)
     _require_video(_info, args.video)
     command = mix_mod.build_mix_command(
         args.video, args.output, music=args.music, cues=cues,
         sfx_dir=args.sfx_dir, music_volume=args.music_volume,
-        has_audio=bool(_info["has_audio"]), duration=_info.get("duration"))
+        has_audio=bool(_info["has_audio"]),
+        duration=_video_duration(_info) or None)
     if args.dry_run:
+        for cue in cues:
+            target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
+            if not target.exists():
+                print(f"# dry-run note: {target} will be synthesized "
+                      "before this command runs", file=sys.stderr)
         print(_quote_cmd(command))
         return 0
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    run_render(command)
+    for cue in cues:
+        target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
+        if not target.exists():
+            _run_media(mix_mod.synth_sfx_command(cue["kind"], target),
+                       target, "audio")
+    _run_media(command, args.output)
     _print_json(_verify_video_output(args.output))
     return 0
 
@@ -1081,28 +1180,29 @@ def cmd_approval(args: argparse.Namespace) -> int:
     segments = segments_from_edl(edl)  # normalized/validated first
     info = probe(args.source)
     _require_video(info, args.source)
-    _check_segments_inside(segments, info["duration"], args.source)
+    _check_segments_inside(segments, _video_duration(info), args.source)
     frames = []
     out = Path(args.output)
     frame_dir = out.parent / (out.stem + "-frames")
-    for position, segment in enumerate(segments):
-        _check_distinct(args.source, frame_dir / f"cut-{position:03d}.jpg")
-        _check_distinct(args.edl, frame_dir / f"cut-{position:03d}.jpg")
-        _check_distinct(out, frame_dir / f"cut-{position:03d}.jpg")
+    frame_paths = [frame_dir / f"cut-{position:03d}.jpg"
+                   for position in range(len(segments))]
+    for frame_path in frame_paths:
+        _check_distinct(args.source, frame_path)
+        _check_distinct(args.edl, frame_path)
+        _check_distinct(out, frame_path)
+    _refuse_symlink_frames(frame_dir, frame_paths)
     frame_dir.mkdir(parents=True, exist_ok=True)
+    _refuse_symlink_frames(frame_dir, frame_paths)
     def safe(p):
         text = validate_local_path(p, label="approval input")
         return "./" + text if text.startswith("-") else text
     for position, segment in enumerate(segments):
         at = (segment.start + segment.end) / 2
         frame = frame_dir / f"cut-{position:03d}.jpg"
-        run_render(["ffmpeg", "-hide_banner", "-y", "-ss", f"{at:.3f}",
+        _run_media(["ffmpeg", "-nostdin", "-hide_banner", "-y",
+                    "-ss", f"{at:.3f}",
                     "-i", safe(args.source), "-frames:v", "1", "-q:v", "4",
-                    safe(frame)])
-        if not frame.exists() or frame.stat().st_size == 0:
-            raise ValueError(
-                f"approval frame was not created for segment {position} "
-                f"at {at:.2f}s; source/EDL mismatch?")
+                    safe(frame)], frame, "image")
         frames.append(f"{frame_dir.name}/{frame.name}")
     atomic_write_text(qa_mod.approval_sheet_html(edl, frames), out)
     print(f"approval sheet ({len(frames)} cuts) -> {out}")
@@ -1129,7 +1229,19 @@ def cmd_cover(args: argparse.Namespace) -> int:
 def cmd_seo(args: argparse.Namespace) -> int:
     _check_ext(args.output, JSON_EXT, "seo output")
     _check_distinct(args.transcript, args.output)
-    pack = dist_mod.seo_pack(load_words(args.transcript), niche=args.niche)
+    _check_distinct(args.edl, args.output)
+    words = load_words(args.transcript)
+    timeline = "source"
+    if args.edl:
+        # Chapters/hook must land on the EDITED timeline the viewer
+        # sees, not the raw source timeline with pauses still in it.
+        edl = _load_json(args.edl, "EDL")
+        words = remap_words(words, segments_from_edl(edl))
+        if not words:
+            raise ValueError("no words survive the EDL; check the plan")
+        timeline = "edited (EDL)"
+    pack = dist_mod.seo_pack(words, niche=args.niche)
+    pack["timeline"] = timeline
     if args.output:
         dump_json(pack, args.output)
         print(f"SEO pack -> {args.output}")
@@ -1192,8 +1304,8 @@ def cmd_cinema(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(_quote_cmd(cmd)); return 0
     require_tool("ffmpeg")
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(cmd, check=True); _verify_video_output(args.output)
+    _run_media(cmd, args.output)
+    _verify_video_output(args.output)
     print(args.output); return 0
 
 
@@ -1274,6 +1386,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze = sub.add_parser("analyze", help="Editorial analytics for a transcript")
     analyze.add_argument("transcript")
     analyze.add_argument("--max-gap", type=_finite_float, default=0.45)
+    analyze.add_argument("-o", "--output", help="Write the analysis JSON here")
     analyze.set_defaults(func=cmd_analyze)
 
     prompts = sub.add_parser("prompts", help="Prompt bank for Claude Code + Codex Desktop")
@@ -1463,6 +1576,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     seo = sub.add_parser("seo", help="Caption/keyword/hashtag/chapter pack")
     seo.add_argument("transcript"); seo.add_argument("--niche", default="")
+    seo.add_argument("--edl", help="Remap chapters onto the edited timeline")
     seo.add_argument("-o", "--output")
     seo.set_defaults(func=cmd_seo)
 
@@ -1486,7 +1600,80 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 
+# Flags that are meaningless for a given action must be rejected, not
+# silently ignored: `voice providers -o x.json` writing nothing (or
+# `mix sfx --music ...` ignoring the music) reads as success.
+# Maps (command, action/kind) -> {flag dest: parser default}; a value
+# different from the default means the user passed it for this action.
+_IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
+    ("voice", "consent"): {"provider": "xtts", "text": "", "script": None,
+                           "language": "pt",
+                           "voice_output": "output/voice.wav"},
+    ("voice", "qa"): {"speaker": "", "owner": "", "purpose": "",
+                      "commercial": False, "provider": "xtts", "text": "",
+                      "script": None, "language": "pt",
+                      "voice_output": "output/voice.wav", "output": None},
+    ("voice", "plan"): {"speaker": "", "owner": "", "purpose": "",
+                        "commercial": False},
+    ("voice", "providers"): {"speaker": "", "owner": "", "purpose": "",
+                             "sample": "", "commercial": False,
+                             "provider": "xtts", "text": "", "script": None,
+                             "language": "pt",
+                             "voice_output": "output/voice.wav",
+                             "output": None},
+    ("broll", "scan"): {"catalog": None, "transcript": None, "edl": None,
+                        "mode": None, "every": 7.0, "base": None,
+                        "plan": None, "preset": "reels"},
+    ("broll", "plan"): {"base": None, "plan": None, "preset": "reels"},
+    ("broll", "render"): {"folder": "assets/broll", "catalog": None,
+                          "transcript": None, "edl": None, "every": 7.0},
+    ("tracking", "detect"): {"detections": None, "width": None,
+                             "height": None, "preset": "reels"},
+    ("mix", "sfx"): {"video": None, "music": None, "studio": None,
+                     "sfx_dir": "assets/sfx", "music_volume": 0.32},
+    ("mix", "render"): {"kind": "whoosh"},
+    ("scenes", "list"): {"output": None},
+    ("scenes", "show"): {"limit": 40, "output": None},
+    ("scenes", "search"): {"output": None},
+    ("scenes", "stats"): {"value": "", "limit": 40, "output": None},
+    ("scenes", "export"): {"value": "", "limit": 40},
+    ("scenes", "preview"): {"limit": 40},
+    ("styles", "list"): {"value": ""},
+    ("cinema", "templates"): {"title": "REELFORGE", "templates": "",
+                              "seconds": 3.0, "output": None,
+                              "dry_run": False},
+    ("motion", "lower-third"): {"value": 0.0, "prefix": "", "suffix": "",
+                                "items": ""},
+    ("motion", "counter"): {"subtitle": "", "items": ""},
+    ("motion", "chart"): {"subtitle": "", "value": 0.0, "prefix": "",
+                          "suffix": ""},
+    ("motion", "callout"): {"subtitle": "", "value": 0.0, "prefix": "",
+                            "suffix": "", "items": ""},
+    ("motion", "progress"): {"text": "", "subtitle": "", "value": 0.0,
+                             "prefix": "", "suffix": "", "items": "",
+                             "start": 0.0},
+    ("3d", "three"): {"model": "", "hdri": "", "preset": "reels"},
+    ("3d", "blender"): {"subtitle": ""},
+    ("3d", "shotlist"): {"subtitle": "", "preset": "reels"},
+}
+
+
+def _reject_irrelevant_flags(args: argparse.Namespace) -> None:
+    action = (getattr(args, "action", None) or getattr(args, "kind", None)
+              or "")
+    table = _IRRELEVANT_FLAGS.get((args.command, action), {})
+    bad = ["--" + name.replace("_", "-")
+           for name, default in table.items()
+           if getattr(args, name, default) != default]
+    if bad:
+        raise ValueError(
+            f"flag(s) {', '.join(sorted(bad))} do not apply to "
+            f"`reelforge {args.command} {action}` and would be silently "
+            "ignored; remove them")
+
+
 def _validate_args(args: argparse.Namespace) -> None:
+    _reject_irrelevant_flags(args)
     # Every numeric flag has a ceiling, not just a floor: a typo'd
     # 1e12 duration/padding must fail here, not inside FFmpeg hours later.
     rules = [
@@ -1545,7 +1732,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except (ToolMissing, ValueError, FileNotFoundError, OSError,
             RuntimeError, KeyError, TypeError, AttributeError,
-            OverflowError, ZeroDivisionError) as error:
+            OverflowError, ZeroDivisionError, RecursionError,
+            UnicodeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 

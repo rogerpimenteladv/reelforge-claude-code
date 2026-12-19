@@ -56,8 +56,9 @@ source ─────────────► metadata ───────
 3. **Transcription is pluggable.** ReelForge consumes word-timing JSON
    (faster-whisper shape and friends) instead of bundling a model, so
    privacy and speed choices stay with the user.
-4. **No hidden state.** No database, no GUI project file, no cloud
-   by default (optional cloud providers are the user's explicit choice).
+4. **No hidden state.** No database, no GUI project file, and
+   ReelForge itself uses no cloud by default (optional cloud providers
+   are the user's explicit choice). ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
    A project folder plus Git history is the whole story.
 5. **Honest surface.** Flags that exist work; planned features live in
    the roadmap, not the README.

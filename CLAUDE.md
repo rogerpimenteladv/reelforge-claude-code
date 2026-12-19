@@ -37,7 +37,7 @@ anything.
 7. Verify every render with `reelforge probe` on the output and report
    duration, resolution and size. If a step fails, show the real error.
 8. Never upload, publish, post or send a video anywhere without the
-   owner's explicit approval in the current session.
+   owner's explicit approval in the current session. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 9. Never promise virality, views or followers. Editing quality is
    controllable; distribution is not.
 10. Media files never enter Git. `.gitignore` already excludes them;
@@ -71,8 +71,12 @@ First interaction: offer the 3 modes (1 reference+narration+voice clone, 2 edit-
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code` for the CLI/MCP.
+  marketplace, or `pip install reelforge-claude-code` for the CLI/MCP
+  only (mind PATH for the `reelforge` script and PEP 668
+  externally-managed Pythons — pipx/virtualenv/one-command installer;
+  pip alone does not install the plugin, and in Codex the global route
+  also needs `AGENTS.md` + `CLAUDE.md` copied and the MCP registered).
   FFmpeg must be on PATH on Windows and Mac alike.
 
 
-Full user sequence: docs/FLOW.md (install -> ecosystem choice -> 3 modes -> QA loop -> delivery). Dynamic workflows/loop/connectors: docs/WORKFLOWS.md.
+Full user sequence: https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md (install -> ecosystem choice -> 3 modes -> QA loop -> delivery). Dynamic workflows/loop/connectors: https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/WORKFLOWS.md

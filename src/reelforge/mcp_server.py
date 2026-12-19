@@ -86,7 +86,7 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     if name == "reelforge_benchmark":
         return benchmark_report()
     if name == "reelforge_styles":
-        return list(STYLES.values())
+        return [dict(style) for style in STYLES.values()]
     if name == "reelforge_stats":
         return {"prompts": len(all_prompts()), **library_stats(),
                 "counted_total": len(all_prompts()) + library_stats()["scenes"],
@@ -162,23 +162,60 @@ def handle(request: Any) -> dict[str, Any] | None:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
+def _send(response: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(response, ensure_ascii=True,
+                                allow_nan=False) + "\n")
+    sys.stdout.flush()
+
+
 def serve() -> int:
+    """Stdio loop that survives any single bad line.
+
+    Reads through a bounded buffer (never an unbounded readline: a
+    peer that never sends \n must not grow memory forever), answers
+    -32700 for unparseable/oversized/non-UTF-8 lines and -32603 for
+    handler crashes (incl. RecursionError from deeply nested JSON),
+    then keeps serving the next line.
+    """
     for stream in (sys.stdin, sys.stdout):
         try:
-            stream.reconfigure(encoding="utf-8")
+            stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError, OSError):
             pass
-    for line in sys.stdin:
+    buffer = getattr(sys.stdin, "buffer", None)
+    while True:
+        if buffer is not None:
+            raw = buffer.readline(MAX_LINE_CHARS + 2)
+            if not raw:
+                break
+            oversized = len(raw) > MAX_LINE_CHARS and not raw.endswith(b"\n")
+            while oversized:  # drain the rest of the oversized line
+                chunk = buffer.readline(MAX_LINE_CHARS + 2)
+                if not chunk or chunk.endswith(b"\n"):
+                    break
+            try:
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                _send({"jsonrpc": "2.0", "id": None,
+                       "error": {"code": -32700,
+                                 "message": "parse error: line is not UTF-8"}})
+                continue
+        else:  # text stream without .buffer (tests/embedders)
+            line = sys.stdin.readline(MAX_LINE_CHARS + 2)
+            if not line:
+                break
+            oversized = len(line) > MAX_LINE_CHARS and not line.endswith("\n")
+            while oversized:
+                chunk = sys.stdin.readline(MAX_LINE_CHARS + 2)
+                if not chunk or chunk.endswith("\n"):
+                    break
         line = line.strip()
-        if not line:
+        if not line and not oversized:
             continue
-        if len(line) > MAX_LINE_CHARS:
-            response = {"jsonrpc": "2.0", "id": None,
-                        "error": {"code": -32600,
-                                  "message": f"request too large (cap {MAX_LINE_CHARS} chars)"}}
-            sys.stdout.write(json.dumps(response, ensure_ascii=True,
-                                        allow_nan=False) + "\n")
-            sys.stdout.flush()
+        if oversized or len(line) > MAX_LINE_CHARS:
+            _send({"jsonrpc": "2.0", "id": None,
+                   "error": {"code": -32600,
+                             "message": f"request too large (cap {MAX_LINE_CHARS} chars)"}})
             continue
         try:
             # parse_constant rejects NaN/Infinity, which Python's json
@@ -186,17 +223,24 @@ def serve() -> int:
             def _reject_constant(value):
                 raise ValueError(f"invalid JSON constant: {value}")
             request = json.loads(line, parse_constant=_reject_constant)
-        except ValueError:
+        except (ValueError, RecursionError, UnicodeError):
+            _send({"jsonrpc": "2.0", "id": None,
+                   "error": {"code": -32700, "message": "parse error"}})
+            continue
+        try:
+            response = handle(request)
+        except (RecursionError, UnicodeError) as exc:
             response = {"jsonrpc": "2.0", "id": None,
-                        "error": {"code": -32700, "message": "parse error"}}
-        else:
-            try:
-                response = handle(request)
-            except Exception as exc:  # one bad line must not kill the server
-                response = {"jsonrpc": "2.0", "id": None,
-                            "error": {"code": -32603, "message": str(exc)}}
+                        "error": {"code": -32603,
+                                  "message": f"internal error: {type(exc).__name__}"}}
+        except Exception as exc:  # one bad line must not kill the server
+            response = {"jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32603, "message": str(exc)}}
         if response is not None:
-            sys.stdout.write(json.dumps(response, ensure_ascii=True,
-                                        allow_nan=False) + "\n")
-            sys.stdout.flush()
+            try:
+                _send(response)
+            except (ValueError, RecursionError, UnicodeError):
+                _send({"jsonrpc": "2.0", "id": None,
+                       "error": {"code": -32603,
+                                 "message": "internal error: unserializable result"}})
     return 0

@@ -201,7 +201,8 @@ class SurfaceGuardTests(unittest.TestCase):
         self.assertIn("edl-clean.json", html)
         self.assertNotIn("retakes work/transcript.json --edl work/edl.json "
                          "-o work/edl.json", html)
-        self.assertIn("approval --source input/source.mp4", html)
+        self.assertIn("approval --source ${renderSource}", html)
+        self.assertIn('renderSource="work/tracked.mp4"', html)
         self.assertNotIn("approval --source ${current}", html)
         self.assertIn("tracking render --source input/source.mp4", html)
         self.assertNotIn("tracking render --source ${current}", html)

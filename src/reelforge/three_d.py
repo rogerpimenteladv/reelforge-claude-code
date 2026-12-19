@@ -24,10 +24,19 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
     """Three.js hero scene (import map + module script; loads Three.js
 
     from the unpkg CDN, so first open needs network — not self-contained)."""
-    if not math.isfinite(duration) or not 0 < duration <= 3600:
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
+            or not math.isfinite(duration) or not 0 < duration <= 3600:
         raise ValueError("3d duration must be finite and within (0, 3600]")
-    safe_title = json.dumps(title).replace("</", "<\\/")
-    safe_sub = json.dumps(subtitle).replace("</", "<\\/")
+    if not isinstance(title, str) or not isinstance(subtitle, str):
+        raise ValueError("3d title/subtitle must be strings")
+    if len(title) > 200 or len(subtitle) > 200:
+        raise ValueError("3d title/subtitle too long (cap 200 chars)")
+    if not isinstance(accent, str):
+        raise ValueError(f"accent must be a #rrggbb colour: {accent!r}")
+    safe_title = (json.dumps(title).replace("</", "<\\/")
+                  .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+    safe_sub = (json.dumps(subtitle).replace("</", "<\\/")
+                .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", accent):
         accent = "#ffd700"
     return f"""<!DOCTYPE html>
@@ -106,6 +115,14 @@ def blender_script(title: str, *, model_path: str = "", hdri_path: str = "",
                    frames: int = 180, fps: int = 30,
                    width: int = 1080, height: int = 1920) -> str:
     """Blender Python: Cycles product/hero shot with cinematic camera."""
+    if not isinstance(title, str) or len(title) > 200:
+        raise ValueError("3d title must be a string up to 200 chars")
+    for label, value in (("model", model_path), ("hdri", hdri_path)):
+        if value:
+            if not isinstance(value, str):
+                raise ValueError(f"{label} path must be a string: {value!r}")
+            from .core import validate_local_path
+            validate_local_path(value, label=f"3d {label}")
     for name, value, low, high in (("frames", frames, 1, 1_000_000),
                                    ("fps", fps, 1, 240),
                                    ("width", width, 16, 8192),
@@ -215,13 +232,23 @@ print("ReelForge Blender scene ready:", {title!r})
 '''
 
 
-def shot_list(title: str, *, duration: float = 6.0) -> dict[str, Any]:
-    if not math.isfinite(duration) or not 0 < duration <= 3600:
+def shot_list(title: str, *, duration: float = 6.0,
+              model_path: str = "", hdri_path: str = "") -> dict[str, Any]:
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
+            or not math.isfinite(duration) or not 0 < duration <= 3600:
         raise ValueError("3d duration must be finite and within (0, 3600]")
     """Cinematic shot plan + realism requirements, stated plainly."""
+    from pathlib import Path as _Path
+    warnings = []
+    for label, value in (("model", model_path), ("hdri", hdri_path)):
+        if value and not _Path(value).is_file():
+            warnings.append(f"3d {label} not found yet: {value}")
     return {
         "title": title,
         "duration": duration,
+        "model": model_path, "model_exists": bool(model_path) and _Path(model_path).is_file(),
+        "hdri": hdri_path, "hdri_exists": bool(hdri_path) and _Path(hdri_path).is_file(),
+        "warnings": warnings,
         "shots": [
             {"at": 0.0, "shot": "wide orbit-in", "lens_mm": 35,
              "move": "arc -50°→-15°, radius 11→9", "purpose": "establish hero + title"},

@@ -2,7 +2,12 @@
 
 ReelForge lives inside the agent app: Claude Code Desktop and Codex
 Desktop, on Windows and Mac. Read CLAUDE.md for the full editing rules;
-they apply identically here.
+they apply identically here. In a clone that is the `CLAUDE.md` beside
+this file; if this file was copied into your own project, `CLAUDE.md`
+must be copied alongside it — or read it at
+https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/CLAUDE.md
+(this file stays usable either way; the absolute links below work
+outside the clone too).
 
 ## First interaction: offer the 3 modes
 
@@ -13,7 +18,7 @@ they apply identically here.
    loop, never guaranteed), render, QA-loop until pass.
 2. **Edit with reference** — user sends reference video(s) + raw video.
    Analyze, probe/transcribe, plan cuts/captions/motion designed to surpass the
-   references (measured in the QA loop), render, QA-loop.
+   references (measured in the QA loop, never guaranteed), render, QA-loop.
 3. **Edit from scratch** — user sends raw video, picks a style
    (24 styles / 52 cinema templates / 768 scenes), full pipeline.
 
@@ -37,8 +42,9 @@ promise virality, followers or perfect cloning.
 ## Operating rules (also when this file is copied into your own project)
 
 In your own project (not this clone), register the MCP server globally
-with `codex mcp add reelforge -- reelforge mcp` and keep this file in
-the project root; inside the clone, `.codex/config.toml` already
+with `codex mcp add reelforge -- reelforge mcp` and keep this file
+**and `CLAUDE.md`** in the project root (or use the absolute
+CLAUDE.md link at the top of this file); inside the clone, `.codex/config.toml` already
 registers it. Run `reelforge doctor` first and probe before promising
 anything. Show the plan before rendering; the FFmpeg-rendering
 subcommands (render/batch/broll/mix/tracking/cinema/extract-audio)
@@ -46,6 +52,6 @@ print their exact command with `--dry-run` (preview/approval extract
 frames directly). Media stays on the machine by default: never
 upload, publish or send a video anywhere without the owner's explicit
 approval, and use an optional cloud provider only when the user
-explicitly chooses it.
+explicitly chooses it. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 
-Full user sequence: docs/FLOW.md (install -> ecosystem choice -> 3 modes -> QA loop -> delivery). Dynamic workflows/loop/connectors: docs/WORKFLOWS.md.
+Full user sequence: https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md (install -> ecosystem choice -> 3 modes -> QA loop -> delivery). Dynamic workflows/loop/connectors: https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/WORKFLOWS.md . Voice: https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/VOICE.md .

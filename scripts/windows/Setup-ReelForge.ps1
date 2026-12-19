@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Default mode only reports what is missing. Pass -Install to install
-  Python 3.12 and FFmpeg through winget, create a local .venv, install
+  Python 3.12, FFmpeg and Git through winget, create a local .venv, install
   ReelForge into it (with the [transcribe] extra when it can install,
   core-only with a warning otherwise) and run `reelforge doctor`.
   Run this from a clone of the repo, never from the Claude Code plugin
@@ -48,9 +48,13 @@ function Get-RealPython {
     # Validate by executing (real Store Python passes, the stub does not).
     # Prefer the py launcher: it finds Python even without PATH entries.
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        if (Test-PythonExe "py" @("-3")) {
-            $path = & py -3 -c "import sys; print(sys.executable)"
-            if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
+        # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer
+        # default Python that would force the core-only fallback.
+        foreach ($ver in @("-3.12", "-3.11", "-3")) {
+            if (Test-PythonExe "py" @($ver)) {
+                $path = & py $ver -c "import sys; print(sys.executable)"
+                if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
+            }
         }
     }
     foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
@@ -75,16 +79,35 @@ function Refresh-Path {
     }
     $env:Path = $parts -join ";"
 }
-function Install-WithWinget($id, $label) {
+function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     # Same contract as install.ps1: winget also returns non-zero when
     # the package is already installed / no upgrade applies, so the
     # caller tolerates a non-zero exit only after verifying the
     # binary actually resolves on the refreshed PATH.
     # Out-Host: keep winget's stdout out of this function's return value.
-    winget install --id $id --exact --accept-source-agreements --accept-package-agreements | Out-Host
+    $wingetArgs = @("install", "--id", $id, "--exact",
+        "--accept-source-agreements", "--accept-package-agreements")
+    if ($scope) { $wingetArgs += @("--scope", $scope) }
+    winget @wingetArgs | Out-Host
     $exitCode = $LASTEXITCODE
     Refresh-Path
+    if ($scope -and $exitCode -ne 0 -and $verifyCommand -and
+        -not (Get-Command $verifyCommand -ErrorAction SilentlyContinue)) {
+        Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope..." -ForegroundColor Yellow
+        winget install --id $id --exact --accept-source-agreements --accept-package-agreements | Out-Host
+        $exitCode = $LASTEXITCODE
+        Refresh-Path
+    }
     return $exitCode
+}
+function Get-PythonVersion($exe) {
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $out = & $exe -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $out) { return "$out".Trim() }
+    } catch { } finally { $ErrorActionPreference = $prev }
+    return $null
 }
 
 function Test-Tool {
@@ -92,7 +115,12 @@ function Test-Tool {
     if ($Name -eq "python") {
         $real = Get-RealPython
         if ($real) {
-            Write-Host "[ok]      python -> $real" -ForegroundColor Green
+            $ver = Get-PythonVersion $real
+            Write-Host "[ok]      python $ver -> $real" -ForegroundColor Green
+            if ($ver -and [version]$ver -gt [version]"3.12") {
+                Write-Host "          WARNING: Python $ver is newer than 3.12; the .venv will use it and the" -ForegroundColor Yellow
+                Write-Host "          [transcribe] extra (faster-whisper wheels) may not install. Prefer 3.12/3.11." -ForegroundColor Yellow
+            }
             return $true
         }
         Write-Host "[missing] python (only the Microsoft Store stub, or older than 3.11)" -ForegroundColor Yellow
@@ -111,19 +139,35 @@ Write-Host "ReelForge setup check" -ForegroundColor Cyan
 $hasPython = Test-Tool "python"
 $hasFfmpeg = Test-Tool "ffmpeg"
 $hasFfprobe = Test-Tool "ffprobe"
+$hasGit = Test-Tool "git"
 $hasWinget = Test-Tool "winget"
+if (-not $hasGit) {
+    Write-Host "          Git is required: the plugin marketplace clones via Git and the QA hook needs Git Bash." -ForegroundColor Yellow
+}
+if ($env:VIRTUAL_ENV) {
+    Write-Host "NOTE: a virtualenv is active ($env:VIRTUAL_ENV); Setup uses this clone's own .venv and ignores it." -ForegroundColor Yellow
+}
+$incomplete = @()
 
 if (-not $Install) {
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe) {
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit) {
         Write-Host "`nEverything ReelForge needs is installed."
-    } else {
-        Write-Host "`nRun again with -Install to install what is missing via winget."
+        exit 0
     }
-    exit 0
+    Write-Host "`nINCOMPLETE: something above is missing. Run again with -Install to install it via winget."
+    exit 2
 }
 
-if ((-not $hasPython -or -not $hasFfmpeg -or -not $hasFfprobe) -and -not $hasWinget) {
-    throw "winget was not found and something is missing. Install 'App Installer' from the Microsoft Store (or Python/FFmpeg manually), then rerun."
+if ((-not $hasPython -or -not $hasFfmpeg -or -not $hasFfprobe -or -not $hasGit) -and -not $hasWinget) {
+    throw "winget was not found and something is missing. Install 'App Installer' from the Microsoft Store (or Python/FFmpeg/Git manually), then rerun."
+}
+if (-not $hasGit) {
+    Write-Host "Installing Git..."
+    $wingetExit = Install-WithWinget "Git.Git" "Git" "user" "git"
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-Host "WARNING: Git still does not resolve (winget exit $wingetExit)." -ForegroundColor Yellow
+        $incomplete += "Git does not resolve: /plugin marketplace add and the QA hook (Git Bash) will fail until Git for Windows is installed."
+    }
 }
 
 if (-not $hasPython) {
@@ -163,13 +207,35 @@ try {
         & $pythonExe -m venv .venv
         Assert-LastExit "python -m venv .venv"
     }
-    & ".venv\Scripts\python.exe" -m pip install --upgrade pip
-    Assert-LastExit "pip upgrade"
+    $venvVer = Get-PythonVersion ".venv\Scripts\python.exe"
+    if ($venvVer -and [version]$venvVer -gt [version]"3.12") {
+        Write-Host "WARNING: this .venv uses Python $venvVer (> 3.12); the [transcribe] extra may not" -ForegroundColor Yellow
+        Write-Host "install (faster-whisper wheels). Delete .venv and rerun with Python 3.12/3.11 for transcription." -ForegroundColor Yellow
+    }
+    # Upgrade pip ONLY when absent or older than 23; ensurepip failure
+    # is propagated, never swallowed.
+    $prevEAP = $ErrorActionPreference
+    try { $ErrorActionPreference = "Continue"; $pipOut = & ".venv\Scripts\python.exe" -m pip --version 2>$null; $pipExit = $LASTEXITCODE }
+    catch { $pipExit = 1 } finally { $ErrorActionPreference = $prevEAP }
+    $pipMajor = $null
+    if ($pipExit -eq 0 -and "$pipOut" -match "^pip (\d+)\.\d+") { $pipMajor = [int]$Matches[1] }
+    if ($null -eq $pipMajor) {
+        & ".venv\Scripts\python.exe" -m ensurepip --upgrade
+        Assert-LastExit "ensurepip (pip was missing in .venv)"
+        $pipOut = & ".venv\Scripts\python.exe" -m pip --version
+        Assert-LastExit "pip --version after ensurepip"
+        if ("$pipOut" -match "^pip (\d+)\.\d+") { $pipMajor = [int]$Matches[1] }
+    }
+    if ($null -ne $pipMajor -and $pipMajor -lt 23) {
+        & ".venv\Scripts\python.exe" -m pip install --upgrade pip
+        Assert-LastExit "pip upgrade"
+    }
     & ".venv\Scripts\python.exe" -m pip install -e ".[transcribe]"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "WARNING: the [transcribe] extra could not be installed in this .venv." -ForegroundColor Yellow
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra installs (Python 3.11-3.12)." -ForegroundColor Yellow
+        $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed in .venv; core package only."
         & ".venv\Scripts\python.exe" -m pip install -e .
         Assert-LastExit "pip install -e . (core fallback)"
     }
@@ -186,3 +252,8 @@ Write-Host "Close and reopen Claude Code Desktop and open this folder. Inside th
 Write-Host "short form works: /edit-video. For the ReelForge check use the namespaced"
 Write-Host "/reelforge-claude-code:doctor (plain /doctor is Claude Code's built-in diagnostic,"
 Write-Host "NOT ReelForge), and /reelforge-claude-code:onboard for first-run onboarding."
+if ($incomplete.Count -gt 0) {
+    Write-Host "`nINCOMPLETE SETUP - ReelForge works, but these items still need attention:" -ForegroundColor Yellow
+    foreach ($item in $incomplete) { Write-Host "  - $item" -ForegroundColor Yellow }
+    exit 2
+}

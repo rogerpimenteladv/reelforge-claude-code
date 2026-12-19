@@ -12,7 +12,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "id": "voz-consentimento",
         "category": "Voz clonada",
         "title": "Consentimento antes do clone",
-        "goal": "Manifesto assinado antes de gerar",
+        "goal": "Manifesto de consentimento antes de gerar (sem assinatura verificada pela CLI)",
         "prompt": "Crie o manifesto de consentimento com reelforge voice consent para minha própria voz, finalidade conteúdo educativo, e só prossiga depois que eu confirmar. Nunca clone voz de terceiros sem autorização documentada."
     },
     {
@@ -131,8 +131,8 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "id": "broll-plano-semantico",
         "category": "B-roll",
         "title": "Plano de B-roll por frase",
-        "goal": "Match semântico automático",
-        "prompt": "Gere o plano com reelforge broll plan a partir do transcript, mostre os slots sem asset e as queries de busca sugeridas."
+        "goal": "Match por palavras-chave/tokens do catálogo (não é busca semântica)",
+        "prompt": "Gere o plano com reelforge broll plan --catalog work/catalog.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas."
     },
     {
         "id": "broll-pip",
@@ -328,7 +328,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "Studio e storyboard",
         "title": "QA checklist do studio",
         "goal": "Nada sai sem conferir",
-        "prompt": "Rode o checklist de QA do studio plan item a item no vídeo final e reporte aprovado/reprovado com evidência."
+        "prompt": "Rode o QA do plano (reelforge qa --edl work/edl.json --analysis work/analysis.json --studio work/studio.json): ele confere o plano, não o MP4. Para o vídeo final, some probe + preview com zonas seguras e reporte aprovado/reprovado item a item com evidência."
     },
     {
         "id": "ia-prompt-video",

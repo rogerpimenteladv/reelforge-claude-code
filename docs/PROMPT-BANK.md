@@ -231,7 +231,7 @@ Use reelforge batch na pasta input/semana com preset reels e fit blur. Me entreg
 _Checklist técnico completo_
 
 ```text
-Faça o QA do output/final.mp4: probe, frames de preview com zonas seguras, legenda sincronizada no começo/meio/fim, loudness, rosto descoberto. Liste aprovado/reprovado item a item.
+Confira a entrega em duas partes: (1) QA do plano com reelforge qa --edl work/edl.json --analysis work/analysis.json (não confere o MP4); (2) MP4 final com probe, frames de preview com zonas seguras, legenda sincronizada no começo/meio/fim, loudness e rosto descoberto. Liste aprovado/reprovado item a item.
 ```
 
 ### Preview com zonas seguras (`preview-zonas`)
@@ -296,7 +296,7 @@ Crie um projeto novo com reelforge init, explique onde coloco o vídeo, onde fic
 
 ### Consentimento antes do clone (`voz-consentimento`)
 
-_Manifesto assinado antes de gerar_
+_Manifesto de consentimento antes de gerar (sem assinatura verificada pela CLI)_
 
 ```text
 Crie o manifesto de consentimento com reelforge voice consent para minha própria voz, finalidade conteúdo educativo, e só prossiga depois que eu confirmar. Nunca clone voz de terceiros sem autorização documentada.
@@ -436,10 +436,10 @@ Rode reelforge broll scan na minha pasta de B-roll e liste arquivos sem licença
 
 ### Plano de B-roll por frase (`broll-plano-semantico`)
 
-_Match semântico automático_
+_Match por palavras-chave/tokens do catálogo (não é busca semântica)_
 
 ```text
-Gere o plano com reelforge broll plan a partir do transcript, mostre os slots sem asset e as queries de busca sugeridas.
+Gere o plano com reelforge broll plan --catalog work/catalog.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas.
 ```
 
 ### B-roll em PiP dourado (`broll-pip`)
@@ -669,7 +669,7 @@ Divida o storyboard em 5 Reels autônomos, cada um com hook próprio, sem repeti
 _Nada sai sem conferir_
 
 ```text
-Rode o checklist de QA do studio plan item a item no vídeo final e reporte aprovado/reprovado com evidência.
+Rode o QA do plano (reelforge qa --edl work/edl.json --analysis work/analysis.json --studio work/studio.json): ele confere o plano, não o MP4. Para o vídeo final, some probe + preview com zonas seguras e reporte aprovado/reprovado item a item com evidência.
 ```
 
 ## IA generativa
@@ -835,3 +835,4 @@ _Changelog e tag_
 ```text
 Prepare a release: changelog, testes verdes, dashboard atualizado e notas honestas do que mudou.
 ```
+

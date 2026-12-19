@@ -3,13 +3,16 @@
 ## Face tracking (`reelforge tracking`)
 
 Detections are JSON boxes `[{t,x,y,w,h}]` from any engine, or local
-OpenCV Haar with the optional `opencv-python` package. ReelForge
+OpenCV Haar with the optional `[tracking]` extra
+(`pip install "reelforge-claude-code[tracking]"`, which installs
+`opencv-python`; without the extra, `tracking detect` cannot run and
+you feed detection JSON from another engine instead). ReelForge
 smooths the path (exponential + deadband, no jitter), builds an
 auto-reframe crop keeping the face at headroom height, and renders with
 a piecewise-linear FFmpeg crop expression. Boxes only — no identity
-recognition, and by default nothing leaves the machine (detections
+recognition, and by default ReelForge sends nothing out (detections
 come from a local engine unless you explicitly feed in boxes from a
-cloud engine you chose).
+cloud engine you chose). ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
 
 ```text
 reelforge tracking detect --source input/wide.mp4 -o work/detections.json

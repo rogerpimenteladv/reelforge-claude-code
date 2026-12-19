@@ -43,8 +43,12 @@ MODES = {
 }
 
 def catalog(mode: int | None = None) -> list[dict]:
+    if mode is not None and (isinstance(mode, bool)
+                             or not isinstance(mode, int)
+                             or mode not in (1, 2, 3)):
+        raise ValueError(f"mode must be 1, 2, 3 or None: {mode!r}")
     rows = [{"name": n, "repo": r, "url": f"https://github.com/{r}",
-             "stars": s, "license": lic, "role": role, "modes": m,
+             "stars": s, "license": lic, "role": role, "modes": list(m),
              "install": f"git clone https://github.com/{r}.git",
              "warning": ("AGPL/unclear license: run as external tool only, "
                          "never copy code into ReelForge (MIT), verify "
@@ -54,9 +58,11 @@ def catalog(mode: int | None = None) -> list[dict]:
     return [x for x in rows if mode is None or mode in x["modes"]]
 
 def onboard_plan(mode: int) -> dict:
-    if mode not in MODES:
+    if isinstance(mode, bool) or not isinstance(mode, int) or mode not in MODES:
         raise ValueError("mode must be 1, 2 or 3")
-    return {"mode": mode, **MODES[mode],
+    plan = MODES[mode]
+    return {"mode": mode, "name": plan["name"],
+            "ask": list(plan["ask"]), "flow": list(plan["flow"]),
             "companions_offered": catalog(mode),
             "consent_required_before_install": True,
             "loop": "render -> QA (approval sheet, safe zones, caption sync, "

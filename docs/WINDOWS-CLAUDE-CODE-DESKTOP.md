@@ -90,8 +90,8 @@ Two ways in — pick one:
 
 ## Privacy
 
-By default everything runs locally: your video, transcript and renders
-stay in the project folder, and `.gitignore` keeps media out of Git.
-Nothing is uploaded or posted unless you explicitly choose an optional
-cloud provider (e.g. ElevenLabs voice) or open a generated page that
-loads a CDN library (Three.js scenes).
+By default the ReelForge pipeline runs locally: your video, transcript
+and renders stay in the project folder, and `.gitignore` keeps media
+out of Git. ReelForge uploads or posts nothing unless you explicitly
+choose an optional cloud provider (e.g. ElevenLabs voice) or open a
+generated page that loads a CDN library (Three.js scenes). ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.

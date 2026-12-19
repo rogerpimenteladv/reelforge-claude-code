@@ -27,4 +27,5 @@ reelforge cinema render --title "Meu Produto" --templates morph-blob-hero,prompt
 ```
 
 Every scene carries easing, camera move and palette in the plan JSON, so
-Claude Code Desktop can art-direct scene by scene and re-render deterministically.
+The agent — Claude Code Desktop or Codex Desktop — can art-direct
+scene by scene and re-render deterministically.

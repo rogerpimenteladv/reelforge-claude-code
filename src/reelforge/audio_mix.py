@@ -43,7 +43,7 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
     validate_output_extension(output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
                               label="sfx output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    return [ffmpeg, "-hide_banner", "-y", "-f", "lavfi", "-i", SFX_RECIPES[kind],
+    return [ffmpeg, "-nostdin", "-hide_banner", "-y", "-f", "lavfi", "-i", SFX_RECIPES[kind],
             "-ar", "48000", _safe(output)]
 
 
@@ -56,6 +56,9 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
     ]
     if not isinstance(plan, dict) or not isinstance(plan.get("scenes", []), list):
         raise ValueError("studio plan must be an object with a scenes list")
+    if len(plan.get("scenes", [])) > 10_000:
+        raise ValueError(
+            f"studio plan has too many scenes: {len(plan['scenes'])} (cap 10000)")
     cues = []
     for scene in plan.get("scenes", []):
         if not isinstance(scene, dict) or "start" not in scene or "index" not in scene:
@@ -92,6 +95,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         duration = _number("duration", duration, 0.001, 7 * 24 * 3600)
     if cues is not None and not isinstance(cues, list):
         raise ValueError(f"cues must be a list: {cues!r}")
+    if cues is not None and len(cues) > 512:
+        raise ValueError(f"too many SFX cues: {len(cues)} (cap 512)")
     for cue in cues or []:
         if not isinstance(cue, dict):
             raise ValueError(f"SFX cue is not an object: {cue!r}")
@@ -99,13 +104,15 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             raise ValueError(
                 f"SFX cue needs a known kind or a path: {cue!r}; "
                 f"choose from {sorted(SFX_RECIPES)}")
+        if cue.get("path"):
+            _safe(cue["path"])  # reject URL/protocol/UNC cue paths early
         at = _number("cue at", cue.get("at"), 0, 7 * 24 * 3600)
         _number("cue gain", cue.get("gain", 0.8), 0, 4)
         if duration is not None and at >= duration:
             raise ValueError(
                 f"SFX cue at {at}s is beyond the video duration {duration}s")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(video)]
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(video)]
     inputs = 1
     music_index = None
     if music:

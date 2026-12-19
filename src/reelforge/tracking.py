@@ -53,6 +53,8 @@ def load_detections(path: str | Path) -> list[dict[str, float]]:
             f"invalid JSON in detections {path}: {error.msg} "
             f"(line {error.lineno}, column {error.colno})") from error
     rows = data.get("detections", data) if isinstance(data, dict) else data
+    if isinstance(rows, list) and len(rows) > 200_000:
+        raise ValueError(f"too many detections: {len(rows)} (cap 200000)")
     if not isinstance(rows, list):
         raise ValueError("detections must be a JSON list of {t, x, y, w, h}")
     detections = [_validate_detection(row, i) for i, row in enumerate(rows)]
@@ -69,6 +71,10 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
         raise ValueError("alpha must be finite and within (0, 1]")
     if not math.isfinite(deadband_px) or deadband_px < 0:
         raise ValueError("deadband_px must be finite and >= 0")
+    if not detections:
+        raise ValueError("no face detections to smooth")
+    if len(detections) > 200_000:
+        raise ValueError(f"too many detections: {len(detections)} (cap 200000)")
     smoothed: list[dict[str, float]] = []
     cx = cy = None
     for index, det in enumerate(detections):
@@ -114,8 +120,11 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     crop_h = max(2, crop_h - crop_h % 2)
     crop_w = min(crop_w, source_width - source_width % 2 or 2)
     crop_h = min(crop_h, source_height - source_height % 2 or 2)
+    if not detections:
+        raise ValueError("crop_path needs at least one detection")
+    ordered = sorted(detections, key=lambda d: _validate_detection(d)["t"])
     keyframes = []
-    for point in smooth_path(detections):
+    for point in smooth_path(ordered):
         x = min(max(int(point["cx"] - crop_w / 2), 0), source_width - crop_w)
         y = min(max(int(point["cy"] - crop_h * headroom), 0), source_height - crop_h)
         keyframes.append({"t": point["t"], "x": x, "y": y,
@@ -130,8 +139,46 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
 
 
 def crop_expression(path: dict[str, Any]) -> str:
-    """Piecewise-linear FFmpeg crop x/y expressions from keyframes."""
-    frames = path["keyframes"]
+    """Piecewise-linear FFmpeg crop x/y expressions from keyframes.
+
+    Every number interpolated into the filtergraph is re-validated:
+    a forged path dict ({"x": "0,drawtext=..."}) must never inject
+    extra filters into the render command.
+    """
+    if not isinstance(path, dict) or not isinstance(path.get("keyframes"), list) \
+            or not path["keyframes"]:
+        raise ValueError("crop path needs a non-empty keyframes list")
+    if len(path["keyframes"]) > 200_000:
+        raise ValueError(
+            f"crop path has too many keyframes: {len(path['keyframes'])} "
+            "(cap 200000)")
+    crop = path.get("crop") if isinstance(path.get("crop"), dict) else {}
+    for key in ("width", "height"):
+        value = crop.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not 2 <= value <= 16384:
+            raise ValueError(f"crop {key} must be an integer 2-16384: {value!r}")
+    frames = []
+    previous_t = None
+    for index, frame in enumerate(path["keyframes"]):
+        if not isinstance(frame, dict):
+            raise ValueError(f"crop keyframe #{index} is not an object: {frame!r}")
+        clean = {}
+        for key in ("t", "x", "y", "w", "h"):
+            value = frame.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                    or not math.isfinite(value):
+                raise ValueError(
+                    f"crop keyframe #{index} {key} must be a finite number: {value!r}")
+            clean[key] = float(value)
+        if clean["t"] < 0 or clean["x"] < 0 or clean["y"] < 0 \
+                or not 2 <= clean["w"] <= 16384 or not 2 <= clean["h"] <= 16384:
+            raise ValueError(f"crop keyframe #{index} out of range: {frame!r}")
+        if previous_t is not None and clean["t"] < previous_t:
+            raise ValueError("crop keyframes must be in chronological order")
+        previous_t = clean["t"]
+        frames.append({**clean, "x": int(clean["x"]), "y": int(clean["y"]),
+                       "w": int(clean["w"]), "h": int(clean["h"])})
     # Cap expression size (Windows CreateProcess limit): keep first/last
     # and evenly sampled keyframes beyond 120 points.
     if len(frames) > 120:
@@ -167,7 +214,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
              f"setsar=1,format=yuv420p[vout]")
-    command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(source),
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(source),
                "-filter_complex", graph, "-map", "[vout]"]
     if has_audio:
         command[6] = graph + (";[0:a]aresample=48000,"
@@ -181,8 +228,11 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
 def callout_anchor(detection: dict[str, float], *, source_width: int,
                    source_height: int) -> dict[str, float]:
     """Normalized callout position beside the face (never over eyes/mouth)."""
-    if source_width <= 0 or source_height <= 0:
-        raise ValueError("source_width/source_height must be > 0")
+    for name, value in (("source_width", source_width),
+                        ("source_height", source_height)):
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not 2 <= value <= 16384:
+            raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
     detection = _validate_detection(detection)
     x = (detection["x"] + detection["w"]) / source_width
     y = (detection["y"] + detection["h"] * 0.4) / source_height
@@ -192,6 +242,16 @@ def callout_anchor(detection: dict[str, float], *, source_width: int,
 
 def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> dict[str, Any]:
     """Optional local detection with OpenCV Haar cascades (boxes only)."""
+    from .core import validate_local_path
+    validate_local_path(source, label="tracking source")
+    if isinstance(every_seconds, bool) \
+            or not isinstance(every_seconds, (int, float)) \
+            or not math.isfinite(every_seconds) \
+            or not 0 < every_seconds <= 3600:
+        raise ValueError(
+            f"every_seconds must be finite and within (0, 3600]: {every_seconds!r}")
+    if not Path(source).is_file():
+        raise FileNotFoundError(f"tracking source not found: {source}")
     try:
         import cv2  # type: ignore
     except ImportError as error:
@@ -203,24 +263,35 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
     cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     capture = cv2.VideoCapture(str(source))
+    if not capture.isOpened():
+        capture.release()
+        raise ValueError(
+            f"could not open video for face detection: {source} "
+            "(corrupt file or unsupported codec)")
     fps = capture.get(cv2.CAP_PROP_FPS)
     if not fps or not math.isfinite(fps) or fps <= 0:
         fps = 30
     step = max(int(fps * every_seconds), 1)
     detections, index = [], 0
-    while True:
-        ok, frame = capture.read()
-        if not ok:
-            break
-        if index % step == 0:
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            faces = cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60))
-            if len(faces):
-                x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
-                detections.append({"t": round(index / fps, 3), "x": int(x),
-                                   "y": int(y), "w": int(w), "h": int(h)})
-        index += 1
-    capture.release()
+    try:
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            if index % step == 0:
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                faces = cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60))
+                if len(faces):
+                    x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+                    detections.append({"t": round(index / fps, 3), "x": int(x),
+                                       "y": int(y), "w": int(w), "h": int(h)})
+                    if len(detections) > 200_000:
+                        raise ValueError(
+                            "too many detections (cap 200000); "
+                            "raise every_seconds")
+            index += 1
+    finally:
+        capture.release()
     if not detections:
         raise ValueError("no faces detected; check lighting/framing")
     return {"detections": detections, "engine": "opencv-haar-local"}

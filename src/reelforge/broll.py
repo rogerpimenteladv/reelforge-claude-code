@@ -47,6 +47,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
         raise ValueError(f"b-roll folder is not a directory: {root}")
     assets: list[dict[str, Any]] = []
     for path in sorted(root.rglob("*")):
+        if len(assets) > 100_000:
+            raise ValueError("b-roll catalog too large (cap 100000 assets)")
         if path.suffix.lower() not in MEDIA_SUFFIXES or not path.is_file():
             continue
         meta: dict[str, Any] = {}
@@ -77,6 +79,11 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
 
 def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3) -> list[dict[str, Any]]:
     """Rank catalog assets by token overlap with a spoken phrase."""
+    if isinstance(limit, bool) or not isinstance(limit, int) \
+            or not 0 <= limit <= 1000:
+        raise ValueError(f"limit must be an integer 0-1000: {limit!r}")
+    if not isinstance(text, str):
+        raise ValueError(f"match text must be a string: {text!r}")
     wanted = _tokens(text)
     scored = []
     for asset in catalog:
@@ -110,7 +117,11 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
         raise ValueError("every_seconds must be finite and within (0, 3600]")
     if not math.isfinite(slot_duration) or not 0 < slot_duration <= 3600:
         raise ValueError("slot_duration must be finite and within (0, 3600]")
+    if isinstance(catalog, list) and len(catalog) > 100_000:
+        raise ValueError(f"b-roll catalog too large: {len(catalog)} (cap 100000)")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
+    if len(phrases) > 10_000:
+        raise ValueError(f"too many b-roll phrases: {len(phrases)} (cap 10000)")
     slots: list[dict[str, Any]] = []
     next_allowed = 3.0
     for phrase in phrases:
@@ -167,6 +178,9 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     if not isinstance(plan, dict) or not isinstance(plan.get("slots", []), list):
         raise ValueError("b-roll plan must be an object with a slots list")
     width, height = PRESETS[preset]
+    if len(plan.get("slots", [])) > 512:
+        raise ValueError(
+            f"b-roll plan has too many slots: {len(plan['slots'])} (cap 512)")
     slots = []
     for raw_slot in plan.get("slots", []):
         if not isinstance(raw_slot, dict):
@@ -193,7 +207,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 f"unknown b-roll mode {slot_mode!r}; use pip, fullscreen or split")
         slots.append(slot)
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(base)]
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(base)]
     for slot in slots:
         slot_len = f"{slot['end'] - slot['start']:.3f}"
         if Path(slot["asset"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:

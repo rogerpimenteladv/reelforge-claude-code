@@ -14,7 +14,7 @@ import sys
 # inside `echo reelforge render` or quoted text do not fire. Quoted
 # executable paths ("C:\\...\\reelforge.exe" render) and
 # `python -m reelforge render|batch` count.
-_POSITION = r"(?:^|[;&|\n])\s*(?:[&|]\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*"
+_POSITION = r"(?:^|[;&|\n(])\s*(?:[&|]\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*"
 _SUBCOMMAND = r"(?:render|batch|(?:broll|mix|tracking|cinema)\s+render)\b"
 _EXE = (
     r"(?:\"[^\"]*reelforge(?:\.exe)?\""
@@ -29,6 +29,67 @@ RENDER = re.compile(
     + r"|" + _POSITION + _PYTHON
     + r"\s+(?:-3(?:\.\d+)?\s+)?-m\s+reelforge\s+" + _SUBCOMMAND,
     re.IGNORECASE)
+
+
+def _split_segments(command: str) -> list:
+    """Split a compound command on ; & | and newlines OUTSIDE quotes.
+
+    A naive re.split fired on `echo "x; reelforge render y"` (the
+    separator and the render were both inside quotes) and could let a
+    quoted --dry-run mask a real render. Handles POSIX single/double
+    quotes with backslash escapes and PowerShell backtick escapes /
+    doubled single quotes.
+    """
+    segments, buf = [], []
+    quote = None
+    i, n = 0, len(command)
+    while i < n:
+        ch = command[i]
+        if quote == "'":
+            buf.append(ch)
+            if ch == "'":
+                if i + 1 < n and command[i + 1] == "'":  # PowerShell ''
+                    buf.append(command[i + 1]); i += 2; continue
+                quote = None
+            i += 1; continue
+        if quote == '"':
+            buf.append(ch)
+            if ch in "\\`" and i + 1 < n:
+                buf.append(command[i + 1]); i += 2; continue
+            if ch == '"':
+                quote = None
+            i += 1; continue
+        if ch in "'\"":
+            quote = ch; buf.append(ch); i += 1; continue
+        if ch in "\\`" and i + 1 < n:
+            buf.append(ch); buf.append(command[i + 1]); i += 2; continue
+        if ch in ";&|\n":
+            segments.append("".join(buf)); buf = []
+            # Swallow && / || as one separator.
+            if ch in "&|" and i + 1 < n and command[i + 1] == ch:
+                i += 1
+            i += 1; continue
+        buf.append(ch); i += 1
+    segments.append("".join(buf))
+    return segments
+
+
+_QUOTED = re.compile(r'"([^"]*)"|\'([^\']*)\'')
+_EXE_TAIL = re.compile(
+    r"(?:^|[\\/])(?:reelforge|python3(?:\.\d+)?|py)(?:\.exe)?$",
+    re.IGNORECASE)
+
+
+def _mask_quoted(segment: str) -> str:
+    """Blank quoted text so a quoted mention cannot look like a command.
+
+    A quoted executable path ("C:\\...\\reelforge.exe" render) is kept,
+    since that IS the command; every other quoted span becomes "".
+    """
+    def repl(match):
+        content = match.group(1) if match.group(1) is not None else match.group(2)
+        return match.group(0) if _EXE_TAIL.search(content.strip()) else '""'
+    return _QUOTED.sub(repl, segment)
 
 
 def _message(cwd: str) -> str:
@@ -55,11 +116,11 @@ def main() -> int:
     command = str((data.get("tool_input") or {}).get("command", ""))
     # Per segment: a --dry-run/--help render must not mask a real render
     # later in the same compound command (and vice versa).
-    segments = re.split(r"[;&|\n]+", command)
+    segments = _split_segments(command)
     def _flags(seg):
         return re.sub(r'"[^"]*"|\'[^\']*\'', "", seg)  # ignore quoted text
     real = [seg for seg in segments
-            if RENDER.search(seg) and "--dry-run" not in _flags(seg)
+            if RENDER.search(_mask_quoted(seg)) and "--dry-run" not in _flags(seg)
             and "--help" not in _flags(seg) and " -h" not in _flags(seg)]
     if not real:
         return 0

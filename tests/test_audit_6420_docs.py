@@ -62,11 +62,13 @@ class Docs6420(unittest.TestCase):
                       flat(read("README.pt-BR.md")))
         comparison = flat(read("docs/COMPARISON.md"))
         self.assertIn("local by default", comparison)
-        self.assertIn("no uploads by default", comparison)
+        self.assertIn("no uploads by ReelForge by default", comparison)
         self.assertNotIn("fully local", comparison)
-        self.assertIn("by default nothing leaves the machine",
+        self.assertIn("ReelForge itself uploads nothing",
                       flat(read("docs/TRACKING-AUDIO.md")))
-        self.assertIn("no cloud by default",
+        self.assertIn("ReelForge itself uploads nothing",
+                      flat(read("docs/ARCHITECTURE.md")))
+        self.assertIn("provider (Anthropic/OpenAI)",
                       flat(read("docs/ARCHITECTURE.md")))
 
     def test_dry_run_with_list(self):

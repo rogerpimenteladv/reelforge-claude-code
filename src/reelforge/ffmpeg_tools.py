@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import secrets
+from contextlib import contextmanager
 import shutil
 import sys
 import subprocess
@@ -56,6 +59,7 @@ def probe(path: str | Path) -> dict[str, Any]:
             _safe_input_path(path),
         ],
         capture_output=True,
+        stdin=subprocess.DEVNULL,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -68,25 +72,54 @@ def probe(path: str | Path) -> dict[str, Any]:
         raise RuntimeError(f"ffprobe returned invalid JSON for {path}: {error}") from error
     # Cover art in an MP3/M4A is a "video" stream with attached_pic=1:
     # it must never make an audio file pass as a video source.
+    if not isinstance(data, dict):
+        raise RuntimeError(f"ffprobe returned non-object JSON for {path}")
+    streams = data.get("streams") or []
+    if not isinstance(streams, list):
+        streams = []
+    fmt = data.get("format") if isinstance(data.get("format"), dict) else {}
     video = next(
-        (s for s in data.get("streams", [])
-         if s.get("codec_type") == "video"
+        (s for s in streams if isinstance(s, dict)
+         and s.get("codec_type") == "video"
          and not (s.get("disposition") or {}).get("attached_pic")), {}
     )
     audio = next(
-        (s for s in data.get("streams", []) if s.get("codec_type") == "audio"), {}
+        (s for s in streams if isinstance(s, dict)
+         and s.get("codec_type") == "audio"), {}
     )
-    duration = float(data.get("format", {}).get("duration") or video.get("duration") or 0)
+
+    def _seconds(value: object) -> float:
+        try:
+            number = float(value or 0)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return 0.0
+        return number if math.isfinite(number) and number > 0 else 0.0
+
+    format_duration = _seconds(fmt.get("duration"))
+    # Segment/EDL checks must use the VIDEO stream duration: a file
+    # whose audio track runs longer than the picture would otherwise
+    # pass segments that render past the last frame.
+    video_duration = _seconds(video.get("duration")) or (
+        format_duration if video else 0.0)
+    audio_duration = _seconds(audio.get("duration")) or (
+        format_duration if audio else 0.0)
+    duration = format_duration or video_duration or audio_duration
+    try:
+        size_bytes = int(fmt.get("size") or 0)
+    except (TypeError, ValueError):
+        size_bytes = 0
     return {
         "path": str(path),
         "duration": round(duration, 3),
+        "video_duration": round(video_duration, 3),
+        "audio_duration": round(audio_duration, 3),
         "width": video.get("width"),
         "height": video.get("height"),
         "video_codec": video.get("codec_name"),
         "audio_codec": audio.get("codec_name"),
         "has_audio": bool(audio),
         "has_video": bool(video),
-        "size_bytes": int(data.get("format", {}).get("size") or 0),
+        "size_bytes": size_bytes,
     }
 
 
@@ -299,6 +332,7 @@ def build_render_command(
     )
     command = [
         ffmpeg,
+        "-nostdin",
         "-hide_banner",
         "-y",
         "-i",
@@ -324,9 +358,80 @@ def build_render_command(
     return command
 
 
-def run_render(command: list[str]) -> None:
+def _with_nostdin(command: list[str]) -> list[str]:
+    """Every FFmpeg invocation gets -nostdin: without it FFmpeg reads
+    interactive commands (q, c...) from the terminal/agent stdin and a
+    stray keystroke or piped input can abort or alter the render."""
+    cmd = [str(arg) for arg in command]
+    if not cmd:
+        raise ValueError("empty FFmpeg command")
+    exe = Path(cmd[0]).name.lower()
+    if exe in {"ffmpeg", "ffmpeg.exe"} and "-nostdin" not in cmd:
+        cmd.insert(1, "-nostdin")
+    return cmd
+
+
+def _temp_sibling(output: Path) -> Path:
+    """Temp output beside the target, SAME extension (FFmpeg picks the
+    muxer by extension) and short stem (255-byte filename limit)."""
+    stem = output.stem[:40] or "out"
+    return output.with_name(
+        f".{stem}.rf-{os.getpid()}-{secrets.token_hex(4)}{output.suffix}")
+
+
+@contextmanager
+def atomic_media_output(output: str | Path, verify=None):
+    """Yield a temp sibling path (same extension) to render into.
+
+    On clean exit the temp is verified (probe for video/audio, non-empty
+    otherwise) and os.replace()d over the target; on any failure the
+    temp is removed and a previous good output is left untouched.
+    """
+    target = Path(output)
+    validate_local_path(target, label="media output")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _temp_sibling(target)
+    # Placeholder so the temp name is claimed; FFmpeg -y overwrites it.
+    tmp.touch(exist_ok=False)
+    try:
+        yield tmp
+        if verify is not None:
+            verify(tmp)
+        elif not tmp.exists() or tmp.stat().st_size == 0:
+            raise ValueError(f"FFmpeg produced no output for {target}")
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _retarget_output(command: list[str], output: Path, tmp: Path) -> list[str]:
+    cmd = _with_nostdin(command)
+    for index in range(len(cmd) - 1, -1, -1):
+        if cmd[index] in {str(output), "./" + str(output)}:
+            cmd[index] = str(tmp)
+            return cmd
+    raise ValueError(
+        f"FFmpeg command does not write to the declared output {output}")
+
+
+def run_render(command: list[str], output: str | Path | None = None,
+               verify=None) -> None:
+    """Run FFmpeg with stdin closed; when ``output`` is given the media
+    is written atomically (temp sibling + verify + replace), so a
+    failed render never destroys a previous good output."""
     require_tool("ffmpeg")
-    subprocess.run(command, check=True)
+    if output is None:
+        subprocess.run(_with_nostdin(command), check=True,
+                       stdin=subprocess.DEVNULL)
+        return
+    target = Path(output)
+    with atomic_media_output(target, verify=verify) as tmp:
+        subprocess.run(_retarget_output(command, target, tmp), check=True,
+                       stdin=subprocess.DEVNULL)
 
 
 def extract_audio(source: str | Path, output: str | Path) -> list[str]:
@@ -336,6 +441,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     return [
         ffmpeg,
+        "-nostdin",
         "-hide_banner",
         "-y",
         "-i",
@@ -368,7 +474,7 @@ def preview_command(
         raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
-        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         "-ss", f"{at_seconds:.3f}", "-i", _safe_input_path(source), "-frames:v", "1",
     ]
     if safe_zones:

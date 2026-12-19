@@ -8,7 +8,8 @@ a self-contained HTML5 canvas player and an FFmpeg filtergraph render.
 No third-party footage, text or assets are used.
 """
 from __future__ import annotations
-import html, json, math
+import html, json, math, os, sys
+from pathlib import Path
 from dataclasses import dataclass, asdict
 
 EASINGS = {
@@ -124,25 +125,82 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
                       "one idea per scene", "text inside safe zones",
                       "match cut or morph between scenes, never hard cut on a beat"]}
 
+_FONT_CANDIDATES = {
+    "win32": [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
+              r"C:\Windows\Fonts\segoeuib.ttf"],
+    "darwin": ["/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+               "/System/Library/Fonts/Supplemental/Arial.ttf",
+               "/Library/Fonts/Arial.ttf",
+               "/System/Library/Fonts/Helvetica.ttc"],
+    "linux": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+              "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"],
+}
+
+
+def _drawtext_fontfile() -> str:
+    """fontfile= for drawtext when a known system font exists.
+
+    FFmpeg builds without fontconfig (common on Windows) fail drawtext
+    with 'Cannot find a valid font'; pointing at Arial/Helvetica/DejaVu
+    when present fixes that, and absence keeps the old behaviour.
+    """
+    key = "win32" if sys.platform.startswith("win") else (
+        "darwin" if sys.platform == "darwin" else "linux")
+    for candidate in _FONT_CANDIDATES[key]:
+        if Path(candidate).is_file():
+            escaped = candidate.replace("\\", "/").replace(":", "\\:")
+            return f"fontfile='{escaped}':"
+    return ""
+
+
 def _escape_drawtext(text: str) -> str:
     """Escape a user title for drawtext text='...' in a filtergraph.
 
     Unescaped, an apostrophe (L'Oréal) or colon (Produto: lançamento)
     makes FFmpeg reject the whole graph; % starts drawtext expansion.
     """
+    from .core import strip_c0
+    text = strip_c0(text).replace("\r", " ").replace("\n", " ").replace("\t", " ")
     return (text.replace("\\", "\\\\").replace("'", "'\\''")
-            .replace(":", "\\:").replace("%", "\\%"))
+            .replace(":", "\\:").replace("%", "\\%")
+            .replace("[", "\\[").replace("]", "\\]")
+            .replace(";", "\\;").replace(",", "\\,"))
 
 
 def ffmpeg_filtergraph(plan: dict) -> str:
     """Deterministic FFmpeg graph: animated gradient + kinetic title per scene."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("scenes"), list) \
+            or not plan["scenes"]:
+        raise ValueError("cinema plan needs a non-empty scenes list")
+    if len(plan["scenes"]) > len(TEMPLATES):
+        raise ValueError(
+            f"cinema plan has too many scenes: {len(plan['scenes'])} "
+            f"(cap {len(TEMPLATES)})")
+    import re as _re
+    fontfile = _drawtext_fontfile()
     parts = []
     for i, s in enumerate(plan["scenes"]):
+        if not isinstance(s, dict):
+            raise ValueError(f"cinema scene #{i} is not an object: {s!r}")
+        palette = s.get("palette")
+        if not isinstance(palette, (list, tuple)) or len(palette) < 3 or not all(
+                isinstance(c, str) and _re.fullmatch(r"#[0-9a-fA-F]{6}", c)
+                for c in palette[:3]):
+            raise ValueError(
+                f"cinema scene #{i} palette must be 3 #rrggbb colours: {palette!r}")
+        duration = s.get("duration")
+        if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
+                or not math.isfinite(duration) or not 0.5 < duration <= 120:
+            raise ValueError(
+                f"cinema scene #{i} duration must be within (0.5, 120]: {duration!r}")
+        if not isinstance(s.get("title"), str) or not s["title"].strip():
+            raise ValueError(f"cinema scene #{i} title must be a non-empty string")
         c = s["palette"][1].lstrip("#")
         parts.append(
             f"gradients=s=1080x1920:c0=0x{s['palette'][0].lstrip('#')}:c1=0x{c}:"
             f"c2=0x{s['palette'][2].lstrip('#')}:d={s['duration']}:r=30:speed=0.02,"
-            f"drawtext=text='{_escape_drawtext(s['title'])}':fontsize=92:fontcolor=white:"
+            f"drawtext={fontfile}text='{_escape_drawtext(s['title'])}':fontsize=92:fontcolor=white:"
             f"x=(w-text_w)/2:y=h*0.42:borderw=3:bordercolor=black@0.6[v{i}]")
     if len(parts) == 1:
         return parts[0].replace("[v0]", "[out]")
@@ -158,7 +216,8 @@ def render_command(plan: dict, output: str) -> list[str]:
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="cinema output")
-    return ["ffmpeg", "-y", "-filter_complex", ffmpeg_filtergraph(plan),
+    return ["ffmpeg", "-nostdin", "-hide_banner", "-y",
+            "-filter_complex", ffmpeg_filtergraph(plan),
             "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-r", "30",
             ("./" + output if output.startswith("-") else output)]
@@ -168,6 +227,8 @@ def html_player(plan: dict) -> str:
             or not isinstance(plan.get("duration"), (int, float)) \
             or not math.isfinite(plan["duration"]) or plan["duration"] <= 0:
         raise ValueError("cinema plan needs scenes and a finite positive duration")
+    if len(plan["scenes"]) > len(TEMPLATES) or not isinstance(plan.get("title"), str):
+        raise ValueError("cinema plan title/scenes are invalid")
     data = json.dumps(plan, allow_nan=False).replace("</", "<\\/")
     return ("<!doctype html><meta charset=utf-8><title>" + html.escape(plan["title"]) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"

@@ -51,8 +51,9 @@ try {
         --preset reels --edl "work\example-edl.json" --captions "work\example-captions.ass" `
         --progress-bar
     Assert-LastExit "reelforge render"
-    if (-not (Test-Path "output\example-final.mp4")) {
-        throw "Render reported success but output\example-final.mp4 was not created."
+    if (-not (Test-Path "output\example-final.mp4") -or
+        (Get-Item "output\example-final.mp4").Length -le 0) {
+        throw "Render reported success but output\example-final.mp4 was not created (or is empty)."
     }
 
     Write-Host "`nExample render ready: output\example-final.mp4"

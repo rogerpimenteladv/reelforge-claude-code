@@ -41,17 +41,30 @@ find_brew
 # needs 3.11+, so check the version, not just existence. Brew is only
 # required for whatever is actually missing.
 PY=""
-# Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default.
-for cand in python3.12 python3.11 python3; do
-  if command -v "$cand" >/dev/null && "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-    PY="$cand"; break
-  fi
-done
 if [ -n "$VIRTUAL_ENV" ]; then
+  # An active venv wins over every other Python: pip must land in THAT
+  # venv, never in a Homebrew/system Python found on PATH.
+  if [ -x "$VIRTUAL_ENV/bin/python" ]; then PY="$VIRTUAL_ENV/bin/python"
+  elif [ -x "$VIRTUAL_ENV/bin/python3" ]; then PY="$VIRTUAL_ENV/bin/python3"; fi
+  if [ -z "$PY" ] || ! "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    echo "ERROR: a virtualenv is active ($VIRTUAL_ENV) but its python is missing or older than 3.11."
+    echo "Run 'deactivate' and rerun the installer for a permanent user install, or activate a Python 3.11+ venv."
+    exit 1
+  fi
   echo "WARNING: a virtualenv is active ($VIRTUAL_ENV). ReelForge will install"
-  echo "into it and its bin/ will NOT be persisted to ~/.zprofile; deactivate"
+  echo "into $PY and its bin/ will NOT be persisted to ~/.zprofile; deactivate"
   echo "and rerun for a permanent user install."
+else
+  # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default.
+  for cand in python3.12 python3.11 python3; do
+    if command -v "$cand" >/dev/null && "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+      PY="$cand"; break
+    fi
+  done
 fi
+INCOMPLETE=""
+note_incomplete() { INCOMPLETE="${INCOMPLETE}
+  - $1"; }
 if [ -n "$PY" ]; then
   :
 else
@@ -76,7 +89,17 @@ command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || {
 }
 # /usr/bin/git is a Command Line Tools stub on a clean Mac: it exists
 # but fails (or prompts) until CLT is installed. Validate by running it.
-git_ok() { command -v git >/dev/null 2>&1 && git --version >/dev/null 2>&1 && xcode-select -p >/dev/null 2>&1; }
+git_ok() {
+  # Validate by execution (git --version), not mere existence.
+  git_path="$(command -v git 2>/dev/null)" || return 1
+  [ -n "$git_path" ] && "$git_path" --version >/dev/null 2>&1 || return 1
+  # Only Apple's /usr/bin/git is a Command Line Tools stub that needs
+  # CLT installed; a Homebrew/other git stands on its own.
+  if [ "$git_path" = "/usr/bin/git" ]; then
+    xcode-select -p >/dev/null 2>&1 || return 1
+  fi
+  return 0
+}
 if ! git_ok; then
   echo "Git not usable: the Claude Code plugin marketplace clones via Git."
   find_brew
@@ -86,28 +109,49 @@ if ! git_ok; then
   else
     echo "Install the Command Line Tools (xcode-select --install) or Homebrew + git, then rerun."
   fi
-  git_ok || echo "WARNING: git still not usable; /plugin marketplace add will fail until Git is installed."
+  if ! git_ok; then
+    echo "WARNING: git still not usable; /plugin marketplace add will fail until Git is installed."
+    note_incomplete "Git is not usable: /plugin marketplace add will fail until Git (Homebrew git or Command Line Tools) is installed."
+  fi
 fi
-"$PY" -m ensurepip --upgrade >/dev/null 2>&1 || true
-# Homebrew Python is externally managed (PEP 668); --break-system-packages
-# needs pip >= 23.0, so upgrade pip first (older pip rejects the flag).
-"$PY" -m pip install --upgrade --break-system-packages pip 2>/dev/null \
-  || "$PY" -m pip install --upgrade pip \
-  || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
+# Homebrew Python is externally managed (PEP 668), so a user install
+# needs --break-system-packages; inside a venv it must NOT be used.
+if [ -n "$VIRTUAL_ENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages"; fi
+# Upgrade pip ONLY when it is absent or older than 23 (the flag above
+# needs pip >= 23.0; older pip rejects it). An ensurepip failure is
+# propagated, never swallowed into a later, confusing pip error.
+pip_major() { "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
+PIP_MAJOR="$(pip_major)"
+if [ -z "$PIP_MAJOR" ]; then
+  "$PY" -m ensurepip --upgrade || {
+    echo "ERROR: pip is missing and ensurepip failed for $PY."
+    echo "Repair that Python (brew install python@3.12, or deactivate the venv) and rerun."
+    exit 1
+  }
+  PIP_MAJOR="$(pip_major)"
+  [ -n "$PIP_MAJOR" ] || { echo "ERROR: pip still does not run after ensurepip for $PY; repair that Python and rerun."; exit 1; }
+fi
+if [ "$PIP_MAJOR" -lt 23 ]; then
+  echo "pip $PIP_MAJOR is older than 23 - upgrading it first..."
+  "$PY" -m pip install --upgrade $PIP_BREAK pip 2>/dev/null \
+    || "$PY" -m pip install --upgrade pip \
+    || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
+fi
 # Prefer the [transcribe] extra, but never abort the core install if it
 # cannot build/install on this Python (e.g. no faster-whisper wheel yet
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]==6.4.21" \
-   && ! { echo "Pinned 6.4.21 not installable yet; trying latest [transcribe]..."; \
-          "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code[transcribe]"; }; then
+if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.22" \
+   && ! { echo "Pinned 6.4.22 not installable yet; trying latest [transcribe]..."; \
+          "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install \"reelforge-claude-code[transcribe]\"  (use Python 3.11-3.12, not the one that just failed)"
-  "$PY" -m pip install --upgrade --break-system-packages "reelforge-claude-code==6.4.21" \
-    || "$PY" -m pip install --upgrade --break-system-packages reelforge-claude-code
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.22\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
+  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.22" \
+    || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
 # PATH (user-site or the brew prefix). Persist it in ~/.zprofile
@@ -133,7 +177,8 @@ if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$VIRTUAL_ENV" ]; then
   ZPROFILE="$HOME/.zprofile"
   ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
   EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
-  if ! grep -Fq "$EXPORT_LINE" "$ZPROFILE" 2>/dev/null; then
+  # A COMMENTED-OUT copy of the line does not count as installed.
+  if ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$ZPROFILE" 2>/dev/null; then
     if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$ZPROFILE" 2>/dev/null; then
       echo "Added $SCRIPTS to PATH in ~/.zprofile (new terminal sessions; zsh login shells)."
     else
@@ -141,27 +186,49 @@ if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$VIRTUAL_ENV" ]; then
       echo "  $EXPORT_LINE"
     fi
   fi
-  case ":$PATH:" in
-    *":$SCRIPTS:"*) ;;
-    *) PATH="$SCRIPTS:$PATH"; export PATH; hash -r 2>/dev/null || true ;;
-  esac
 fi
-"$PY" -m reelforge doctor
-if ! command -v reelforge >/dev/null; then
-  echo "ERROR: reelforge installed to $SCRIPTS but does not resolve on PATH;"
-  echo "plugin commands and the MCP server call plain 'reelforge' and would fail."
-  echo "Fix with: export PATH=\"$SCRIPTS:\$PATH\"  (then reopen the app) and rerun."
+# Session PATH: PREPEND segment-exact (also for a venv install, whose
+# bin/ is not persisted) so an older reelforge cannot shadow this one.
+case ":$PATH:" in
+  *":$SCRIPTS:"*)
+    PATH="$SCRIPTS:$(printf '%s' "$PATH" | awk -v RS=: -v ORS=: -v drop="$SCRIPTS" '$0 != drop && $0 != ""' | sed 's/:$//')"
+    ;;
+  *) PATH="$SCRIPTS:$PATH" ;;
+esac
+export PATH; hash -r 2>/dev/null || true
+RESOLVED="$(command -v reelforge || true)"
+EXPECTED="$SCRIPTS/reelforge"
+if [ "$RESOLVED" != "$EXPECTED" ]; then
+  echo "ERROR: reelforge resolves to '${RESOLVED:-<not found>}', not the just-installed $EXPECTED;"
+  echo "an older install is shadowing it on PATH (plugin commands and the MCP"
+  echo "server call plain 'reelforge'). Fix with: export PATH=\"$SCRIPTS:\$PATH\""
+  echo "(then reopen the app) and rerun the installer."
   exit 1
 fi
+INSTALLED_VERSION="$("$EXPECTED" --version)"
+if [ "$INSTALLED_VERSION" != "6.4.22" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.22 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.22; rerun the installer once 6.4.22 is on PyPI so CLI and plugin match."
+else
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.22)."
+fi
+"$EXPECTED" doctor
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
 echo "then:                 /plugin install reelforge-claude-code@reelforge"
 echo "(Plugin commands are namespaced: /reelforge-claude-code:doctor.)"
 echo "Codex Desktop (no plugin): in your own project, register the MCP server globally with:"
-echo "  codex mcp add reelforge -- reelforge mcp"
+echo "  codex mcp add reelforge -- $EXPECTED mcp"
+echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"
+echo "shell PATH or ~/.zprofile, so plain 'reelforge' may not resolve inside it.)"
 echo "and copy AGENTS.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
 echo "IMPORTANT: close and REOPEN Claude Code Desktop / Codex Desktop now. The MCP server"
 echo "calls plain 'reelforge' from the app's PATH, and an already-open app (or one launched"
 echo "from Finder, which may not read ~/.zprofile or see /opt/homebrew/bin) will not find it"
 echo "until it is reopened after this install."
 echo "Then open Claude Code Desktop or Codex Desktop and choose mode 1, 2 or 3."
+if [ -n "$INCOMPLETE" ]; then
+  echo ""
+  echo "INCOMPLETE INSTALL - the CLI works, but these items still need attention:$INCOMPLETE"
+  exit 2
+fi

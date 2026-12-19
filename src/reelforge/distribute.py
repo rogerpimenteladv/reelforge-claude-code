@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from .core import _escape_ass
+from .core import MAX_WORDS, _escape_ass, strip_c0
 
 STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
            "para com por pelo pela se ao aos à às é são foi ser você "
@@ -16,8 +16,10 @@ STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
 def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
               height: int = 1920, accent: str = "&H0000D7FF") -> str:
     """Scene-in-action cover typography as ASS (burn over any frame)."""
-    if not title.strip():
+    if not isinstance(title, str) or not strip_c0(title).strip():
         raise ValueError("cover title must not be empty")
+    if len(title) > 200 or len(subtitle) > 200:
+        raise ValueError("cover title/subtitle too long (cap 200 chars)")
     if not re.fullmatch(r"&H[0-9A-Fa-f]{8}", accent or ""):
         raise ValueError(f"cover accent must be an ASS colour &HXXXXXXXX: {accent!r}")
     from .core import _check_canvas
@@ -71,6 +73,8 @@ def _sanitize_text(text: str, *, cap: int) -> str:
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     if not words:
         raise ValueError("SEO pack needs a non-empty transcript")
+    if len(words) > MAX_WORDS:
+        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
     text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÿ]+", " ",
                   " ".join(w.text for w in words))
     tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÿ]{4,}", text)]
