@@ -502,6 +502,10 @@ def build_render_command(
         loudnorm=loudnorm,
         grade_filter=grade_filter,
     )
+    # Validate paths BEFORE registering a filter script: a refusal
+    # after registration would leak the registry entry/graph.
+    safe_source = _safe_input_path(source)
+    safe_output = _safe_output_path(output)
     command = [
         ffmpeg,
         "-nostdin",
@@ -509,7 +513,7 @@ def build_render_command(
         "-y",
         *local_input_args(),
         "-i",
-        _safe_input_path(source),
+        safe_source,
         *filter_complex_args(graph),
         "-map",
         "[vout]",
@@ -525,7 +529,7 @@ def build_render_command(
         str(crf),
         "-movflags",
         "+faststart",
-        _safe_output_path(output),
+        safe_output,
     ]
     return command
 

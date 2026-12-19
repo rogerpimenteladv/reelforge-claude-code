@@ -138,6 +138,20 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                     elif entry.is_file(follow_symlinks=False) \
                             and Path(entry.name).suffix.lower() \
                             in MEDIA_SUFFIXES:
+                        # Never catalog an asset the render refuses:
+                        # an image-sequence name (frame%03d.mp4) or a
+                        # control character in the file name fails
+                        # validate_local_path at render time, so the
+                        # catalog promised a slot that cannot render.
+                        try:
+                            validate_local_path(
+                                entry.path, label="b-roll asset")
+                        except ValueError as error:
+                            print(f"WARNING: b-roll asset skipped "
+                                  f"(render would refuse it): "
+                                  f"{entry.path!r} ({error})",
+                                  file=sys.stderr)
+                            continue
                         if len(media_paths) >= MAX_CATALOG_ASSETS:
                             raise ValueError(
                                 "b-roll catalog too large "
@@ -184,6 +198,11 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                         or not all(isinstance(t, str)
                                    for t in meta.get("tags", [])):
                     raise ValueError("sidecar tags must be a list of strings")
+                if any(len(t) > 200 for t in meta.get("tags", [])):
+                    # Per-tag cap like title/license: one 1 MiB tag
+                    # otherwise rides verbatim into the catalog JSON.
+                    raise ValueError(
+                        "sidecar tag too long (cap 200 chars per tag)")
                 for field in ("title", "license", "source", "credit"):
                     if field in meta and not isinstance(meta[field], str):
                         raise ValueError(
@@ -520,13 +539,18 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             )
             current = nxt
         graph = ";".join(parts)
-    from .core import filter_complex_args
+    from .core import discard_filter_scripts, filter_complex_args
+    # Validate the output BEFORE registering a filter script, and
+    # unregister it if the length check refuses the command: a
+    # refused build must not leak registry entries/graphs.
+    safe_output = _safe(output)
     command += [
         *filter_complex_args(graph), "-map", "[vout]", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", _safe(output),
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", safe_output,
     ]
     if sum(len(arg) + 3 for arg in command) > 30000:
+        discard_filter_scripts(command)
         raise ValueError(
             "b-roll command exceeds the Windows command-line limit "
             "(~32767 chars) with this many slots/paths; split the "

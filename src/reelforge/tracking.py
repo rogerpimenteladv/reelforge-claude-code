@@ -387,13 +387,16 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         graph += (";[0:a]aresample=48000,"
                   f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000{trim}[aout]")
     from .core import filter_complex_args, local_input_args
+    # Validate paths BEFORE registering a filter script: a refusal
+    # after registration would leak the registry entry/graph.
+    safe_source, safe_output = _safe(source), _safe(output)
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
-               *local_input_args(), "-i", _safe(source),
+               *local_input_args(), "-i", safe_source,
                *filter_complex_args(graph), "-map", "[vout]"]
     if has_audio:
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
-                "-movflags", "+faststart", _safe(output)]
+                "-movflags", "+faststart", safe_output]
     return command
 
 

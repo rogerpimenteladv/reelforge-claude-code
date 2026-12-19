@@ -5,8 +5,12 @@
 # $ErrorActionPreference and restore it in the finally below, on
 # success, return and throw alike, instead of leaving it at "Stop".
 $__reelforgePrevEAP = $ErrorActionPreference
+$__reelforgeSavedPipEnv = $null
 try {
 $ErrorActionPreference = "Stop"
+# Inner try: its finally restores the pip env vars cleared below on
+# every exit path; the outer finally restores $ErrorActionPreference.
+try {
 Write-Host "ReelForge installer" -ForegroundColor Yellow
 
 function Assert-LastExit($step) {
@@ -29,6 +33,35 @@ function Refresh-Path {
         }
     }
     $env:Path = $parts -join ";"
+}
+# PIP_REQUIRE_VIRTUALENV / PIP_USER / PYTHONNOUSERSITE inherited from
+# the user's environment silently break this install (pip refuses a
+# non-venv install, forces --user inside a venv, or disables the user
+# site pip is installing into) with no hint why. Save and clear them
+# for the installer's own pip invocations only, then
+# restore them exactly (unset stays unset) -- under `irm ... | iex`
+# the user's session must end up as it started, throw paths included.
+function Clear-InstallerPipEnv {
+    $saved = @{}
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE")) {
+        if (Test-Path "Env:$name") {
+            $saved[$name] = (Get-Item "Env:$name").Value
+            Remove-Item "Env:$name"
+        } else {
+            $saved[$name] = $null
+        }
+    }
+    return $saved
+}
+function Restore-InstallerPipEnv($saved) {
+    if (-not $saved) { return }
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE")) {
+        if ($null -eq $saved[$name]) {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item "Env:$name" $saved[$name]
+        }
+    }
 }
 function Test-Python($exe, $prefixArgs) {
     # Validate by executing: a real Microsoft Store Python passes, the
@@ -80,12 +113,19 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     # Retry decision by EXECUTION, not existence: a broken shim/stub
     # passes Get-Command but does not run, and must still trigger the
     # no-scope retry. Python is verified as a real 3.11+ interpreter.
+    # $verifyCommand may name SEVERAL binaries (ffmpeg AND ffprobe):
+    # the no-scope retry must fire when ANY of them does not run --
+    # verifying ffmpeg alone let a missing ffprobe skip the retry
+    # and fail later with no second chance.
     $verifyRuns = $false
     if ($verifyCommand -eq "python") {
         $verifyRuns = [bool](Get-RealPython)
     } elseif ($verifyCommand) {
-        $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
-        $verifyRuns = Test-ToolRuns $verifyCommand $verifyArgs
+        $verifyRuns = $true
+        foreach ($verifyCommand in @($verifyCommand)) {
+            $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
+            if (-not (Test-ToolRuns $verifyCommand $verifyArgs)) { $verifyRuns = $false }
+        }
     }
     if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns) {
         # --scope user is not supported by every package/installer:
@@ -176,7 +216,7 @@ if ($python -and -not $isVenv) {
 if (-not (Test-ToolRuns "ffmpeg" @("-version")) -or
     -not (Test-ToolRuns "ffprobe" @("-version"))) {
     Write-Host "Missing FFmpeg/FFprobe - installing via winget (once)..." -ForegroundColor Cyan
-    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg" "user" "ffmpeg"
+    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg" "user" @("ffmpeg", "ffprobe")
     $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Test-ToolRuns $_ @("-version")) })
     if ($missing.Count -gt 0) {
         throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
@@ -204,6 +244,7 @@ function Get-PipMajor {
         return $null
     } catch { return $null } finally { $ErrorActionPreference = $prev }
 }
+$__reelforgeSavedPipEnv = Clear-InstallerPipEnv
 $pipMajor = Get-PipMajor
 if ($null -eq $pipMajor) {
     $prevEAP = $ErrorActionPreference
@@ -222,9 +263,9 @@ if ($pipMajor -lt 23) {
 }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.32"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.33"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.32 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.33 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
@@ -232,10 +273,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
     $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-    & $python @pipArgs "reelforge-claude-code==6.4.32"
+    & $python @pipArgs "reelforge-claude-code==6.4.33"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }
+Restore-InstallerPipEnv $__reelforgeSavedPipEnv
+$__reelforgeSavedPipEnv = $null
 # pip --user puts reelforge.exe in the user Scripts folder, which is often
 # NOT on PATH: add it persistently (user scope) and to this session.
 if ($isVenv) {
@@ -314,11 +357,11 @@ if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
 $installedVersion = (& $expectedExe --version)
 Assert-LastExit "reelforge --version"
 $installedVersion = "$installedVersion".Trim()
-if ($installedVersion -ne "6.4.32") {
-    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.32 (CLI/plugin skew)." -ForegroundColor Yellow
-    $incomplete += "CLI version $installedVersion != plugin pin 6.4.32; rerun the installer once 6.4.32 is on PyPI so CLI and plugin match."
+if ($installedVersion -ne "6.4.33") {
+    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.33 (CLI/plugin skew)." -ForegroundColor Yellow
+    $incomplete += "CLI version $installedVersion != plugin pin 6.4.33; rerun the installer once 6.4.33 is on PyPI so CLI and plugin match."
 } else {
-    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.32)." -ForegroundColor Green
+    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.33)." -ForegroundColor Green
 }
 # Capture the doctor exit instead of throwing on it: the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -350,6 +393,9 @@ if ($incomplete.Count -gt 0) {
     if ($PSCommandPath) { exit 2 }
     $global:LASTEXITCODE = 2
     return
+}
+} finally {
+    Restore-InstallerPipEnv $__reelforgeSavedPipEnv
 }
 } finally {
     $ErrorActionPreference = $__reelforgePrevEAP

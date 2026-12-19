@@ -13,7 +13,9 @@ class Plugin6426(unittest.TestCase):
     def test_no_dead_write_glob_permission_rules(self):
         for path in (ROOT / ".claude").rglob("*.md"):
             text = path.read_text(encoding="utf-8")
-            self.assertNotIn("Write(", text, str(path))
+            # v6.4.33: Write is a granted tool now; scoped notation only.
+            for m in __import__("re").finditer(r"Write\(([^)]*)\)", text):
+                self.assertIn(m.group(1), ("work/**", "output/**"), str(path))
             self.assertNotIn("Glob(", text, str(path))
 
     def test_mcp_scope_user_and_shadow_warning(self):

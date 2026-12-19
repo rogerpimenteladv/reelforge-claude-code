@@ -27,7 +27,7 @@ Then reopen PowerShell and Claude Code Desktop so both see the new
 PATH, and only then clone the repo or add the plugin marketplace.
 
 If you already have this clone (so Git is present), the setup script
-checks Python/FFmpeg first and installs only with your explicit
+checks Git/Python/FFmpeg first and installs only with your explicit
 `-Install` flag:
 
 ```powershell
@@ -35,7 +35,8 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1
 powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
 ```
 
-`-Install` uses winget (`Python.Python.3.12`, `Gyan.FFmpeg`), creates
+`-Install` uses winget to install whatever is missing (`Git.Git`,
+`Python.Python.3.12`, `Gyan.FFmpeg`), creates
 `.venv`, installs ReelForge into it (trying the `[transcribe]` extra,
 falling back to the core package with a warning) and runs
 `reelforge doctor`. Note the PATH consequence: the CLI then lives at

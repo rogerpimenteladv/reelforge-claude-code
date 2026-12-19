@@ -94,12 +94,19 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     # Retry decision by EXECUTION, not existence: a broken shim/stub
     # passes Get-Command but does not run, and must still trigger the
     # no-scope retry. Python is verified as a real 3.11+ interpreter.
+    # $verifyCommand may name SEVERAL binaries (ffmpeg AND ffprobe):
+    # the no-scope retry must fire when ANY of them does not run --
+    # verifying ffmpeg alone let a missing ffprobe skip the retry
+    # and fail later with no second chance.
     $verifyRuns = $false
     if ($verifyCommand -eq "python") {
         $verifyRuns = [bool](Get-RealPython)
     } elseif ($verifyCommand) {
-        $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
-        $verifyRuns = Test-ToolRuns $verifyCommand $verifyArgs
+        $verifyRuns = $true
+        foreach ($verifyCommand in @($verifyCommand)) {
+            $verifyArgs = if ($verifyCommand -in @("ffmpeg", "ffprobe")) { @("-version") } else { @("--version") }
+            if (-not (Test-ToolRuns $verifyCommand $verifyArgs)) { $verifyRuns = $false }
+        }
     }
     if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns) {
         Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
@@ -119,6 +126,34 @@ function Get-PythonVersion($exe) {
     return $null
 }
 
+# PIP_REQUIRE_VIRTUALENV / PIP_USER / PYTHONNOUSERSITE inherited from
+# the user's environment silently break this install (pip refuses a
+# non-venv install, forces --user inside a venv, or disables the user
+# site pip is installing into) with no hint why. Save and clear them
+# for the installer's own pip invocations only, then
+# restore them exactly (unset stays unset) (throw paths included, via the finally below).
+function Clear-InstallerPipEnv {
+    $saved = @{}
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE")) {
+        if (Test-Path "Env:$name") {
+            $saved[$name] = (Get-Item "Env:$name").Value
+            Remove-Item "Env:$name"
+        } else {
+            $saved[$name] = $null
+        }
+    }
+    return $saved
+}
+function Restore-InstallerPipEnv($saved) {
+    if (-not $saved) { return }
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE")) {
+        if ($null -eq $saved[$name]) {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item "Env:$name" $saved[$name]
+        }
+    }
+}
 function Test-ToolRuns($name, $versionArgs) {
     # Existence is not enough: a broken shim/stub on PATH passes
     # Get-Command but fails when run. Validate by executing --version.
@@ -273,7 +308,7 @@ if (-not $hasPython) {
 }
 if (-not $hasFfmpeg -or -not $hasFfprobe) {
     Write-Host "Installing FFmpeg..."
-    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg" "user" "ffmpeg"
+    $wingetExit = Install-WithWinget "Gyan.FFmpeg" "FFmpeg" "user" @("ffmpeg", "ffprobe")
     $missing = @(@("ffmpeg", "ffprobe") | Where-Object { -not (Test-ToolRuns $_ @("-version")) })
     if ($missing.Count -gt 0) {
         throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun with -Install; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
@@ -282,6 +317,7 @@ if (-not $hasFfmpeg -or -not $hasFfprobe) {
 }
 
 $doctorExit = 0
+$savedPipEnv = $null
 Push-Location $RepoRoot
 try {
     $venvOk = $false
@@ -335,6 +371,7 @@ try {
     }
     # Upgrade pip ONLY when absent or older than 23; ensurepip failure
     # is propagated, never swallowed.
+    $savedPipEnv = Clear-InstallerPipEnv
     $prevEAP = $ErrorActionPreference
     try { $ErrorActionPreference = "Continue"; $pipOut = & ".venv\Scripts\python.exe" -m pip --version 2>$null; $pipExit = $LASTEXITCODE }
     catch { $pipExit = 1 } finally { $ErrorActionPreference = $prevEAP }
@@ -360,6 +397,8 @@ try {
         & ".venv\Scripts\python.exe" -m pip install -e .
         Assert-LastExit "pip install -e . (core fallback)"
     }
+    Restore-InstallerPipEnv $savedPipEnv
+    $savedPipEnv = $null
     Write-Host "`nRunning reelforge doctor:"
     # Capture the doctor exit instead of throwing on it: the closing
     # instructions and the INCOMPLETE summary below must still print.
@@ -371,6 +410,7 @@ try {
         $doctorExit = 1
     }
 } finally {
+    Restore-InstallerPipEnv $savedPipEnv
     Pop-Location
 }
 

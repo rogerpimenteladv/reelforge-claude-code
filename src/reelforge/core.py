@@ -41,8 +41,8 @@ _C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f"
 _UMASK_LOCK = threading.Lock()
 _WINDOWS_RESERVED = (
     {"con", "prn", "aux", "nul", "conin$", "conout$"}
-    | {f"com{i}" for i in range(1, 10)}
-    | {f"lpt{i}" for i in range(1, 10)}
+    | {f"com{i}" for i in range(0, 10)}
+    | {f"lpt{i}" for i in range(0, 10)}
     # Superscript-digit device aliases Windows also reserves.
     | {f"com{c}" for c in "¹²³"}
     | {f"lpt{c}" for c in "¹²³"}
@@ -310,6 +310,20 @@ def filter_complex_args(graph: str) -> list[str]:
                  / f"reelforge-filter-{secrets.token_hex(16)}.txt")
     _FILTER_SCRIPTS[script] = graph
     return ["-filter_complex_script", script]
+
+
+def discard_filter_scripts(command: list[str]) -> None:
+    """Unregister pending filter scripts a refused command referenced.
+
+    A builder that registers a graph and then rejects its own command
+    (Windows command-line length, bad output path) must not leak the
+    registry entry: leaked entries accumulate toward
+    MAX_PENDING_FILTER_SCRIPTS and retain whole graphs forever.
+    Only pending entries are dropped; materialized files belong to
+    cleanup_filter_scripts."""
+    for index, arg in enumerate(command[:-1]):
+        if arg == "-filter_complex_script":
+            _FILTER_SCRIPTS.pop(str(command[index + 1]), None)
 
 
 def materialize_filter_scripts(command: list[str]) -> list[str]:
@@ -627,9 +641,15 @@ def plan_keep_segments(
     ``max_gap``. ``padding`` of breathing room is kept on both sides of
     every cut so speech never sounds clipped.
     """
-    ordered = sorted(words, key=lambda word: (word.start, word.end))
-    if len(ordered) > MAX_WORDS:
-        raise ValueError(f"too many words: {len(ordered)} (cap {MAX_WORDS})")
+    # Collect with the cap DURING iteration: sorted(words) consumed a
+    # hostile/endless iterable whole before the cap could fire.
+    collected: list[Word] = []
+    for word in words:
+        collected.append(word)
+        if len(collected) > MAX_WORDS:
+            raise ValueError(
+                f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    ordered = sorted(collected, key=lambda word: (word.start, word.end))
     if not ordered:
         raise ValueError("cannot plan an edit without words")
     if any(isinstance(v, bool) or not isinstance(v, (int, float))
@@ -813,20 +833,31 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
     Bisect over segment ends with prefix offsets: O((words+segments)
     log segments), never the old words x segments scan (200k words
     against a many-cut EDL was quadratic). Segments are taken in
-    chronological order, as segments_from_edl returns them."""
-    ordered = sorted(segments, key=lambda seg: (seg.start, seg.end))
+    chronological order, as segments_from_edl returns them.
+    Overlapping segments are refused (as segments_from_edl refuses
+    them): they make ends non-monotonic, the mapping ambiguous, and
+    the old first-overlap fallback scan quadratic."""
+    collected_segments: list[Segment] = []
+    for segment in segments:
+        collected_segments.append(segment)
+        if len(collected_segments) > MAX_SEGMENTS:
+            raise ValueError(
+                f"too many segments: >{MAX_SEGMENTS} "
+                f"(cap {MAX_SEGMENTS})")
+    ordered = sorted(collected_segments,
+                     key=lambda seg: (seg.start, seg.end))
+    for previous, current in zip(ordered, ordered[1:]):
+        if current.start < previous.end:
+            raise ValueError(
+                f"segments overlap ({previous.start}-{previous.end}s "
+                f"and {current.start}-{current.end}s); overlapping "
+                "cuts make caption remapping ambiguous")
     ends = [seg.end for seg in ordered]
     offsets: list[float] = []
     running = 0.0
     for seg in ordered:
         offsets.append(running)
         running += seg.duration
-    # Overlapping segments make ends non-monotonic and the mapping
-    # ambiguous (segments_from_edl refuses them); keep the original
-    # first-overlap scan for that pathological direct-API case only.
-    overlapping = any(
-        current.start < previous.end
-        for previous, current in zip(ordered, ordered[1:]))
     remapped: list[Word] = []
     count = 0
     for word in words:
@@ -838,13 +869,10 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
         # and ends inside a removed pause is still heard (partly), so
         # it keeps its caption clipped to the segment instead of
         # vanishing; same for a word starting inside the pause.
-        if overlapping:
-            candidates = range(len(ordered))
-        else:
-            # First segment ending after the word starts is the only
-            # one that can overlap it (non-overlapping, sorted).
-            first = bisect.bisect_right(ends, word.start)
-            candidates = range(first, min(first + 1, len(ordered)))
+        # First segment ending after the word starts is the only
+        # one that can overlap it (non-overlapping, sorted).
+        first = bisect.bisect_right(ends, word.start)
+        candidates = range(first, min(first + 1, len(ordered)))
         for index in candidates:
             segment = ordered[index]
             if word.end > segment.start and word.start < segment.end:
@@ -934,8 +962,12 @@ def _escape_srt(text: str) -> str:
     # transcript must not smuggle formatting into the caption file.
     cleaned = re.sub(r"[\r\n\t]+", " ", strip_c0(text))
     # Also neutralise ASS override blocks ({\an8} repositions the
-    # caption in SRT players that honour them).
-    return (cleaned.replace("\\", "\\").replace("{", "\\{")
+    # caption in SRT players that honour them) and ASS text escapes
+    # (\N/\n/\h): a literal backslash from the transcript becomes
+    # U+29F5, which renders as a backslash-like glyph but can never
+    # start a formatting sequence. (The old replace("\\", "\\")
+    # was a no-op.)
+    return (cleaned.replace("\\", "\u29f5").replace("{", "\\{")
             .replace("}", "\\}").replace("&", "&amp;")
             .replace("<", "&lt;").replace(">", "&gt;"))
 
@@ -984,9 +1016,15 @@ def _validate_font(font: str) -> str:
 
 
 def _escape_ass(text: str) -> str:
+    # A literal backslash from the transcript must never start an
+    # ASS sequence: backslash-N/n/h are line-break/hard-space formatting
+    # in libass and doubling the backslash does not reliably stop
+    # that. U+29F5 renders backslash-like but is inert. Braces are
+    # escaped after, so a transcript backslash-brace stays literal
+    # too; only real CR/LF becomes the intended line break.
     return (
         strip_c0(text).replace("\t", " ")
-        .replace("\\", "\\\\")
+        .replace("\\", "\u29f5")
         .replace("{", "\\{")
         .replace("}", "\\}")
         .replace("\r\n", "\\N")
@@ -994,6 +1032,61 @@ def _escape_ass(text: str) -> str:
         .replace("\n", "\\N")
     )
 
+
+def _fit_fs(text: str, base: int, avail_px: float,
+            factor: float = 0.62) -> int:
+    """Font size that keeps one unwrapped line inside avail_px
+    (WrapStyle 2 never wraps; a capped-but-long line at full size
+    renders off the canvas edge). Floor 18: below that text is
+    unreadable, so callers wrap instead of shrinking further."""
+    n = max(len(text), 1)
+    return max(18, min(base, int(avail_px / (n * factor))))
+
+
+
+def _caption_event_text(group: list[Word], active_index: int | None, *,
+                        primary: str, accent: str, size: int,
+                        width: int) -> str:
+    """One caption event's text, shrunk/wrapped to stay on canvas.
+
+    WrapStyle 2 never wraps and the style font is fixed, so a single
+    long word (40 chars at fs64 on a 1080 canvas) rendered off both
+    edges. Shrink this event with a font-size tag first; when even the readable
+    floor (18) cannot fit the line, wrap between words and hard-break
+    a word longer than a whole line."""
+    texts = [word.text.upper() for word in group]
+    plain = " ".join(texts)
+    avail = max(1, width - 140)  # style MarginL/MarginR are 70 each
+    fs = _fit_fs(plain, size, avail)
+    if len(plain) * 0.62 * fs <= avail:
+        parts = []
+        for position, text in enumerate(texts):
+            escaped = _escape_ass(text)
+            if position == active_index:
+                parts.append(f"{{\\c{accent}}}{escaped}{{\\c{primary}}}")
+            else:
+                parts.append(escaped)
+        prefix = f"{{\\fs{fs}}}" if fs < size else ""
+        return prefix + " ".join(parts)
+    capacity = max(1, int(avail / (18 * 0.62)))
+    lines: list[str] = []
+    line, line_len = "", 0
+    for position, text in enumerate(texts):
+        chunks = [text[i:i + capacity]
+                  for i in range(0, len(text), capacity)] or [""]
+        for chunk_index, chunk in enumerate(chunks):
+            separator = "" if chunk_index or not line else " "
+            if line and line_len + len(separator) + len(chunk) > capacity:
+                lines.append(line)
+                line, line_len, separator = "", 0, ""
+            escaped = _escape_ass(chunk)
+            if position == active_index:
+                escaped = f"{{\\c{accent}}}{escaped}{{\\c{primary}}}"
+            line += separator + escaped
+            line_len += len(separator) + len(chunk)
+    if line or not lines:
+        lines.append(line)
+    return "{\\fs18}" + "\\N".join(lines)
 
 def to_ass(
     words: Iterable[Word],
@@ -1037,23 +1130,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for group in groups:
         if highlight:
             for index, active in enumerate(group):
-                parts = []
-                for position, word in enumerate(group):
-                    text = _escape_ass(word.text.upper())
-                    if position == index:
-                        parts.append(f"{{\\c{accent}}}{text}{{\\c{primary}}}")
-                    else:
-                        parts.append(text)
                 # Zero-duration word: ASS would render nothing (and some
                 # players drop the event); hold it one centisecond.
                 end = max(active.end, active.start + 0.01)
+                text = _caption_event_text(
+                    group, index, primary=primary, accent=accent,
+                    size=size, width=width)
                 events.append(
                     "Dialogue: 0,"
                     f"{ass_timestamp(active.start)},{ass_timestamp(end)},"
-                    f"ReelForge,,0,0,0,,{' '.join(parts)}"
+                    f"ReelForge,,0,0,0,,{text}"
                 )
         else:
-            text = " ".join(_escape_ass(word.text.upper()) for word in group)
+            text = _caption_event_text(
+                group, None, primary=primary, accent=accent,
+                size=size, width=width)
             end = max(max(w.end for w in group), group[0].start + 0.01)
             events.append(
                 "Dialogue: 0,"

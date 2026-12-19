@@ -1,5 +1,37 @@
 # Changelog
 
+## 6.4.33
+
+- Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.32
+  — main = release = PyPI, verified live; CI #67 red, same known
+  cause: hardened local workflows cannot be pushed through the
+  GitHub integration (no workflows permission) while guard tests
+  require them on the remote; Publish #36 green on the old workflow;
+  dependabot PRs #6/#7/#8 open). Code 9+1: long words shrink/wrap
+  inside ASS + kinetic canvas (counter/callout too), filter-script
+  registry no longer leaks on over-long command refusal, b-roll scan
+  skips assets the render refuses + sidecar tag length cap, MCP
+  returns deep copies (tools/list, ecosystem modes), retakes rejects
+  forged source_duration naming the field, literal backslash in
+  transcripts neutralized (no ASS \N injection via SRT/ASS/kinetic),
+  COM0/LPT0 reserved on Windows, plan_keep_segments caps during
+  iteration + remap_words segment cap/overlap refusal (no quadratic
+  fallback), --render-timeout refused with --dry-run, dead imports.
+  Dashboard 8: Codex trusted-project note in clone route, builder
+  prompt spacing/capitalization, EN copy-feedback for style chips +
+  demo state, aria-live search counts, copy fallback restores focus,
+  FAQ requirements (Python 3.11+ + FFmpeg on PATH), punch-in x
+  tracking warning, installer card lists Git. Docs 2: --render-timeout
+  scope is ten subcommands (transcribe: audio extraction only, not
+  Whisper inference) in ARCHITECTURE + both READMEs, Git in the
+  Windows Setup guide. Plugin 5: install.sh persists Homebrew
+  shellenv, no longer shadows ~/.profile with a new ~/.bash_profile
+  (fish XDG respected), winget retry verifies ffprobe too, pip env
+  vars (PIP_REQUIRE_VIRTUALENV/PIP_USER/PYTHONNOUSERSITE) neutralized
+  for installer pip calls, editor/cinema/voice agents get Write.
+  Guards tests/test_audit_6433_{code,dashboard,docs,plugin}.py;
+  793 tests.
+
 ## 6.4.32
 
 - Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.31

@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.32</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.33</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -257,8 +257,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.32</b>', HTML)
-        self.assertIn('(repo 6.4.32)', HTML)
+        self.assertIn('<b>6.4.33</b>', HTML)
+        self.assertIn('(repo 6.4.33)', HTML)
 
 
 if __name__ == "__main__":

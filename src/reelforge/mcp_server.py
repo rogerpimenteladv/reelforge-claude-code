@@ -8,6 +8,7 @@ heavy operation.
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
 from typing import Any
@@ -102,7 +103,10 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
             mode = 0
         if isinstance(mode, bool) or not isinstance(mode, int) or mode not in (0, 1, 2, 3):
             raise ValueError(f"mode must be an integer 0-3: {mode!r}")
-        return eco.onboard_plan(mode) if mode else {"modes": eco.MODES, "catalog": eco.catalog()}
+        # Deep copy: returning eco.MODES itself let a caller mutate
+        # the shared registry for every later request.
+        return eco.onboard_plan(mode) if mode else {
+            "modes": copy.deepcopy(eco.MODES), "catalog": eco.catalog()}
     if name == "reelforge_benchmark":
         return benchmark_report()
     if name == "reelforge_styles":
@@ -178,7 +182,9 @@ def handle(request: Any) -> dict[str, Any] | None:
                   "serverInfo": {"name": "reelforge-claude-code",
                                  "version": __import__("reelforge").__version__}}
     elif method == "tools/list":
-        result = {"tools": TOOLS}
+        # Deep copy: the caller must not mutate the shared TOOLS
+        # registry (nested inputSchema included) for later requests.
+        result = {"tools": copy.deepcopy(TOOLS)}
     elif method == "tools/call":
         params = request.get("params", {})
         if not isinstance(params, dict):

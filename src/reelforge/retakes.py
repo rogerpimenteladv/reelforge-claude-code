@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import bisect
-import bisect
 import difflib
 import math
 from collections import Counter
@@ -272,13 +271,25 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     for i, segment in enumerate(kept):
         segment["index"] = i
     edited = sum(s["duration"] for s in kept)
-    source_duration = edl.get("source_duration", edited)
-    if isinstance(source_duration, bool) \
-            or not isinstance(source_duration, (int, float)) \
-            or not _finite(source_duration) or source_duration <= 0:
+    # A present-but-forged source_duration ("x", NaN, bool, <= 0)
+    # must be refused naming the field: silently substituting
+    # `edited` for the arithmetic still preserved the forged value
+    # verbatim in the returned EDL via **edl.
+    if "source_duration" in edl:
+        source_duration = edl["source_duration"]
+        if isinstance(source_duration, bool) \
+                or not isinstance(source_duration, (int, float)) \
+                or not _finite(source_duration) \
+                or source_duration <= 0:
+            raise ValueError(
+                f"EDL source_duration must be a finite number > 0: "
+                f"{source_duration!r}")
+        source_duration = float(source_duration)
+    else:
         source_duration = edited
     return {
         **edl, "segments": kept,
+        "source_duration": round(source_duration, 3),
         "edited_duration": round(edited, 3),
         "removed_duration": round(
             max(0.0, float(source_duration) - edited), 3),

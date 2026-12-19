@@ -8,7 +8,7 @@ a self-contained HTML5 canvas player and an FFmpeg filtergraph render.
 No third-party footage, text or assets are used.
 """
 from __future__ import annotations
-import html, json, math, os, re, shutil, sys
+import html, json, math, re, shutil, sys
 from pathlib import Path
 from dataclasses import dataclass, asdict
 

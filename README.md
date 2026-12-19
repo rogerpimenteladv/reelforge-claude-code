@@ -201,8 +201,12 @@ not like, you edit one number and re-render. That is the whole point:
   (1920×1080), square and portrait, with cover / contain / blur-fill
   framing.
 - **Bounded renders** — every FFmpeg render runs under a timeout
-  (default 6 hours; `--render-timeout SECONDS` on the rendering
-  commands) so a stuck FFmpeg cannot pin the CLI forever.
+  (default 6 hours; `--render-timeout SECONDS` on the ten commands
+  that run FFmpeg: `extract-audio`, `render`, `preview`,
+  `transcribe`, `batch`, `broll`, `tracking`, `mix`, `approval`
+  and `cinema`) so a stuck FFmpeg cannot pin the CLI forever. On
+  `transcribe` it bounds only the FFmpeg audio extraction, not the
+  Whisper inference.
 - **Loudness normalization** to −14 LUFS and an optional gold progress
   bar, burned in by FFmpeg.
 - **Claude Code + Codex native** — Claude Code Desktop loads the
@@ -393,10 +397,10 @@ tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s 
 
 ## Honest status
 
-ReelForge is at **v6.4.32 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.33 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (747 unit tests. Note: the
+render, verify — works and is tested (793 unit tests. Note: the
 GitHub CI badge is currently red (runs #64-#67) not because the
 smokes fail, but because the guard tests require hardened workflow
 files that the publishing integration cannot push (no workflows

@@ -12,7 +12,7 @@ import math
 import re
 from typing import Iterable
 
-from .core import MAX_WORDS, Word, ass_timestamp, strip_c0
+from .core import MAX_WORDS, Word, _fit_fs, ass_timestamp, strip_c0
 
 
 def _finite(value) -> bool:
@@ -35,8 +35,10 @@ def _require_text(value: object, label: str) -> str:
 
 
 def _esc(text: str) -> str:
+    # Literal backslash -> U+29F5 (inert, backslash-like): a
+    # transcript backslash-N/n/h must not become ASS formatting.
     return (strip_c0(text).replace("\t", " ")
-            .replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+            .replace("\\", "\u29f5").replace("{", "\\{").replace("}", "\\}")
             .replace("\r\n", "\\N").replace("\r", "\\N").replace("\n", "\\N"))
 
 
@@ -85,15 +87,6 @@ def format_pt_br(value: float, decimals: int = 0) -> str:
         value = 0.0  # never "-0" / "-0,00" (counter first frame)
     text = f"{value:,.{decimals}f}"  # en-US grouping first
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
-
-
-def _fit_fs(text: str, base: int, avail_px: float,
-            factor: float = 0.62) -> int:
-    """Font size that keeps one unwrapped line inside avail_px
-    (WrapStyle 2 never wraps; a capped-but-long line at full size
-    renders off the canvas edge)."""
-    n = max(len(text), 1)
-    return max(18, min(base, int(avail_px / (n * factor))))
 
 
 def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
@@ -167,8 +160,11 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
         value = target * progress
         text = f"{prefix}{format_pt_br(value, decimals)}{suffix}"
         scale = 100 + int(18 * math.sin(math.pi * i / steps))
+        # Fixed Kinetic fs92 cut a long prefix/number/suffix off the
+        # canvas; shrink per event (118% pop scale included).
+        number_fs = _fit_fs(text, 92, (width - 80) / 1.18)
         lines.append(_event(4, t0, t1, "Kinetic",
-                            rf"{{\an5\pos({cx},{cy})\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
+                            rf"{{\an5\pos({cx},{cy})\fs{number_fs}\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
     label_fs = _fit_fs(label, 38, width - 80, factor=0.55)
     lines.append(_event(4, start, start + duration + 1.2, "MotionSmall",
                         rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)\fs{label_fs}}}" + _esc(label.upper())))
@@ -256,8 +252,14 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     from .core import _wrap_ass_lines
     callout_text = _wrap_ass_lines(
         text.upper(), max_chars=28, max_lines=3, label="callout text")
+    # A single long word survives wrapping whole; shrink so the
+    # longest line fits between the label centre and the nearer edge.
+    longest = max(len(line) for line in text.upper().split())
+    longest = max(longest, min(len(text), 28))
+    avail = max(1.0, 2 * min(cx, width - cx) - 40)
+    callout_fs = _fit_fs("x" * longest, 38, avail, factor=0.55)
     lines.append(_event(4, start, start + duration, "MotionSmall",
-                        rf"{{\an5\pos({cx},{cy + 130})\fad(250,250)\bord3}}" + callout_text))
+                        rf"{{\an5\pos({cx},{cy + 130})\fad(250,250)\bord3\fs{callout_fs}}}" + callout_text))
     return "\n".join(lines) + "\n"
 
 
@@ -304,7 +306,29 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
             continue
         emphatic = clean.lower().strip(".,!?…") in EMPHASIS or bool(re.search(r"\d", clean))
         color = GOLD if emphatic else WHITE
-        size = 118 if emphatic else 92
+        base_size = 118 if emphatic else 92
+        # Fixed fs92/118 cut a long word off both canvas edges
+        # (WrapStyle 2 never wraps): shrink this event to the width
+        # its style actually leaves (pop scale / centre offset), and
+        # hard-break a word that cannot fit even at the floor.
+        if style == "impact":
+            avail = (width - 80) / 1.12  # pop scale reaches 112%
+        elif style == "cascade":
+            avail = width - 80 - 2 * int(width * 0.16)
+        elif style == "orbit":
+            avail = width - 80 - 2 * int(width * 0.24)
+        else:
+            avail = width - 80
+        display = clean.upper()
+        size = _fit_fs(display, base_size, avail)
+        if len(display) * 0.62 * size > avail:
+            capacity = max(1, int(avail / (18 * 0.62)))
+            display = "\\N".join(
+                _esc(display[j:j + capacity])
+                for j in range(0, len(display), capacity))
+            size = 18
+        else:
+            display = _esc(display)
         end = max(word.end, word.start + 0.28)
         if style == "impact":
             angle = (-4, 3, -2, 4)[i % 4] if emphatic else 0
@@ -323,7 +347,7 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
                     rf"\frz{int(math.degrees(theta) / 6)}\fad(60,140)")
         else:
             tags = rf"\an5\pos({cx},{cy})\fs{size}\c{color}\fad(160,180)"
-        lines.append(_event(5, word.start, end, "Kinetic", "{" + tags + "}" + _esc(clean.upper())))
+        lines.append(_event(5, word.start, end, "Kinetic", "{" + tags + "}" + display))
     return "\n".join(lines) + "\n"
 
 

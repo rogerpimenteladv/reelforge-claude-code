@@ -216,8 +216,12 @@ ponto: **a timeline é código.**
   YouTube (1920×1080), quadrado e retrato, com enquadramento cover,
   contain ou blur.
 - **Render com teto de tempo** — todo render FFmpeg roda sob um
-  timeout (padrão 6 horas; `--render-timeout SEGUNDOS` nos comandos
-  que renderizam), para um FFmpeg travado não prender o CLI para sempre.
+  timeout (padrão 6 horas; `--render-timeout SEGUNDOS` nos dez
+  comandos que rodam FFmpeg: `extract-audio`, `render`, `preview`,
+  `transcribe`, `batch`, `broll`, `tracking`, `mix`, `approval`
+  e `cinema`), para um FFmpeg travado não prender o CLI para
+  sempre. Em `transcribe`, ele cobre só a extração de áudio pelo
+  FFmpeg, não a inferência do Whisper.
 - **Normalização de loudness** para −14 LUFS e barra de progresso
   dourada opcional, queimada pelo FFmpeg.
 - **Nativo para Claude Code e Codex Desktop** — no Claude Code, o
@@ -419,7 +423,7 @@ tests/                Testes unitários (PYTHONPATH=src python -m unittest disco
 
 ## Status honesto
 
-O ReelForge está na **v6.4.32**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 747 testes passando.
+O ReelForge está na **v6.4.33**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 793 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

@@ -28,7 +28,7 @@ source ─────────────► metadata ───────
   text-write helper; covered by the unit suite.
 - `reelforge.ffmpeg_tools` — ffprobe inspection and filter-graph
   construction (trim/concat, framing, subtitles, progress bar,
-  loudnorm). Commands are argument lists; the FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print theirs with `--dry-run` (preview/approval extract frames directly) and run under `--render-timeout` (default 6 hours) so a stuck FFmpeg cannot pin the CLI forever.
+  loudnorm). Commands are argument lists; the FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print theirs with `--dry-run` (preview/approval extract frames directly). Ten subcommands accept `--render-timeout` (default 6 hours) — extract-audio/render/preview/transcribe/batch/broll/tracking/mix/approval/cinema — so a stuck FFmpeg cannot pin the CLI forever; on `transcribe` it bounds only the FFmpeg audio extraction, not the Whisper inference.
 - `reelforge.cli` — the `reelforge` command (34 subcommands):
   `doctor`, `init`, `probe`, `extract-audio`, `plan`, `captions`,
   `render`, `analyze`, `prompts`, `title`, `preview`, `transcribe`,

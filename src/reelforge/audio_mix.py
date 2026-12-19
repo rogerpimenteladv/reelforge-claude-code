@@ -197,11 +197,16 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     if not has_audio:
         # Looping music must never outlive the (silent) base video.
         command += ["-shortest"] if duration is None else ["-t", f"{duration:.3f}"]
-    from .core import filter_complex_args
+    from .core import discard_filter_scripts, filter_complex_args
+    # Validate the output BEFORE registering a filter script, and
+    # unregister it if the length check refuses the command: a
+    # refused build must not leak registry entries/graphs.
+    safe_output = _safe(output)
     command += [*filter_complex_args(graph), "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart", _safe(output)]
+                "-movflags", "+faststart", safe_output]
     if sum(len(arg) + 3 for arg in command) > 30000:
+        discard_filter_scripts(command)
         raise ValueError(
             "mix command exceeds the Windows command-line limit "
             "(~32767 chars) with this many cues/paths; reduce cues "

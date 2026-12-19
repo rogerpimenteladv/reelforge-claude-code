@@ -141,7 +141,10 @@ class PluginTests(unittest.TestCase):
             self.assertNotRegex(text, r", Glob\n", path.name)
             self.assertIn("Read(input/**)", text, path.name)
             self.assertNotIn("Glob(", text, path.name)
-            self.assertNotIn("Write(", text, path.name)
+            # v6.4.33: Write granted to editor/cinema/voice agents; only
+            # scoped work/output notation may appear, never a bare Write(.
+            for m in __import__("re").finditer(r"Write\(([^)]*)\)", text):
+                self.assertIn(m.group(1), ("work/**", "output/**"), path.name)
 
     def test_install_sh_venv_ffmpeg_and_quoting(self):
         sh = read("install.sh")

@@ -5,10 +5,15 @@ set -e
 # installed but NOT on PATH: probe the two standard prefixes and put
 # the brew prefix on this session's PATH before checking anything.
 BREW=""
+BREW_BIN=""
+# PATH as inherited, BEFORE find_brew prepends the brew prefix for
+# this session: persistence below must judge the profile against
+# what a NEW terminal would inherit, not this mutated session PATH.
+INHERITED_PATH="$PATH"
 find_brew() {
   # Validate by execution: a broken Intel brew left on PATH after an
   # Apple Silicon migration must not shadow the working prefix brew.
-  BREW=""
+  BREW=""; BREW_BIN=""
   for cand in "$(command -v brew 2>/dev/null)" /opt/homebrew/bin/brew /usr/local/bin/brew; do
     if [ -n "$cand" ] && [ -x "$cand" ] && "$cand" --version >/dev/null 2>&1; then
       BREW="$cand"; break
@@ -17,6 +22,7 @@ find_brew() {
   if [ -z "$BREW" ]; then
     return 0
   fi
+  BREW_BIN="$(dirname "$BREW")"
   # shellenv also exports HOMEBREW_PREFIX etc.; if it fails or prints
   # nothing, at least prepend the prefix's bin dir so brew-installed
   # tools resolve.
@@ -155,13 +161,18 @@ fi
 # Homebrew Python is externally managed (PEP 668), so a user install
 # needs --break-system-packages; inside a venv it must NOT be used.
 if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages"; fi
+# PIP_REQUIRE_VIRTUALENV / PIP_USER / PYTHONNOUSERSITE inherited from
+# the user's environment silently break this install (pip refuses a
+# non-venv install, forces --user inside a venv, or disables the user
+# site pip is installing into). Clear them for the installer's own
+# pip/ensurepip invocations only (env -u), never in the user's shell.
 # Upgrade pip ONLY when it is absent or older than 23 (the flag above
 # needs pip >= 23.0; older pip rejects it). An ensurepip failure is
 # propagated, never swallowed into a later, confusing pip error.
-pip_major() { "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
+pip_major() { env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
 PIP_MAJOR="$(pip_major)"
 if [ -z "$PIP_MAJOR" ]; then
-  "$PY" -m ensurepip --upgrade || {
+  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m ensurepip --upgrade || {
     echo "ERROR: pip is missing and ensurepip failed for $PY."
     echo "Repair that Python (brew install python@3.12, or deactivate the venv) and rerun."
     exit 1
@@ -171,8 +182,8 @@ if [ -z "$PIP_MAJOR" ]; then
 fi
 if [ "$PIP_MAJOR" -lt 23 ]; then
   echo "pip $PIP_MAJOR is older than 23 - upgrading it first..."
-  "$PY" -m pip install --upgrade $PIP_BREAK pip 2>/dev/null \
-    || "$PY" -m pip install --upgrade pip \
+  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK pip 2>/dev/null \
+    || env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade pip \
     || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
 fi
 # Prefer the [transcribe] extra, but never abort the core install if it
@@ -180,16 +191,16 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.32" \
-   && ! { echo "Pinned 6.4.32 not installable yet; trying latest [transcribe]..."; \
-          "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
+if ! env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.33" \
+   && ! { echo "Pinned 6.4.33 not installable yet; trying latest [transcribe]..."; \
+          env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.32\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.33\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.32" \
-    || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
+  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.33" \
+    || env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
 # PATH (user-site or the brew prefix). Persist it in the login shell's
@@ -200,7 +211,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$("$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.32"
+PIN = "6.4.33"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -223,7 +234,21 @@ for c in existing:
 else:
     print(existing[0] if existing else cands[0])
 ')"
-if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$IN_VENV" ]; then
+# find_brew only put the Homebrew prefix on THIS session's PATH
+# (eval shellenv). If the inherited PATH did not already contain the
+# prefix bin, a new terminal would lose brew-installed ffmpeg/ffprobe
+# (and git/python), so persist the shellenv eval in the same profile
+# as the scripts dir below -- idempotently, or say so via
+# note_incomplete. Judged against INHERITED_PATH, never the mutated
+# session PATH.
+BREW_PERSIST=""
+if [ -n "$BREW" ] && [ -n "$BREW_BIN" ]; then
+  case ":$INHERITED_PATH:" in
+    *":$BREW_BIN:"*) ;;
+    *) BREW_PERSIST=1 ;;
+  esac
+fi
+if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ]; }; }; then
   # $SHELL is the login shell even under curl|bash. Writing only
   # ~/.zprofile silently failed bash/fish users: success printed,
   # 'reelforge' unresolved in their new terminals.
@@ -236,51 +261,92 @@ if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$IN_VENV" ]; then
         *) PROFILE="$HOME/$ZDOTDIR/.zprofile"; PROFILE_NAME="~/$ZDOTDIR/.zprofile" ;;
       esac ;;
     bash)
-      # bash reads the FIRST of .bash_profile/.bash_login/.profile;
-      # writing .bash_profile when .bash_login exists persists
-      # nothing the shell will ever read.
-      if [ -f "$HOME/.bash_login" ] && [ ! -f "$HOME/.bash_profile" ]; then
+      # bash reads the FIRST of .bash_profile/.bash_login/.profile.
+      # Append to whichever it will actually read: creating a new
+      # .bash_profile when only .profile exists would SHADOW that
+      # .profile (bash would stop reading it entirely).
+      if [ -f "$HOME/.bash_profile" ]; then
+        PROFILE="$HOME/.bash_profile"; PROFILE_NAME="~/.bash_profile"
+      elif [ -f "$HOME/.bash_login" ]; then
         PROFILE="$HOME/.bash_login"; PROFILE_NAME="~/.bash_login"
+      elif [ -f "$HOME/.profile" ]; then
+        PROFILE="$HOME/.profile"; PROFILE_NAME="~/.profile"
       else
         PROFILE="$HOME/.bash_profile"; PROFILE_NAME="~/.bash_profile"
       fi ;;
     fish)
       case "${XDG_CONFIG_HOME:-}" in
-        /*) PROFILE="$XDG_CONFIG_HOME/fish/config.fish" ;;
-        *) PROFILE="$HOME/.config/fish/config.fish" ;;
-      esac
-      PROFILE_NAME="~/.config/fish/config.fish" ;;
+        /*) PROFILE="$XDG_CONFIG_HOME/fish/config.fish"
+            PROFILE_NAME="$XDG_CONFIG_HOME/fish/config.fish" ;;
+        *) PROFILE="$HOME/.config/fish/config.fish"
+           PROFILE_NAME="~/.config/fish/config.fish" ;;
+      esac ;;
     *) PROFILE=""; PROFILE_NAME="" ;;
   esac
-  if [ "$LOGIN_SHELL" = "fish" ]; then
-    # fish single quotes escape only \' and \\ (POSIX '\'' is wrong).
-    ESCAPED=$(printf '%s' "$SCRIPTS" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
-  else
-    ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
-  fi
-  if [ "$LOGIN_SHELL" = "fish" ]; then
-    EXPORT_LINE="fish_add_path '$ESCAPED'"
-  else
-    EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
-  fi
-  if [ -z "$PROFILE" ]; then
-    echo "WARNING: unknown login shell '$LOGIN_SHELL'; PATH was not persisted. Add this line to your shell profile manually:"
-    echo "  $EXPORT_LINE"
-    note_incomplete "PATH was not persisted (unknown login shell $LOGIN_SHELL); add the line above manually or plain 'reelforge' will not resolve in new terminals/apps."
-  # A COMMENTED-OUT copy of the line does not count as installed.
-  elif ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
-    mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
-    if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$PROFILE" 2>/dev/null; then
-      echo "Added $SCRIPTS to PATH in $PROFILE_NAME (new terminal sessions; $LOGIN_SHELL login shells)."
+  if [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ]; then
+    if [ "$LOGIN_SHELL" = "fish" ]; then
+      # fish single quotes escape only \' and \\ (POSIX '\'' is wrong).
+      ESCAPED=$(printf '%s' "$SCRIPTS" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
     else
-      echo "WARNING: could not write $PROFILE; add this line to your shell profile manually:"
+      ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
+    fi
+    if [ "$LOGIN_SHELL" = "fish" ]; then
+      EXPORT_LINE="fish_add_path '$ESCAPED'"
+    else
+      EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
+    fi
+    if [ -z "$PROFILE" ]; then
+      echo "WARNING: unknown login shell '$LOGIN_SHELL'; PATH was not persisted. Add this line to your shell profile manually:"
       echo "  $EXPORT_LINE"
-      note_incomplete "PATH was not persisted to $PROFILE_NAME; add the export line above manually or plain 'reelforge' will not resolve in new terminals/apps."
+      note_incomplete "PATH was not persisted (unknown login shell $LOGIN_SHELL); add the line above manually or plain 'reelforge' will not resolve in new terminals/apps."
+    # A COMMENTED-OUT copy of the line does not count as installed.
+    elif ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+      mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
+      if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$PROFILE" 2>/dev/null; then
+        echo "Added $SCRIPTS to PATH in $PROFILE_NAME (new terminal sessions; $LOGIN_SHELL login shells)."
+      else
+        echo "WARNING: could not write $PROFILE; add this line to your shell profile manually:"
+        echo "  $EXPORT_LINE"
+        note_incomplete "PATH was not persisted to $PROFILE_NAME; add the export line above manually or plain 'reelforge' will not resolve in new terminals/apps."
+      fi
+    fi
+  elif [ -z "$SCRIPTS" ] && [ -z "$IN_VENV" ]; then
+    echo "WARNING: scripts dir could not be determined; PATH was not persisted to your shell profile."
+    note_incomplete "PATH was not persisted to your shell profile (scripts dir unknown); plain 'reelforge' may not resolve in new terminals/apps."
+  fi
+  if [ -n "$BREW_PERSIST" ]; then
+    if [ "$LOGIN_SHELL" = "fish" ]; then
+      BREW_ESCAPED=$(printf '%s' "$BREW" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
+      BREW_LINE="'$BREW_ESCAPED' shellenv | source"
+    else
+      BREW_ESCAPED=$(printf '%s' "$BREW" | sed "s/'/'\\\\''/g")
+      BREW_LINE="eval \"\$('$BREW_ESCAPED' shellenv)\""
+    fi
+    if [ -z "$PROFILE" ]; then
+      echo "WARNING: unknown login shell '$LOGIN_SHELL'; Homebrew PATH was not persisted. Add this line to your shell profile manually:"
+      echo "  $BREW_LINE"
+      note_incomplete "Homebrew prefix $BREW_BIN was not persisted (unknown login shell $LOGIN_SHELL); add the shellenv line above manually or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
+    elif awk -v bin="$BREW_BIN" '{ s = $0; sub(/^[ \t]+/, "", s); if (substr(s, 1, 1) != "#" && index(s, bin)) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+      : # Already persisted: a non-comment profile line (shellenv eval
+        # or PATH export, incl. the scripts line above when it IS the
+        # brew bin) already names the prefix. Idempotent: no duplicate.
+    else
+      mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
+      if printf '\n# Homebrew PATH (added by install.sh)\n%s\n' "$BREW_LINE" >> "$PROFILE" 2>/dev/null; then
+        echo "Added Homebrew shellenv ($BREW_BIN) to $PROFILE_NAME (new terminal sessions; $LOGIN_SHELL login shells)."
+      else
+        echo "WARNING: could not write $PROFILE; add this line to your shell profile manually:"
+        echo "  $BREW_LINE"
+        note_incomplete "Homebrew prefix $BREW_BIN was not persisted to $PROFILE_NAME; add the shellenv line above manually or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
+      fi
     fi
   fi
 elif [ -z "$IN_VENV" ]; then
   echo "WARNING: HOME or scripts dir could not be determined; PATH was not persisted to your shell profile."
   note_incomplete "PATH was not persisted to your shell profile (HOME/scripts unknown); plain 'reelforge' may not resolve in new terminals/apps."
+fi
+if [ -n "$BREW_PERSIST" ] && [ -z "$HOME" ]; then
+  note_incomplete "Homebrew prefix $BREW_BIN was not persisted (HOME unknown); add eval \"\$($BREW shellenv)\" to your shell profile manually or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
 fi
 # Session PATH: PREPEND segment-exact (also for a venv install, whose
 # bin/ is not persisted) so an older reelforge cannot shadow this one.
@@ -305,11 +371,11 @@ INSTALLED_VERSION="$("$EXPECTED" --version)" || {
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.32" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.32 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.32; rerun the installer once 6.4.32 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.33" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.33 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.33; rerun the installer once 6.4.33 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.32)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.33)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

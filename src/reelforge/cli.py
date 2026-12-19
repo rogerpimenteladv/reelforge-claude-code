@@ -2130,6 +2130,14 @@ _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
 
 
 def _reject_irrelevant_flags(args: argparse.Namespace) -> None:
+    # --dry-run only prints the command: a --render-timeout beside it
+    # bounds nothing and would be silently ignored.
+    if getattr(args, "dry_run", False) \
+            and getattr(args, "render_timeout", None) is not None:
+        raise ValueError(
+            "--render-timeout does not apply with --dry-run (nothing "
+            "runs to time out) and would be silently ignored; remove "
+            "one of them")
     # SRT carries no style/font/highlight/canvas: those flags with
     # --format srt would be silently ignored.
     if args.command == "captions" and getattr(args, "format", "ass") == "srt":
