@@ -24,7 +24,7 @@ classifiers = [
 
 [project.optional-dependencies]
 transcribe = ["faster-whisper>=1.0,<2"]
-tracking = ["opencv-python>=4.8,<5"]
+tracking = ["opencv-python>=4.8,<6"]
 
 [project.scripts]
 reelforge = "reelforge.cli:main"
