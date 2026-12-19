@@ -105,6 +105,10 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
     if not isinstance(has_audio, bool):
         raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
+    if music == "":
+        raise ValueError(
+            "music must be a path or None (empty string would "
+            "silently omit music); pass None to omit")
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="mix output")

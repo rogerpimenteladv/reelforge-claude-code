@@ -27,6 +27,19 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         raise ValueError(f"cover accent must be an ASS colour &HXXXXXXXX: {accent!r}")
     from .core import _check_canvas
     _check_canvas(width, height)
+    try:
+        title.encode("utf-8"); subtitle.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"cover text must be encodable: {error}")
+    if height < 480:
+        raise ValueError(
+            f"cover height {height}px is too short for cover "
+            "typography (min 480); use a portrait/square canvas")
+    _hscale = min(1.0, height / 1920)
+    _title_fs = max(24, round(118 * _hscale)) if height < 1080 else 118
+    _sub_fs = max(16, round(52 * _hscale)) if height < 1080 else 52
+    _margin_v = max(20, round(150 * _hscale))
+    _sub_margin_v = max(16, round(190 * _hscale))
     words = title.upper().split()
     if any(len(word) > 14 for word in words):
         raise ValueError(
@@ -56,8 +69,8 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
     # Even a legal 14-char line models 14*0.62*118 = 1024px > 960px:
     # shrink each line with its own \fs tag to stay on canvas.
     body = "\\N".join(
-        (f"{{\\fs{_fit_fs(line, 118, width - 120)}}}"
-         if _fit_fs(line, 118, width - 120) < 118 else "")
+        (f"{{\\fs{_fit_fs(line, _title_fs, width - 120)}}}"
+         if _fit_fs(line, _title_fs, width - 120) < _title_fs else "")
         + _escape_ass(line) for line in lines[:4])
     return f"""[Script Info]
 ScriptType: v4.00+
@@ -67,20 +80,27 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cover,Arial Black,118,{accent},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,7,3,8,60,60,150,1
-Style: Sub,Arial,52,&H00FFFFFF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,2,70,70,190,1
+Style: Cover,Arial Black,{_title_fs},{accent},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,7,3,8,60,60,{_margin_v},1
+Style: Sub,Arial,{_sub_fs},&H00FFFFFF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,2,70,70,{_sub_margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:10.00,Cover,,0,0,0,,{{\\fad(120,0)}}{body}
-Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_chars=34, max_lines=3, label="cover subtitle", base_fs=52, avail_px=width - 140)}
+Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_chars=34, max_lines=3, label="cover subtitle", base_fs=_sub_fs, avail_px=width - 140)}
 """
 
 
 def _sanitize_text(text: str, *, cap: int) -> str:
     """One clean line for captions: no control chars/newlines, no
     hashtag/mention/URL injection from transcript or niche text."""
-    cleaned = re.sub(r"https?://\S+|www\.\S+", " ", str(text))
+    cleaned = re.sub(
+        r"[\u202a-\u202e\u2066-\u2069\ud800-\udfff]", " ", str(text))
+    cleaned = re.sub(r"https?://\S+|www\.\S+", " ", cleaned)
+    cleaned = re.sub(
+        r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", " ", cleaned)
+    cleaned = re.sub(
+        r"\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|br|dev|app|site|"
+        r"online|info|me|co)(?:/\S*)?\b", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"[@#](?=[\wÀ-ÿ])", "", cleaned)
     cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -103,14 +123,17 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÿ]{4,}", text)]
     keywords = [word for word, _ in Counter(
         t for t in tokens if t not in STOP).most_common(12)]
-    niche_words = [w for w in re.findall(r"[a-zà-ÿ]{3,}",
-                                        _sanitize_text(niche, cap=80).lower())
-                   if w not in keywords]
+    niche_words = []
+    for w in re.findall(r"[a-zà-ÿ]{3,}",
+                        _sanitize_text(niche, cap=80).lower()):
+        if w not in keywords and w not in niche_words:
+            niche_words.append(w)
     keywords = (niche_words + keywords)[:12]
     hook = _sanitize_text(" ".join(w.text for w in words[:9]), cap=120)
     if not hook:
         raise ValueError("transcript hook is empty after sanitization")
-    niche_clean = _sanitize_text(niche, cap=80)
+    niche_clean = " ".join(dict.fromkeys(
+        _sanitize_text(niche, cap=80).split()))
     niche_tag = "#" + re.sub(r"[^a-zà-ÿ0-9]", "", niche_clean.lower())
     hashtags: list[str] = []
     for candidate in ([niche_tag] if len(niche_tag) > 1 else []) \

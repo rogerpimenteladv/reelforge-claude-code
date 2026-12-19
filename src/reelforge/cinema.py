@@ -180,10 +180,17 @@ def _escape_drawtext(text: str) -> str:
     """
     from .core import strip_c0
     text = strip_c0(text).replace("\r", " ").replace("\n", " ").replace("\t", " ")
-    return (text.replace("\\", "\\\\").replace("'", "'\\''")
-            .replace(":", "\\:").replace("%", "\\%")
+    # The '\'' close-reopen apostrophe escape silently erases the
+    # whole title (exit 0, 0 white pixels; verified with FFmpeg):
+    # use the typographic apostrophe. \% renders literally under
+    # expansion=none (verified pixel-identical) and stays escaped
+    # if expansion is ever re-enabled.
+    text = text.replace("'", "\u2019")
+    return (text.replace("\\", "\\\\")
+            .replace(":", "\\:")
             .replace("[", "\\[").replace("]", "\\]")
-            .replace(";", "\\;").replace(",", "\\,"))
+            .replace(";", "\\;").replace(",", "\\,")
+            .replace("%", "\\%"))
 
 
 def ffmpeg_filtergraph(plan: dict) -> str:
@@ -195,6 +202,9 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         raise ValueError(
             f"cinema plan has too many scenes: {len(plan['scenes'])} "
             f"(cap {len(TEMPLATES)})")
+    # No sub-52 render cap: the advertised default render IS all 52
+    # templates, so a 16-scene cap refused the documented command.
+    # The len(TEMPLATES) cap above already bounds the graph.
     import re as _re
     fontfile = _drawtext_fontfile()
     parts = []
@@ -224,11 +234,27 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         # Fixed fontsize=92 ran a long title (cap 200 chars) off both
         # edges: shrink by the 0.62 glyph model over the usable
         # width (1080 canvas, 40px safe margin each side).
-        fontsize = max(8, min(92, int(1000 / (len(s["title"]) * 0.62))))
+        import unicodedata as _ud
+        def _gw(ch: str) -> float:
+            if _ud.combining(ch):
+                return 0.0
+            if ch == "W":
+                return 1.11
+            if ch == "M":
+                return 1.0
+            if ch == " ":
+                return 0.32
+            if _ud.east_asian_width(ch) in ("W", "F"):
+                return 1.0
+            if ch.isupper():
+                return 0.78
+            return 0.62
+        _units = max(sum(_gw(ch) for ch in s["title"]), 0.62)
+        fontsize = max(4, min(92, int(1000 / _units)))
         parts.append(
             f"gradients=s=1080x1920:c0=0x{s['palette'][0].lstrip('#')}:c1=0x{c}:"
-            f"c2=0x{s['palette'][2].lstrip('#')}:d={s['duration']}:r=30:speed=0.02,"
-            f"drawtext={fontfile}text='{_escape_drawtext(s['title'])}':fontsize={fontsize}:fontcolor=white:"
+            f"c2=0x{s['palette'][2].lstrip('#')}:n=3:seed={42 + i}:d={s['duration']}:r=30:speed=0.02,"
+            f"drawtext={fontfile}expansion=none:text='{_escape_drawtext(s['title'])}':fontsize={fontsize}:fontcolor=white:"
             f"x=(w-text_w)/2:y=h*0.42:borderw=3:bordercolor=black@0.6[v{i}]")
     if len(parts) == 1:
         return parts[0].replace("[v0]", "[out]")

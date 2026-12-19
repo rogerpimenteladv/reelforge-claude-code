@@ -1,15 +1,15 @@
 ---
 description: Face tracking auto-reframe + retake detection
 allowed-tools: Bash(reelforge tracking:*), PowerShell(reelforge tracking:*), Bash(reelforge retakes:*), PowerShell(reelforge retakes:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**)
-argument-hint: [details]
+argument-hint: '[details]'
 ---
 
 Face tracking auto-reframe + retake detection. Details: $ARGUMENTS
 
 Face tracking: `reelforge tracking detect --source input/source.mp4
 -o work/faces.json` (needs OpenCV: offer to install it only with the user's explicit
-consent — Windows: `py -3.12 -m pip install --user "reelforge-claude-code[tracking]==6.4.36"`;
-Mac: `python3.12 -m pip install --break-system-packages "reelforge-claude-code[tracking]==6.4.36"`;
+consent — Windows: `py -3.12 -m pip install --user "reelforge-claude-code[tracking]==6.4.37"`;
+Mac: `python3.12 -m pip install --break-system-packages "reelforge-claude-code[tracking]==6.4.37"`;
 never bare `pip`/`py -3`/`python3`, which may be the Microsoft Store
 stub, a too-new Python, macOS 3.9, or hit PEP 668 — if
 `py -3.12`/`python3.12` does not exist, run the plugin installer

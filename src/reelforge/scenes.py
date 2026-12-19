@@ -103,21 +103,27 @@ def scene_library() -> list[dict[str, Any]]:
 
 
 def search_scenes(term: str) -> list[dict[str, Any]]:
-    if not isinstance(term, str):
-        raise ValueError(f"scene search term must be a string: {term!r}")
+    if not isinstance(term, str) or not term.strip():
+        raise ValueError(
+            f"scene search term must be a non-empty string: "
+            f"{str(term)[:160]!r}")
+    if len(term) > 200:
+        raise ValueError(
+            f"scene search term too long: {len(term)} chars (cap 200)")
     needle = term.lower()
     return [s for s in scene_library()
-            if needle in (s["id"] + s["title"] + s["category"]
-                          + s["technique"] + s["prompt"]).lower()]
+            if needle in "\n".join(
+                (s["id"], s["title"], s["category"],
+                 s["technique"], s["prompt"])).lower()]
 
 
 def get_scene(scene_id: str) -> dict[str, Any]:
     if not isinstance(scene_id, str):
-        raise ValueError(f"scene id must be a string: {scene_id!r}")
+        raise ValueError(f"scene id must be a string: {str(scene_id)[:160]!r}")
     for scene in scene_library():
         if scene["id"] == scene_id:
             return scene
-    raise ValueError(f"unknown scene {scene_id!r}; run `reelforge scenes list`")
+    raise ValueError(f"unknown scene {str(scene_id)[:160]!r}; run `reelforge scenes list`")
 
 
 def library_stats() -> dict[str, Any]:
@@ -147,6 +153,11 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
         if not isinstance(scene[key], str) or len(scene[key]) > cap:
             raise ValueError(
                 f"scene {key} must be a string up to {cap} chars")
+    for _k in ("title", "palette", "camera"):
+        try:
+            scene[_k].encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ValueError(f"scene {_k} must be encodable: {error}")
     title = html.escape(str(scene["title"]))
     palette = html.escape(str(scene["palette"]))
     camera = html.escape(str(scene["camera"]))

@@ -21,9 +21,12 @@ def _finite(value) -> bool:
 
 
 def _normalize(text: str) -> str:
-    folded = unicodedata.normalize("NFKD", text.lower())
+    # casefold first (ß->ss), keep every alphabet: [a-z0-9] erased
+    # Chinese/Arabic/Cyrillic repeats into empty norms.
+    folded = unicodedata.normalize("NFKD", text.casefold())
     folded = "".join(c for c in folded if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9 ]+", "", folded).strip()
+    return " ".join(
+        "".join(c if c.isalnum() else " " for c in folded).split())
 
 
 def detect_retakes(words: list[Word], *, threshold: float = 0.72,
@@ -85,6 +88,11 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
                  if len(token) >= 4}
         if entry["prefix"]:
             keys.add("x:" + entry["prefix"])
+        # Character trigrams: a retake where every word was
+        # mis-heard (casa->cata, mesa->meta) shares no token or
+        # 4-char prefix yet scores >threshold; trigrams collide.
+        norm = entry["norm"].replace(" ", "")
+        keys |= {"g:" + norm[i:i + 3] for i in range(len(norm) - 2)}
         return keys
 
     index: dict[str, list[int]] = {}
@@ -284,8 +292,16 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
                 f"EDL source_duration must be a finite number > 0: "
                 f"{source_duration!r}")
         source_duration = float(source_duration)
+        _max_end = max((s.end for s in validated), default=0.0)
+        if source_duration < _max_end:
+            raise ValueError(
+                f"EDL source_duration {source_duration}s is "
+                f"shorter than the last segment end {_max_end}s")
     else:
-        source_duration = edited
+        # Absent: at least the last segment end, never just the
+        # kept duration (segments 10-15 fabricated source=3s).
+        source_duration = max(
+            edited, max((s.end for s in validated), default=0.0))
     return {
         **edl, "segments": kept,
         "source_duration": round(source_duration, 3),

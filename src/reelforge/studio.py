@@ -26,6 +26,11 @@ def _phrase_job(text: str, index: int, start: float) -> dict[str, Any]:
     lower = text.lower()
     tokens = set(re.findall(r"[a-zà-ÿ]+", lower))
     number = NUMBER_RE.search(text)
+    if index == 0:
+        # First phrase is the hook even when the transcript starts
+        # late (trimmed head): explain-first plans had no hook.
+        return {"job": "hook", "visual": "kinetic-typography impact + punch-in",
+                "sfx": "whoosh + sub hit", "music": "start on beat 1"}
     if start < 3.0 and index == 0:
         return {"job": "hook", "visual": "kinetic-typography impact + punch-in",
                 "sfx": "whoosh + sub hit", "music": "start on beat 1"}

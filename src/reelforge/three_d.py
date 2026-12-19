@@ -19,6 +19,17 @@ import re
 from typing import Any
 
 
+def _check_title(title: object) -> None:
+    if not isinstance(title, str) or not title.strip() \
+            or len(title) > 200:
+        raise ValueError(
+            "3d title must be a non-empty string up to 200 chars")
+    try:
+        title.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"3d title must be encodable: {error}")
+
+
 def _finite(value) -> bool:
     try:
         return math.isfinite(value)
@@ -34,10 +45,13 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
             or not _finite(duration) or not 0 < duration <= 3600:
         raise ValueError("3d duration must be finite and within (0, 3600]")
-    if not isinstance(title, str) or not isinstance(subtitle, str):
-        raise ValueError("3d title/subtitle must be strings")
-    if len(title) > 200 or len(subtitle) > 200:
-        raise ValueError("3d title/subtitle too long (cap 200 chars)")
+    _check_title(title)
+    if not isinstance(subtitle, str) or len(subtitle) > 200:
+        raise ValueError("3d subtitle must be a string up to 200 chars")
+    try:
+        subtitle.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"3d subtitle must be encodable: {error}")
     if not isinstance(accent, str):
         raise ValueError(f"accent must be a #rrggbb colour: {accent!r}")
     def _script_json(text: str) -> str:
@@ -132,6 +146,9 @@ def _optional_path(label: str, value: str | None) -> str:
         return ""
     if not isinstance(value, str):
         raise ValueError(f"{label} path must be a string: {value!r}")
+    if len(value) > 4096:
+        raise ValueError(
+            f"{label} path too long: {len(value)} chars (cap 4096)")
     return value
 
 
@@ -160,8 +177,7 @@ def blender_script(title: str, *, model_path: str | None = "",
                    frames: int = 180, fps: int = 30,
                    width: int = 1080, height: int = 1920) -> str:
     """Blender Python: Cycles product/hero shot with cinematic camera."""
-    if not isinstance(title, str) or len(title) > 200:
-        raise ValueError("3d title must be a string up to 200 chars")
+    _check_title(title)
     model_path = _optional_path("model", model_path)
     hdri_path = _optional_path("hdri", hdri_path)
     for label, value in (("model", model_path), ("hdri", hdri_path)):
@@ -170,7 +186,7 @@ def blender_script(title: str, *, model_path: str | None = "",
             validate_local_path(value, label=f"3d {label}")
     _validate_model_extension(model_path)
     _validate_hdri_extension(hdri_path)
-    for name, value, low, high in (("frames", frames, 1, 1_000_000),
+    for name, value, low, high in (("frames", frames, 2, 1_000_000),
                                    ("fps", fps, 1, 240),
                                    ("width", width, 16, 8192),
                                    ("height", height, 16, 8192)):
@@ -294,8 +310,7 @@ def shot_list(title: str, *, duration: float = 6.0,
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
             or not _finite(duration) or not 0 < duration <= 3600:
         raise ValueError("3d duration must be finite and within (0, 3600]")
-    if not isinstance(title, str) or len(title) > 200:
-        raise ValueError("3d title must be a string up to 200 chars")
+    _check_title(title)
     model_path = _optional_path("model", model_path)
     hdri_path = _optional_path("hdri", hdri_path)
     for _label, _value in (("model", model_path), ("hdri", hdri_path)):

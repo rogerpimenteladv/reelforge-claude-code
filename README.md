@@ -397,7 +397,7 @@ tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s 
 
 ## Honest status
 
-ReelForge is at **v6.4.36**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 916 unit tests passing.
+ReelForge is at **v6.4.37**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 941 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

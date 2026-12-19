@@ -18,20 +18,29 @@ import sys
 # assignments (quoted values included -- _mask_quoted blanks them to
 # FOO="" first), sudo with its options (only -u/-g/-h/-p/-C/-D/-T/-U
 # and the long forms consume an argument; a bare -E must not swallow
-# the executable), and time/command/exec/nice/env wrappers. `command
-# -v` is a lookup, not an execution, so it is not a prefix.
-_ASSIGN = r"[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|\S+)\s+"
+# the executable), and time/command/exec/nice/env/timeout wrappers,
+# including their separate-argument options (timeout -k 5 / -s KILL,
+# env --unset=FOO / -C dir / --chdir=dir, sudo --preserve-env=PATH,
+# nice --adjustment 5 --, timeout 10 --). `command -v` is a lookup,
+# not an execution, so it is not a prefix.
+_ASSIGN = r"[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|\S*)\s+"
 _PREFIX = (
     r"(?:sudo(?:\s+(?:--(?:user|group|host|prompt|chdir|close-from"
-    r"|command-timeout)(?:=\S+|\s+\S+)|--\w+(?:=\S+)?"
+    r"|command-timeout)(?:=\S+|\s+\S+)|--[\w-]+(?:=\S+)?"
     r"|-[ugChpDTU](?:\s+\S+|\S+)|-[A-Za-z]+|--))*\s+"
     r"|time(?:\s+(?:-p|--))?\s+"
     r"|command(?:\s+(?:-p|--))?\s+"
     r"|exec(?:\s+(?:-[cl]|--|-a\s+\S+))*\s+"
-    r"|nice(?:\s+(?:-n\s+-?\d+|--adjustment=-?\d+|-\d+))?\s+"
-    r"|env(?:\s+(?:-i|-u\s+\S+|--ignore-environment|--))*\s+"
+    r"|nice(?:\s+(?:-n\s+-?\d+|-n-?\d+|--adjustment(?:=|\s+)-?\d+"
+    r"|-\d+|--))*\s+"
+    r"|env(?:\s+(?:-i|-0|-v|--ignore-environment|--null|--debug"
+    r"|--list-signal-handling"
+    r"|--(?:block|default|ignore)-signal(?:=\S+)?"
+    r"|-[uC](?:\s+\S+|\S+)|--(?:unset|chdir)(?:=\S+|\s+\S+)"
+    r"|--|-))*\s+"
     r"|timeout(?:\s+(?:--(?:signal|kill-after)(?:=\S+|\s+\S+)"
-    r"|-\w+|--))*\s+\S+\s+"
+    r"|--(?:foreground|preserve-status|verbose)"
+    r"|-[ks](?:\s+\S+|\S+)|-v|--))*\s+\S+(?:\s+--)?\s+"
     r"|caffeinate(?:\s+-\w+(?:\s+\d+)?)*\s+"
     r"|nohup\s+)")
 _POSITION = (r"(?:^|[;&|\n({])\s*(?:[&|]\s*)?"
@@ -49,10 +58,17 @@ _PYTHON = (
     r"(?:\"[^\"]*(?:python3?(?:\.\d+)?|py)(?:\.exe)?\""
     r"|'[^']*(?:python3?(?:\.\d+)?|py)(?:\.exe)?'"
     r"|(?:[^\s\"']*[\\/])?(?:python3?(?:\.\d+)?|py)(?:\.exe)?)")
+# Interpreter flags that may precede -m (python -u -m ..., python
+# -X utf8 -m ...): no-arg bundles plus -X/-W with a separate or
+# attached argument. -c/-h are deliberately absent: they do not run
+# the module that follows.
+_PYOPT = (r"(?:-[bBdEiIOqsuvx]+|-X(?:\s+\S+|\S+)|-W(?:\s+\S+|\S+)"
+          r"|--check-hash-based-pycs(?:=\S+|\s+\S+))")
 RENDER = re.compile(
     _POSITION + _EXE + r"\s+" + _SUBCOMMAND
     + r"|" + _POSITION + _PYTHON
-    + r"\s+(?:-3(?:\.\d+)?\s+)?-m\s+reelforge(?:\.cli)?\s+" + _SUBCOMMAND,
+    + r"\s+(?:-3(?:\.\d+)?\s+)?(?:" + _PYOPT + r"\s+)*"
+    + r"-m\s+reelforge(?:\.cli)?\s+" + _SUBCOMMAND,
     re.IGNORECASE)
 
 

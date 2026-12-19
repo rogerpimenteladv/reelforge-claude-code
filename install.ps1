@@ -86,24 +86,30 @@ $__reelforgeInstaller = {
                 }
             }
         }
+    }
+    function Show-PipConfigFileWarning($pythonExe) {
         # A pip config FILE (pip.ini) can set index-url/no-deps/find-links
-        # with no env var at all: surface what pip itself reports.
-        foreach ($pyCmd in @("python", "py")) {
-            $cmd = Get-Command $pyCmd -ErrorAction SilentlyContinue
-            if ($cmd) {
-                $prev = $ErrorActionPreference
-                try {
-                    $ErrorActionPreference = "Continue"
-                    $cfg = @(& $cmd.Source -m pip config list 2>$null | ForEach-Object { "$_" })
-                    if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
-                        Write-Host "WARNING: pip config file settings are in effect:" -ForegroundColor Yellow
-                        foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://[^/@]*@', '://***@')) -ForegroundColor Yellow }
-                        Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
-                    }
-                } catch { } finally { $ErrorActionPreference = $prev }
-                break
-            }
-        }
+        # with no env var at all: surface what pip itself reports. ONLY
+        # called with the resolved interpreter once pip is bootstrapped:
+        # probing a raw "python"/"py" here opened the Microsoft Store
+        # stub, never tried py when the stub existed, and read the wrong
+        # (non-venv) config. The env-var warning above stays early; this
+        # probe waits. Returns the reported lines so the resolved-path
+        # check below can blame a config target/prefix/root (which
+        # redirects where pip installs) instead of only PATH shadowing.
+        if (-not $pythonExe -or -not (Test-Path $pythonExe)) { return }
+        $cfg = @()
+        $prev = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
+            if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
+                Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
+                foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://[^/@]*@', '://***@')) -ForegroundColor Yellow }
+                Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
+            } else { $cfg = @() }
+        } catch { $cfg = @() } finally { $ErrorActionPreference = $prev }
+        return $cfg
     }
     # Clear before the first Python probe and keep cleared until the
     # finally at the end (the mid-script restore below re-clears at once
@@ -303,6 +309,10 @@ $__reelforgeInstaller = {
         $pipMajor = Get-PipMajor
         if ($null -eq $pipMajor) { throw "pip still does not run after ensurepip for $python; repair that Python and rerun the installer." }
     }
+    # $python is resolved and pip exists (bootstrapped above): now probe
+    # the pip config FILE with that exact interpreter, keeping the
+    # reported lines for the resolved-path check at the end.
+    $pipConfigLines = @(Show-PipConfigFileWarning $python)
     if ($pipMajor -lt 23) {
         Write-Host "pip $pipMajor is older than 23 - upgrading it first..." -ForegroundColor Cyan
         & $python @pipArgs pip
@@ -336,11 +346,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.36"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.37"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.36 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.37 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -360,9 +370,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.36"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.37"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.36 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.37 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -442,9 +452,12 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
         # below cannot see it (this session's PATH was just rewritten).
         $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
         # PATHEXT matters: a reelforge.cmd/.bat in a Machine entry wins
-        # over the user reelforge.exe in every new process too.
+        # over the user reelforge.exe in every new process too. PowerShell
+        # also resolves .ps1 scripts regardless of PATHEXT, so always
+        # check .PS1 even when PATHEXT does not list it.
         $pathExts = @($env:PATHEXT -split ";" | Where-Object { $_ })
         if ($pathExts.Count -eq 0) { $pathExts = @(".EXE", ".CMD", ".BAT") }
+        if ($pathExts -notcontains ".PS1") { $pathExts += ".PS1" }
         foreach ($entry in @($machinePath -split ";" | Where-Object { $_ })) {
             $cleanEntry = $entry.Trim().Trim('"')
             foreach ($ext in $pathExts) {
@@ -460,22 +473,34 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $normSeg = { param($e) $e.Trim().TrimEnd("\").ToLower() }
     $restSessionPath = @($env:Path -split ";" | Where-Object { $_ -and (& $normSeg $_) -ne (& $normSeg $scripts) })
     $env:Path = (@($scripts) + $restSessionPath) -join ";"
+    # A pip config target/prefix/root redirects where pip installs, so
+    # the exe never lands in $scripts: when pip config was reported
+    # above, name that as the likely cause instead of only accusing an
+    # older install of shadowing it on PATH. (The PIP_TARGET/PIP_PREFIX/
+    # PIP_ROOT env vars are already cleared; a config FILE is not.)
+    $pipConfigHint = ""
+    $pipRedirectLines = @($pipConfigLines | Where-Object { "$_" -match '(^|\.)(target|prefix|root)\s*=' })
+    if ($pipRedirectLines.Count -gt 0) {
+        $pipConfigHint = " Likely cause: your pip config sets target/prefix/root ($($pipRedirectLines -join '; ')), so pip installed ReelForge into that location instead of $scripts. Remove/adjust that target/prefix/root in your pip config (pip config list) and rerun the installer."
+    } elseif ($pipConfigLines.Count -gt 0) {
+        $pipConfigHint = " Note: pip config settings were reported above; check them for a target/prefix/root entry (pip config list), which would make pip install into that location instead of $scripts, before blaming PATH shadowing."
+    }
     $resolvedCmd = Get-Command reelforge -ErrorAction SilentlyContinue
     if (-not $resolvedCmd) {
-        throw "reelforge was installed to $scripts but does not resolve on PATH. Open a new PowerShell and run: reelforge doctor"
+        throw "reelforge was installed to $scripts but does not resolve on PATH.$pipConfigHint Open a new PowerShell and run: reelforge doctor"
     }
     $expectedExe = Join-Path $scripts "reelforge.exe"
     if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
-        throw "reelforge resolves to $($resolvedCmd.Source), not the just-installed $expectedExe - an older install is shadowing it on PATH. Remove/reorder that entry, open a new PowerShell, and rerun the installer."
+        throw "reelforge resolves to $($resolvedCmd.Source), not the just-installed $expectedExe - an older install may be shadowing it on PATH.$pipConfigHint Remove/reorder that entry, open a new PowerShell, and rerun the installer."
     }
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.36") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.36 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.36; rerun the installer once 6.4.36 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.37") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.37 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.37; rerun the installer once 6.4.37 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.36)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.37)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

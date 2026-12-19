@@ -273,7 +273,10 @@ class Consistency(unittest.TestCase):
         from reelforge.three_d import three_scene_html
         title = "L'Oréal: 50% off"
         graph = ffmpeg_filtergraph(build_plan(title, ['morph-blob-hero'], 1.0))
-        self.assertIn(r"text='L'\''Oréal\: 50\% off'", graph)
+        # v6.4.37 correction: the '\'' close-reopen form renders a
+        # BLANK title (FFmpeg exit 0, 0 white pixels, verified); the
+        # typographic apostrophe + \: + \% renders the full title.
+        self.assertIn(r"text='L’Oréal\: 50\% off'", graph)
         evil = '</title><script>alert(1)</script>'
         for page in [html_player(build_plan(evil, ['morph-blob-hero'], 1.0)),
                      three_scene_html(evil, evil)]:

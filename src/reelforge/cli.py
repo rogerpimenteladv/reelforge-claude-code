@@ -205,7 +205,9 @@ def _check_distinct_asset(asset: object, output: object) -> None:
 
 
 def _require_video(info: dict, source: object) -> None:
-    if not info.get("has_video") or not info.get("width"):
+    # probe() always sets has_video; an absent key with a width is a
+    # video (older/mocked probe dicts), explicit False is audio-only.
+    if info.get("has_video") is False or not info.get("width"):
         raise ValueError(
             f"source has no video stream: {source}; render/preview/"
             "approval need a video file, not audio-only")
@@ -263,7 +265,10 @@ def _run_media(command: list[str], output: object, kind: str = "video",
     with atomic_media_output(target, verify=verify) as tmp:
         cmd = list(command)
         for index in range(len(cmd) - 1, -1, -1):
-            if cmd[index] in {str(target), "./" + str(target)}:
+            # Path compare: sub//out, sub/./out (and sub\out on
+            # Windows) are the same file the builder spelled
+            # differently; string compare refused valid spellings.
+            if Path(cmd[index]) == target:
                 cmd[index] = str(tmp)
                 break
         else:
@@ -317,6 +322,23 @@ def _validate_writable_output(out: Path, *, label: str = "output") -> None:
         os.unlink(probe_path)
     except OSError:
         pass
+
+
+def _check_output_possible(out: object, *, label: str = "output") -> None:
+    """Dry-run output sanity without side effects: an existing
+    directory/FIFO at the output, or a file where a parent folder
+    must be, fails now instead of rc=0 dry-run / raw Errno real."""
+    path = Path(str(out))
+    if path.exists() and not path.is_file():
+        raise ValueError(
+            f"{label} exists and is not a regular file: {path}; "
+            "choose another output path")
+    for parent in path.parents:
+        if parent.exists():
+            if not parent.is_dir():
+                raise ValueError(
+                    f"{label} folder is not a directory: {parent}")
+            break
 
 
 def _check_segments_inside(segments, duration: float, source: object) -> None:
@@ -578,6 +600,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
 def cmd_extract_audio(args: argparse.Namespace) -> int:
     _check_ext(args.output, {".wav"}, "extract-audio output")
     _check_distinct(args.source, args.output)
+    require_regular_file(args.source, label="extract-audio source")
     command = extract_audio(args.source, args.output)
     if args.dry_run:
         print(_quote_cmd(command))
@@ -719,6 +742,7 @@ def cmd_render(args: argparse.Namespace) -> int:
                       if args.style else styles_mod.GRADES[args.grade]),
     )
     if args.dry_run:
+        _check_output_possible(args.output, label="render output")
         print(_quote_cmd(command))
         return 0
     _run_media(command, args.output,
@@ -808,6 +832,8 @@ def cmd_preview(args: argparse.Namespace) -> int:
     _refuse_symlink_frames(out_dir, outputs)
     out_dir.mkdir(parents=True, exist_ok=True)
     _refuse_symlink_frames(out_dir, outputs)
+    for output in outputs:
+        _validate_writable_output(output, label="preview frame")
     for at, output in zip(times, outputs):
         _run_media(preview_command(args.source, output, at_seconds=at,
                                    safe_zones=not args.no_safe_zones),
@@ -926,8 +952,15 @@ def cmd_batch(args: argparse.Namespace) -> int:
     videos.sort()
     if not videos:
         raise ValueError(f"no videos found in {source_dir}")
+    _check_output_possible(output_dir / "probe.mp4",
+                           label="batch output")
     if not args.dry_run:
-        output_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            output_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise ValueError(
+                f"batch output directory is not usable: "
+                f"{output_dir} ({error})") from error
     # Seed with what already lives in the output folder: a batch must
     # never overwrite an existing file (or a source, same-folder case).
     # Same counter discipline: never materialize an unbounded listing.
@@ -945,7 +978,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
                     f"{output_dir} (cap 100000)")
             used.add(_fold_name(entry.name))
     source_paths = {p.resolve() for p in videos}
-    results, failures = [], []
+    results, failures, planned = [], [], 0
     for video in videos:
         output = output_dir / f"{video.stem}-final.mp4"
         if _fold_name(output.name) in used:
@@ -970,20 +1003,30 @@ def cmd_batch(args: argparse.Namespace) -> int:
                 edited_duration=_video_duration(info) or None,
             )
             if args.dry_run:
+                _check_output_possible(output, label="batch output")
                 print(_quote_cmd(command))
+                planned += 1
                 continue
             _run_media(command, output,
                        timeout=getattr(args, "render_timeout", None))
             results.append(_verify_video_output(output))
         except Exception as error:  # one bad file must not kill the batch
             failures.append({"source": str(video), "error": str(error)})
+    if failures:
+        # One JSON document on stdout (two broke json.load), and
+        # dry-run counts planned, not a fake "0 ok".
+        if args.dry_run:
+            print(json.dumps({"failures": failures},
+                             ensure_ascii=False), file=sys.stderr)
+            print(f"batch: {planned} planned, "
+                  f"{len(failures)} failed", file=sys.stderr)
+        else:
+            _print_json({"results": results, "failures": failures})
+            print(f"batch: {len(results)} ok, "
+                  f"{len(failures)} failed", file=sys.stderr)
+        return 1
     if results:
         _print_json(results)
-    if failures:
-        _print_json({"failures": failures})
-        print(f"batch: {len(results)} ok, {len(failures)} failed",
-              file=sys.stderr)
-        return 1
     return 0
 
 
@@ -1136,6 +1179,11 @@ def cmd_broll(args: argparse.Namespace) -> int:
         raise ValueError("b-roll plan slots must be a list of objects")
     for slot in plan.get("slots", []):
         _check_distinct_asset(slot.get("asset"), args.output)
+        if slot.get("asset") and not args.dry_run:
+            # Dry-run previews the command before assets are fetched;
+            # a real render still refuses missing/FIFO slot assets.
+            require_regular_file(slot["asset"],
+                                 label="b-roll slot asset")
     # Dry-run may preview a command before the base exists; a real render
     # (or an existing base) is always probed and slot-checked.
     validate_local_path(args.base, label="b-roll base")
@@ -1186,7 +1234,7 @@ def cmd_voice(args: argparse.Namespace) -> int:
         _check_distinct(args.sample, args.output)
         manifest = voice_mod.consent_manifest(
             speaker=args.speaker, owner=args.owner, purpose=args.purpose,
-            sample=args.sample, commercial=args.commercial)
+            sample=args.sample or "", commercial=args.commercial)
         for warning in manifest.get("warnings", []):
             print(f"warning: {warning}", file=sys.stderr)
         if args.output:
@@ -1220,6 +1268,15 @@ def cmd_voice(args: argparse.Namespace) -> int:
               if args.script else args.text)
     if not script or not script.strip():
         raise ValueError("voice plan needs non-empty --text or --script")
+    if args.script:
+        _check_distinct(args.script, "work/voice-list.txt")
+        _sp = Path(args.script).resolve()
+        if _sp.parent == Path("work").resolve() and re.fullmatch(
+                r"voice-.*\.(wav|mp3|txt)", _sp.name, re.IGNORECASE):
+            raise ValueError(
+                f"voice script {args.script!r} lives under work/ "
+                "with a chunk/list name; setup would delete or "
+                "overwrite it — move the script elsewhere")
     plan = voice_mod.provider_plan(args.provider, sample=args.sample,
                                    script=script, output=args.voice_output,
                                    language=args.language)
@@ -1234,6 +1291,8 @@ def cmd_voice(args: argparse.Namespace) -> int:
 
 
 def cmd_3d(args: argparse.Namespace) -> int:
+    if not isinstance(args.title, str) or not args.title.strip():
+        raise ValueError("3d title must be non-empty")
     _check_ext(args.output,
                {"three": HTML_EXT, "blender": {".py"},
                 "shotlist": JSON_EXT}[args.kind], "3d output")
@@ -1330,6 +1389,8 @@ def cmd_tracking(args: argparse.Namespace) -> int:
     _check_distinct(args.source, args.output)
     detections = tracking_mod.load_detections(args.detections)
     info = probe(args.source) if args.source else {}
+    if args.source:
+        _require_video(info, args.source)
     if args.source and (args.width or args.height):
         # Explicit dimensions must AGREE with the probed source;
         # mixing them silently crops against the wrong frame.
@@ -1452,14 +1513,22 @@ def cmd_mix(args: argparse.Namespace) -> int:
                     f"refusing to synthesize SFX through symlink: {target}")
             _check_distinct(cue.get("path"), args.output)
     _check_ext(args.output, VIDEO_EXT, "mix output")
-    validate_local_path(args.sfx_dir, label="sfx directory")
-    if Path(args.sfx_dir).is_symlink():
-        raise ValueError(
-            f"refusing to synthesize SFX through symlinked "
-            f"--sfx-dir: {args.sfx_dir}; remove the link or choose a "
-            "real folder")
-    if Path(args.sfx_dir).exists() and not Path(args.sfx_dir).is_dir():
-        raise ValueError(f"sfx directory is not a directory: {args.sfx_dir}")
+    if cues or str(args.sfx_dir) != "assets/sfx":
+        # Only a mix that synthesizes SFX (or an explicitly passed
+        # --sfx-dir) cares about the folder; a music-only mix must
+        # not fail on an ambient assets/sfx. Checked BEFORE probing
+        # the video so a symlinked dir is refused by name, not masked
+        # by an ffprobe failure on an unrelated input.
+        validate_local_path(args.sfx_dir, label="sfx directory")
+        if Path(args.sfx_dir).is_symlink():
+            raise ValueError(
+                f"refusing to synthesize SFX through symlinked "
+                f"--sfx-dir: {args.sfx_dir}; remove the link or "
+                "choose a real folder")
+        if Path(args.sfx_dir).exists() \
+                and not Path(args.sfx_dir).is_dir():
+            raise ValueError(
+                f"sfx directory is not a directory: {args.sfx_dir}")
     if args.music:
         validate_local_path(args.music, label="music file")
         if not Path(args.music).exists():
@@ -1972,7 +2041,7 @@ def build_parser() -> argparse.ArgumentParser:
     voice.add_argument("--speaker", default="")
     voice.add_argument("--owner", default="")
     voice.add_argument("--purpose", default="")
-    voice.add_argument("--sample", default="")
+    voice.add_argument("--sample", default=None)
     voice.add_argument("--commercial", action="store_true")
     voice.add_argument("--provider", choices=sorted(voice_mod.PROVIDERS), default="xtts")
     voice.add_argument("--text", default="")
@@ -1986,8 +2055,8 @@ def build_parser() -> argparse.ArgumentParser:
     three.add_argument("kind", choices=["three", "blender", "shotlist"])
     three.add_argument("title", nargs="?", default="ReelForge")
     three.add_argument("--subtitle", default="")
-    three.add_argument("--model", default="")
-    three.add_argument("--hdri", default="")
+    three.add_argument("--model", default=None)
+    three.add_argument("--hdri", default=None)
     three.add_argument("--duration", type=_finite_float, default=6.0)
     three.add_argument("--preset", choices=sorted(PRESETS), default="reels")
     three.add_argument("-o", "--output")
@@ -2115,7 +2184,7 @@ _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
     ("voice", "plan"): {"speaker": "", "owner": "", "purpose": "",
                         "commercial": False},
     ("voice", "providers"): {"speaker": "", "owner": "", "purpose": "",
-                             "sample": "", "commercial": False,
+                             "sample": None, "commercial": False,
                              "provider": "xtts", "text": "", "script": None,
                              "language": "pt",
                              "voice_output": "output/voice.wav",
@@ -2157,7 +2226,7 @@ _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
     ("motion", "progress"): {"text": "", "subtitle": "", "value": 0.0,
                              "prefix": "", "suffix": "", "items": "",
                              "start": 0.0},
-    ("3d", "three"): {"model": "", "hdri": "", "preset": "reels"},
+    ("3d", "three"): {"model": None, "hdri": None, "preset": "reels"},
     ("3d", "blender"): {"subtitle": ""},
     ("3d", "shotlist"): {"subtitle": "", "preset": "reels"},
 }
@@ -2204,6 +2273,19 @@ def _reject_irrelevant_flags(args: argparse.Namespace) -> None:
 
 def _validate_args(args: argparse.Namespace) -> None:
     _reject_irrelevant_flags(args)
+    # Empty-string path flags (-o "$OUT" with OUT unset) were
+    # silently ignored/substituted by defaults with rc=0.
+    for _name in ("output", "edl", "source", "captions",
+                  "title_file", "folder", "catalog", "transcript",
+                  "base", "plan", "script", "music", "studio",
+                  "detections", "analysis", "sample", "voice_output",
+                  "input_dir", "output_dir", "out_dir", "sfx_dir",
+                  "model", "hdri"):
+        if getattr(args, _name, None) == "":
+            raise ValueError(
+                f"--{_name.replace('_', '-')} must not be empty "
+                "(empty path would be silently ignored); pass a "
+                "real path or drop the flag")
     # Every numeric flag has a ceiling, not just a floor: a typo'd
     # 1e12 duration/padding must fail here, not inside FFmpeg hours later.
     rules = [
@@ -2281,6 +2363,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _validate_args(args)
         return int(args.func(args))
+    except BrokenPipeError:
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except OSError:
+            pass
+        return 141
     except subprocess.CalledProcessError as error:
         detail = ""
         lines = str(error.stderr).strip().splitlines() \

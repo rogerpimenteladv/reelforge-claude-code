@@ -65,6 +65,25 @@ function Get-RealPython {
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
 }
+function Remove-BrokenVenv {
+    # PS 5.1 Remove-Item -Recurse -Force follows junctions/symlinks
+    # and deletes the TARGET's contents. Never recurse through a
+    # reparse point: remove only the link itself, and refuse if links
+    # hide inside .venv. Caller must be in the repo root.
+    $venvItem = Get-Item ".venv" -Force
+    if ($venvItem.LinkType -or ($venvItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        [System.IO.Directory]::Delete($venvItem.FullName, $false)
+        if (Test-Path ".venv") {
+            throw ".venv is a junction/symlink ($($venvItem.LinkType)) and could not be removed as a link only; remove the link manually (not its target) and rerun with -Install."
+        }
+    } else {
+        $innerLinks = @(Get-ChildItem ".venv" -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue)
+        if ($innerLinks.Count -gt 0) {
+            throw ".venv contains junctions/symlinks (e.g. $($innerLinks[0].FullName)); refusing to delete recursively through them. Remove .venv manually and rerun with -Install."
+        }
+        Remove-Item -Recurse -Force ".venv"
+    }
+}
 function Refresh-Path {
     $seen = @{}; $parts = @()
     foreach ($chunk in @($env:Path,
@@ -222,24 +241,26 @@ function Show-CustomPipIndexWarning {
             }
         }
     }
+}
+function Show-PipConfigFileWarning($pythonExe) {
     # A pip config FILE (pip.ini) can set index-url/no-deps/find-links
-    # with no env var at all: surface what pip itself reports.
-    foreach ($pyCmd in @("python", "py")) {
-        $cmd = Get-Command $pyCmd -ErrorAction SilentlyContinue
-        if ($cmd) {
-            $prev = $ErrorActionPreference
-            try {
-                $ErrorActionPreference = "Continue"
-                $cfg = @(& $cmd.Source -m pip config list 2>$null | ForEach-Object { "$_" })
-                if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
-                    Write-Host "WARNING: pip config file settings are in effect:" -ForegroundColor Yellow
-                    foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://[^/@]*@', '://***@')) -ForegroundColor Yellow }
-                    Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
-                }
-            } catch { } finally { $ErrorActionPreference = $prev }
-            break
+    # with no env var at all: surface what pip itself reports. ONLY ever
+    # called with this clone's .venv interpreter (after the venv exists
+    # and ensurepip ran, or in check mode when that exe already exists):
+    # probing a raw "python"/"py" opened the Microsoft Store stub, never
+    # tried py when the stub existed, and read the wrong (non-venv)
+    # config. The env-var warning above stays early; this probe waits.
+    if (-not $pythonExe -or -not (Test-Path $pythonExe)) { return }
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
+            Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
+            foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://[^/@]*@', '://***@')) -ForegroundColor Yellow }
+            Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
         }
-    }
+    } catch { } finally { $ErrorActionPreference = $prev }
 }
 # Clear before the first Python probe (PYTHONHOME/PYTHONPATH break
 # the probes and `python -m venv`, not just pip); restored before the
@@ -259,6 +280,12 @@ if ($env:VIRTUAL_ENV) {
     Write-Host "NOTE: a virtualenv is active ($env:VIRTUAL_ENV); Setup uses this clone's own .venv and ignores it." -ForegroundColor Yellow
 }
 $incomplete = @()
+if (-not $Install) {
+    # Check mode: probe the pip config FILE only via the existing .venv
+    # interpreter, and only if it exists -- never a raw python/py.
+    $venvPythonCheck = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+    if (Test-Path $venvPythonCheck) { Show-PipConfigFileWarning $venvPythonCheck }
+}
 
 # Check mode must not be false-green on prerequisites alone: ReelForge
 # itself has to be installed in this clone's .venv and runnable.
@@ -397,24 +424,17 @@ try {
         $venvOk = Test-PythonExe ".venv\Scripts\python.exe" @()
         if (-not $venvOk) {
             Write-Host "Existing .venv is broken or Python < 3.11 - recreating it..."
-            # PS 5.1 Remove-Item -Recurse -Force follows junctions/
-            # symlinks and deletes the TARGET's contents. Never recurse
-            # through a reparse point: remove only the link itself, and
-            # refuse if links hide inside .venv.
-            $venvItem = Get-Item ".venv" -Force
-            if ($venvItem.LinkType -or ($venvItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-                [System.IO.Directory]::Delete($venvItem.FullName, $false)
-                if (Test-Path ".venv") {
-                    throw ".venv is a junction/symlink ($($venvItem.LinkType)) and could not be removed as a link only; remove the link manually (not its target) and rerun with -Install."
-                }
-            } else {
-                $innerLinks = @(Get-ChildItem ".venv" -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue)
-                if ($innerLinks.Count -gt 0) {
-                    throw ".venv contains junctions/symlinks (e.g. $($innerLinks[0].FullName)); refusing to delete recursively through them. Remove .venv manually and rerun with -Install."
-                }
-                Remove-Item -Recurse -Force ".venv"
-            }
+            Remove-BrokenVenv
         }
+    } elseif (Test-Path ".venv") {
+        # A .venv directory without Scripts\python.exe is broken or
+        # incomplete (interrupted creation, partial delete): running
+        # `python -m venv .venv` over it would reuse the directory and
+        # inherit whatever stale packages it still holds. Treat it as
+        # broken and remove it by the same junction-safe path before
+        # recreating, exactly like a venv whose python does not run.
+        Write-Host "Existing .venv has no Scripts\python.exe - treating it as broken and recreating it..."
+        Remove-BrokenVenv
     }
     if (-not $venvOk) {
         Write-Host "Creating .venv..."
@@ -445,6 +465,9 @@ try {
         Assert-LastExit "pip --version after ensurepip"
         if ("$pipOut" -match "^pip (\d+)\.\d+") { $pipMajor = [int]$Matches[1] }
     }
+    # The .venv exists and pip is present (ensurepip above): now probe
+    # the pip config FILE with the .venv interpreter itself.
+    Show-PipConfigFileWarning ".venv\Scripts\python.exe"
     if ($null -ne $pipMajor -and $pipMajor -lt 23) {
         & ".venv\Scripts\python.exe" -m pip install --upgrade pip
         Assert-LastExit "pip upgrade"

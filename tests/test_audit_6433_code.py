@@ -178,7 +178,12 @@ class RetakesSourceDurationTest(unittest.TestCase):
 
     def test_absent_and_valid_source_duration(self):
         out = apply_retakes_to_edl(dict(self.EDL), {"removals": []})
-        self.assertEqual(out["source_duration"], out["edited_duration"])
+        # v6.4.37 correction: segments 0-2 + 3-5 prove the source is
+        # at least 5s (the 2-3s gap is cut source footage); asserting
+        # source == edited (4s) fabricated a source shorter than its
+        # own last segment end, which the present-value branch refuses.
+        self.assertEqual(out["source_duration"], 5.0)
+        self.assertEqual(out["edited_duration"], 4.0)
         out = apply_retakes_to_edl(
             {**self.EDL, "source_duration": 10}, {"removals": []})
         self.assertEqual(out["source_duration"], 10.0)

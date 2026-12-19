@@ -58,7 +58,7 @@ The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
 one tested feature at a time.
 
 
-## Studio update (v1.0, 2026-12-16; current v6.4.36)
+## Studio update (v1.0, 2026-12-16; current v6.4.37)
 
 ReelForge ships a studio storyboard planner, kinetic typography, ASS
 motion graphics, a license-aware B-roll engine, a consent-first

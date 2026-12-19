@@ -1,5 +1,35 @@
 # Changelog
 
+## 6.4.37
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.36 — main =
+  release = PyPI = Pages, verified live; CI #73 red, same known cause:
+  hardened local workflows cannot be pushed through the GitHub
+  integration (no workflows permission) while guard tests require them
+  on the remote; Publish #41 green; dependabot #6/#7/#8 open). This
+  round also repaired the previous round's half-applied fixes, which
+  had left 19 tests failing. Code: CLI path defaults are None again
+  (empty-string defaults made the empty-flag validator reject commands
+  run without the flag), cinema render no longer caps below its own
+  52-template default, broll planning cap (512) split from the render
+  cap (128, now naming the Windows command-line limit, plan warns past
+  it), _require_video only refuses explicit audio-only probes, broll
+  dry-run no longer needs downloaded assets, mix refuses a symlinked
+  --sfx-dir before probing, drawtext escapes %, voice setup uses
+  per-extension -Filter (Get-ChildItem -Include without -Recurse
+  matched nothing, stale chunks survived). Dashboard: EN toggle now
+  covers all 28 cinema demo titles and rebuilds the toggle aria-label
+  from the translated title. Docs: OpenVoice template usage is one
+  line (PowerShell-safe) and embeddings derive from --out-dir.
+  Plugin/installers: QA hook fires behind wrappers with separate
+  arguments (timeout -k/-s, env --unset/-C/--chdir, sudo
+  --preserve-env, nice --, python -u/-X before -m), Setup removes a
+  .venv missing Scripts\python.exe through the junction-safe path
+  before recreating, resolved-check failures blame pip config
+  target/prefix/root when reported, ensurepip invocation is the first
+  occurrence again. Guards tests/test_audit_6437_{code,dashboard,plugin}.py;
+  941 tests.
+
 ## 6.4.36
 
 - Audit loop (6 parallel fronts; publication clean at 6.4.35 — main =

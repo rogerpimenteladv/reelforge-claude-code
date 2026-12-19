@@ -340,7 +340,15 @@ def check_command_length(command: list[str], *,
     (discard_filter_scripts) so refusals never leak registry
     entries/graphs toward MAX_PENDING_FILTER_SCRIPTS.
     """
-    total = sum(len(str(arg)) + 3 for arg in command)
+    try:
+        # Windows counts UTF-16 code units: emoji/surrogate pairs
+        # count 2, not 1 code point.
+        total = sum(len(str(arg).encode("utf-16-le")) // 2 + 3
+                    for arg in command)
+    except UnicodeEncodeError as error:
+        discard_filter_scripts(command)
+        raise ValueError(
+            f"{label} contains unencodable text: {error}") from error
     if total > WINDOWS_CMDLINE_LIMIT:
         discard_filter_scripts(command)
         raise ValueError(
@@ -695,12 +703,7 @@ def plan_keep_segments(
     """
     # Collect with the cap DURING iteration: sorted(words) consumed a
     # hostile/endless iterable whole before the cap could fire.
-    collected: list[Word] = []
-    for word in words:
-        collected.append(word)
-        if len(collected) > MAX_WORDS:
-            raise ValueError(
-                f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    collected = _collect_words(words)
     ordered = sorted(collected, key=lambda word: (word.start, word.end))
     if not ordered:
         raise ValueError("cannot plan an edit without words")
@@ -877,8 +880,17 @@ def remap_time(time: float, segments: list[Segment]) -> float | None:
 
     Returns ``None`` when the timestamp falls inside a removed pause.
     """
+    if isinstance(time, bool) or not isinstance(time, (int, float)):
+        raise ValueError(f"time must be a finite number: {time!r}")
+    time = finite_float(time, field="time")
+    if segments is None or isinstance(segments, (str, bytes, dict)) \
+            or not hasattr(segments, "__iter__"):
+        raise ValueError(f"segments must be a list of Segment: {segments!r}")
     offset = 0.0
-    for segment in segments:
+    for _i, segment in enumerate(segments):
+        if not isinstance(segment, Segment):
+            raise ValueError(
+                f"segments[{_i}] must be a Segment: {segment!r}")
         if segment.start <= time <= segment.end:
             return offset + (time - segment.start)
         offset += segment.duration
@@ -895,8 +907,15 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
     Overlapping segments are refused (as segments_from_edl refuses
     them): they make ends non-monotonic, the mapping ambiguous, and
     the old first-overlap fallback scan quadratic."""
+    words = _collect_words(words)
+    if segments is None or isinstance(segments, (str, bytes, dict)) \
+            or not hasattr(segments, "__iter__"):
+        raise ValueError(f"segments must be a list of Segment: {segments!r}")
     collected_segments: list[Segment] = []
-    for segment in segments:
+    for _i, segment in enumerate(segments):
+        if not isinstance(segment, Segment):
+            raise ValueError(
+                f"segments[{_i}] must be a Segment: {segment!r}")
         collected_segments.append(segment)
         if len(collected_segments) > MAX_SEGMENTS:
             raise ValueError(
@@ -991,11 +1010,7 @@ def group_words(
         raise ValueError(f"max_duration must be finite within (0, 60]: {max_duration!r}")
     # Chronological order is a precondition of caption grouping:
     # out-of-order words used to fuse into one backwards card.
-    collected: list[Word] = []
-    for word in words:
-        collected.append(word)
-        if len(collected) > MAX_WORDS:
-            raise ValueError(f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    collected = _collect_words(words)
     collected.sort(key=lambda word: (word.start, word.end))
     groups: list[list[Word]] = []
     current: list[Word] = []
@@ -1021,7 +1036,11 @@ def group_words(
 def _check_seconds(seconds: float) -> float:
     if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
         raise ValueError(f"timestamp must be a finite number: {seconds!r}")
-    return max(0.0, finite_float(seconds, field="timestamp"))
+    value = finite_float(seconds, field="timestamp")
+    if not 0 <= value <= 7 * 24 * 3600:
+        raise ValueError(
+            f"timestamp must be within 0-7d: {seconds!r}")
+    return value
 
 
 def srt_timestamp(seconds: float) -> str:
@@ -1040,10 +1059,18 @@ def ass_timestamp(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}.{centiseconds:02d}"
 
 
+def _require_encodable(text: str, label: str = "text") -> str:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"{label} must be encodable text: {error}")
+    return text
+
+
 def _escape_srt(text: str) -> str:
     # SRT players (YouTube included) interpret <b>/<font> markup: a
     # transcript must not smuggle formatting into the caption file.
-    cleaned = re.sub(r"[\r\n\t]+", " ", strip_c0(text))
+    cleaned = re.sub(r"[\r\n\t]+", " ", strip_c0(_require_encodable(text, "caption text")))
     # Also neutralise ASS override blocks ({\an8} repositions the
     # caption in SRT players that honour them) and ASS text escapes
     # (\N/\n/\h): a literal backslash from the transcript becomes
@@ -1106,7 +1133,7 @@ def _escape_ass(text: str) -> str:
     # escaped after, so a transcript backslash-brace stays literal
     # too; only real CR/LF becomes the intended line break.
     return (
-        strip_c0(text).replace("\t", " ")
+        strip_c0(_require_encodable(text, 'caption text')).replace("\t", " ")
         .replace("\\", "\u29f5")
         .replace("{", "\\{")
         .replace("}", "\\}")
@@ -1215,9 +1242,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for group in groups:
         if highlight:
             for index, active in enumerate(group):
-                # Zero-duration word: ASS would render nothing (and some
-                # players drop the event); hold it one centisecond.
                 end = max(active.end, active.start + 0.01)
+                # Overlapping word timings (common from Whisper)
+                # produced simultaneous Dialogue events/collision:
+                # clamp to the next word's start when that keeps
+                # a positive span.
+                if index + 1 < len(group) \
+                        and group[index + 1].start > active.start:
+                    end = min(end, max(group[index + 1].start,
+                                       active.start + 0.01))
                 text = _caption_event_text(
                     group, index, primary=primary, accent=accent,
                     size=size, width=width)

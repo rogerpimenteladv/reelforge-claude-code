@@ -1,7 +1,7 @@
 ---
 description: Create a cinematic product film from the 52 ReelForge cinema templates
 allowed-tools: Bash(reelforge cinema:*), PowerShell(reelforge cinema:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
-argument-hint: [details]
+argument-hint: '[details]'
 ---
 
 Create a cinematic product film from the 52 ReelForge cinema templates. Details: $ARGUMENTS

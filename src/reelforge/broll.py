@@ -38,6 +38,13 @@ MAX_TOKEN_CHARS = 256
 # survivors are exactly the assets the (-score, path) top-3 would
 # prefer among single-token matches.
 MAX_POSTING = 4096
+MAX_BROLL_SLOTS = 128
+# Planning is pure JSON (no argv): a long transcript legitimately
+# plans hundreds of slots. Only the RENDER repeats every slot in
+# the FFmpeg argv, so only rendering is bound by the 128 ceiling.
+MAX_PLAN_SLOTS = 512
+MAX_TOTAL_TOKENS = 8_000_000
+SAR_NORMALIZE = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
 STOPWORDS = {
     "a", "o", "e", "de", "do", "da", "em", "no", "na", "que", "para", "com",
     "um", "uma", "você", "voce", "se", "por", "ao", "os", "as", "the", "and",
@@ -186,6 +193,10 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                 # bounded read (stat-then-read races a growing file).
                 # O_NONBLOCK + fstat on the fd: a swap to symlink/FIFO
                 # between lstat and open must not block or escape.
+                if os.path.islink(sidecar):
+                    raise ValueError(
+                        "symlink não aceito; passe arquivo real "
+                        f"(não o link): {sidecar}")
                 flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
                     | getattr(os, "O_NOFOLLOW", 0)
                 fd = os.open(sidecar, flags)
@@ -205,6 +216,7 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                     else "utf-8-sig"))
                 if not isinstance(meta, dict):
                     raise ValueError("sidecar is not a JSON object")
+                json.dumps(meta).encode("utf-8")  # surrogates -> error
                 if not isinstance(meta.get("tags", []), list) \
                         or len(meta.get("tags", [])) > 1000 \
                         or not all(isinstance(t, str)
@@ -281,6 +293,7 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
     # Same catalog cap as plan_broll, counted while iterating so a
     # generator catalog cannot stream forever either.
     count = 0
+    total_tokens = 0
     for asset in catalog:
         count += 1
         if count > MAX_CATALOG_ASSETS:
@@ -288,9 +301,14 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
                 f"b-roll catalog too large: >{MAX_CATALOG_ASSETS} "
                 f"(cap {MAX_CATALOG_ASSETS})")
         tokens = _validate_catalog_asset(asset)
+        total_tokens += len(tokens)
+        if total_tokens > MAX_TOTAL_TOKENS:
+            raise ValueError(
+                f"b-roll catalog token total exceeds "
+                f"{MAX_TOTAL_TOKENS}; trim the catalog")
         if not limit:
             continue
-        overlap = wanted & set(tokens)
+        overlap = {t for t in tokens if t in wanted}
         if overlap:
             scored.append({**asset, "score": len(overlap), "matched": sorted(overlap)})
             if len(scored) > max(limit * 4, 1024):
@@ -344,12 +362,18 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
     # each phrase against the whole catalog is phrases x catalog
     # (10k x 100k at the caps = hours).
     index: dict[str, list[int]] = {}
+    total_tokens = 0
     for pos, asset in enumerate(catalog):
         if pos >= MAX_CATALOG_ASSETS:
             raise ValueError(
                 f"b-roll catalog too large: >{MAX_CATALOG_ASSETS} "
                 f"(cap {MAX_CATALOG_ASSETS})")
         tokens = _validate_catalog_asset(asset)
+        total_tokens += len(tokens)
+        if total_tokens > MAX_TOTAL_TOKENS:
+            raise ValueError(
+                f"b-roll catalog token total exceeds "
+                f"{MAX_TOTAL_TOKENS}; trim the catalog")
         for token in set(tokens):
             index.setdefault(token, []).append(pos)
     # Posting cap with top-k pruning (see MAX_POSTING): path-sort
@@ -377,8 +401,13 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
             for token in wanted:
                 posting = index.get(token, ())
                 if len(posting) > scan_budget:
-                    search_truncated = True
-                    posting = posting[:max(scan_budget, 0)]
+                    # Exhausted budget must fail loudly: slicing
+                    # silently reported needs_asset for slots that
+                    # do have matching assets.
+                    raise ValueError(
+                        "b-roll search budget exhausted; narrow the "
+                        "catalog or raise --every so fewer phrases "
+                        "are matched")
                 scan_budget -= len(posting)
                 for pos in posting:  # only assets sharing a token
                     overlap.setdefault(pos, set()).add(token)
@@ -404,18 +433,25 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
             "needs_asset": not matches,
             "search_query": " ".join(sorted(_tokens(text))[:6]),
         })
-        if len(slots) > 512:
+        if len(slots) > MAX_PLAN_SLOTS:
             raise ValueError(
-                f"b-roll plan would exceed 512 slots (cap 512, the "
-                "same cap the render enforces); raise --every or "
-                "shorten the transcript")
+                f"b-roll plan would exceed {MAX_PLAN_SLOTS} slots "
+                f"(cap {MAX_PLAN_SLOTS}); raise --every or shorten "
+                "the transcript")
         # Never schedule the next slot inside this one: the render
         # rejects overlapping slots, so the plan must not emit them.
         next_allowed = max(start + every_seconds, slot_end)
+    warnings = []
+    if len(slots) > MAX_BROLL_SLOTS:
+        warnings.append(
+            f"{len(slots)} slots planned, but one render holds at "
+            f"most {MAX_BROLL_SLOTS} (Windows command-line limit); "
+            "split the render into parts or raise --every")
     return {
         "version": 1,
         "mode": mode,
         "slots": slots,
+        "warnings": warnings,
         "unmatched": sum(1 for s in slots if s["needs_asset"]),
         "search_truncated": search_truncated,
         "license_manifest": [
@@ -464,9 +500,12 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         raise ValueError(
             f"b-roll base duration must be finite within (0, 7d]: "
             f"{base_duration!r}")
-    if len(plan.get("slots", [])) > 512:
+    if len(plan.get("slots", [])) > MAX_BROLL_SLOTS:
         raise ValueError(
-            f"b-roll plan has too many slots: {len(plan['slots'])} (cap 512)")
+            f"b-roll plan has too many slots: {len(plan['slots'])} "
+            f"(cap {MAX_BROLL_SLOTS}: every slot repeats its input "
+            "args in the render argv, past the Windows command-line "
+            "limit); split the render into parts")
     slots = []
     for raw_slot in plan.get("slots", []):
         if not isinstance(raw_slot, dict):
@@ -537,7 +576,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             # vanishing mid-slot; -t bounds the looped input.
             command += ["-stream_loop", "-1", "-t", slot_len]
         command += ["-i", _safe(slot["asset"])]
-    base_chain = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+    base_chain = (f"[0:v]{SAR_NORMALIZE},scale={width}:{height}:force_original_aspect_ratio=increase,"
                   f"crop={width}:{height},fps={fps},setsar=1,format=yuv420p")
     if not slots:
         graph = base_chain + "[vout]"
@@ -549,7 +588,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             main_label = current
             if slot_mode == "fullscreen":
                 parts.append(
-                    f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+                    f"[{i}:v]{SAR_NORMALIZE},scale={width}:{height}:force_original_aspect_ratio=increase,"
                     f"crop={width}:{height},fps={fps},setsar=1,"
                     f"trim=duration={slot['end'] - slot['start']:.3f},"
                     f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB[b{i}]"
@@ -558,7 +597,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             elif slot_mode == "split":
                 half = height // 2
                 parts.append(
-                    f"[{i}:v]scale={width}:{half}:force_original_aspect_ratio=increase,"
+                    f"[{i}:v]{SAR_NORMALIZE},scale={width}:{half}:force_original_aspect_ratio=increase,"
                     f"crop={width}:{half},fps={fps},setsar=1,"
                     f"trim=duration={slot['end'] - slot['start']:.3f},"
                     f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB[b{i}]"
@@ -585,7 +624,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 pip_w = int(width * 0.42)
                 pip_h = int(pip_w * 9 / 16)
                 parts.append(
-                    f"[{i}:v]scale={pip_w}:{pip_h}:force_original_aspect_ratio=increase,"
+                    f"[{i}:v]{SAR_NORMALIZE},scale={pip_w}:{pip_h}:force_original_aspect_ratio=increase,"
                     f"crop={pip_w}:{pip_h},fps={fps},setsar=1,"
                     f"trim=duration={slot['end'] - slot['start']:.3f},"
                     f"setpts=PTS-STARTPTS+{slot['start']:.3f}/TB,"
@@ -604,7 +643,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     # audio and its duration, apad+atrim pads a short track to the
     # video duration (and trims an overlong one). Unknown/silent
     # bases keep the optional 0:a? map so they still render.
-    audio_map = "0:a?"
+    audio_map = "0:a?" if has_audio is not False else None
     if has_audio and base_duration is not None:
         graph += (f";[0:a]aresample=48000,apad,"
                   f"atrim=0:{float(base_duration):.3f},"
@@ -615,9 +654,15 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     # unregister it if the length check refuses the command: a
     # refused build must not leak registry entries/graphs.
     safe_output = _safe(output)
+    command += [*filter_complex_args(graph), "-map", "[vout]"]
+    if audio_map is None:
+        command += ["-an"]
+    else:
+        command += ["-map", audio_map, "-c:a", "aac", "-b:a", "192k"]
+        if base_duration is None:
+            command += ["-shortest"]
     command += [
-        *filter_complex_args(graph), "-map", "[vout]", "-map", audio_map,
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", safe_output,
+        "-movflags", "+faststart", safe_output,
     ]
     return check_command_length(command, label="b-roll command")

@@ -182,12 +182,19 @@ for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS 
 done
 # A pip config FILE (pip.conf) can set index-url/no-deps/find-links with
 # no env var at all: surface whatever pip itself reports as configured.
-PIP_CONFIG_LIST="$(env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip config list 2>/dev/null || true)"
-if [ -n "$PIP_CONFIG_LIST" ]; then
-  echo "WARNING: pip config file settings are in effect for $PY:"
-  printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^/@]*@#://***@#'
-  echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
-fi
+# If pip is not installed yet this probe fails; it is repeated after
+# ensurepip below so the config warning is not silently lost.
+show_pip_config() {
+  PIP_CONFIG_LIST="$(env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip config list 2>/dev/null)" \
+    && PIP_CONFIG_PROBE_OK=1 || PIP_CONFIG_PROBE_OK=0
+  if [ -n "$PIP_CONFIG_LIST" ]; then
+    echo "WARNING: pip config file settings are in effect for $PY:"
+    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^/@]*@#://***@#'
+    echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
+  fi
+}
+PIP_CONFIG_PROBE_OK=0
+show_pip_config
 pip_major() { env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
 PIP_MAJOR="$(pip_major)"
 if [ -z "$PIP_MAJOR" ]; then
@@ -198,6 +205,9 @@ if [ -z "$PIP_MAJOR" ]; then
   }
   PIP_MAJOR="$(pip_major)"
   [ -n "$PIP_MAJOR" ] || { echo "ERROR: pip still does not run after ensurepip for $PY; repair that Python and rerun."; exit 1; }
+  # pip exists now: repeat the config probe if it failed above only
+  # because pip was missing.
+  if [ "$PIP_CONFIG_PROBE_OK" -eq 0 ]; then show_pip_config; fi
 fi
 if [ "$PIP_MAJOR" -lt 23 ]; then
   echo "pip $PIP_MAJOR is older than 23 - upgrading it first..."
@@ -239,10 +249,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.36"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.37"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.36 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.37 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -253,15 +263,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.36\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.37\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.36"; then
+  if pip_install "reelforge-claude-code==6.4.37"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.36 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.37 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.36"
+    pip_fail_incomplete "reelforge-claude-code==6.4.37"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -273,7 +283,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.36"
+PIN = "6.4.37"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -360,7 +370,7 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       echo "  $EXPORT_LINE"
       note_incomplete "PATH was not persisted (unknown login shell $LOGIN_SHELL); add the line above manually or plain 'reelforge' will not resolve in new terminals/apps."
     # A COMMENTED-OUT copy of the line does not count as installed.
-    elif ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+    elif ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
       mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
       if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$PROFILE" 2>/dev/null; then
         echo "Added $SCRIPTS to PATH in $PROFILE_NAME (new terminal sessions; $LOGIN_SHELL login shells)."
@@ -386,7 +396,7 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       echo "WARNING: unknown login shell '$LOGIN_SHELL'; Homebrew PATH was not persisted. Add this line to your shell profile manually:"
       echo "  $BREW_LINE"
       note_incomplete "Homebrew prefix $BREW_BIN was not persisted (unknown login shell $LOGIN_SHELL); add the shellenv line above manually or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
-    elif awk -v line="$BREW_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+    elif awk -v line="$BREW_LINE" '{ s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
       : # Already persisted: the EXACT shellenv line is in the profile.
         # A mere substring mention of the prefix (a commented line, a
         # PATH export appending it last, a longer path containing it)
@@ -409,8 +419,12 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
   # profile written in the wrong order by an earlier installer too.
   if [ -n "$PROFILE" ] && [ -n "$EXPORT_LINE" ] && [ -n "$BREW_LINE" ] && [ -f "$PROFILE" ]; then
     if ! env -u PYTHONHOME -u PYTHONPATH "$PY" - "$PROFILE" "$BREW_LINE" "$EXPORT_LINE" <<'PYEOF2'
-import os, sys, tempfile
+import os, shutil, sys, tempfile
 path, brew, export = sys.argv[1], sys.argv[2], sys.argv[3]
+# Resolve a symlinked profile (dotfiles repo) up front: os.replace on
+# the link path would replace the symlink itself with a regular file
+# and leave the real profile in the wrong order.
+path = os.path.realpath(path)
 # surrogateescape: a latin-1 comment in a pt-BR profile must not abort
 # the repair (strict utf-8 raised and the wrong order silently stayed).
 lines = open(path, encoding="utf-8", errors="surrogateescape").read().splitlines(keepends=True)
@@ -422,13 +436,26 @@ def last_idx(target):
 bi, ei = last_idx(brew), last_idx(export)
 if bi is not None and ei is not None and bi > ei:
     brew_line = lines.pop(bi)
+    # The brew line may be the file's last line with no trailing
+    # newline: terminate it before inserting, or it merges with the
+    # export line that follows it after the move.
+    if not brew_line.endswith("\n"):
+        brew_line += "\n"
     lines.insert(last_idx(export), brew_line)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
-    with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as fh:
-        fh.writelines(lines)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as fh:
+            fh.writelines(lines)
+        # mkstemp creates 0600: preserve the profile's original mode.
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if tmp is not None and os.path.exists(tmp):
+            os.unlink(tmp)
     lines = open(path, encoding="utf-8", errors="surrogateescape").read().splitlines(keepends=True)
-    if last_idx(brew) > last_idx(export):
+    nb, ne = last_idx(brew), last_idx(export)
+    if nb is None or ne is None or nb > ne:
         raise SystemExit("profile order still wrong after repair")
 PYEOF2
     then
@@ -455,10 +482,32 @@ export PATH; hash -r 2>/dev/null || true
 RESOLVED="$(command -v reelforge || true)"
 EXPECTED="$SCRIPTS/reelforge"
 if [ "$RESOLVED" != "$EXPECTED" ]; then
-  echo "ERROR: reelforge resolves to '${RESOLVED:-<not found>}', not the just-installed $EXPECTED;"
-  echo "an older install is shadowing it on PATH (plugin commands and the MCP"
-  echo "server call plain 'reelforge'). Fix with: export PATH=\"$SCRIPTS:\$PATH\""
-  echo "(then reopen the app) and rerun the installer."
+  echo "ERROR: reelforge resolves to '${RESOLVED:-<not found>}', not the just-installed $EXPECTED."
+  # A pip config target/prefix/root redirects where pip installs, so
+  # the command never lands in $SCRIPTS: when pip config was reported
+  # above, name that as the likely cause instead of only accusing an
+  # older install of shadowing it on PATH. (The PIP_TARGET/PIP_PREFIX/
+  # PIP_ROOT env vars are already cleared; a config FILE is not.)
+  case "${PIP_CONFIG_LIST:-}" in
+    *".target="*|*".prefix="*|*".root="*|\
+    "target="*|*" target="*|\
+    "prefix="*|*" prefix="*|\
+    "root="*|*" root="*)
+      echo "Likely cause: your pip config sets target/prefix/root (see the pip"
+      echo "config reported above), so pip installed ReelForge into that location"
+      echo "instead of $SCRIPTS. Remove/adjust that target/prefix/root in your"
+      echo "pip config (pip config list) and rerun the installer."
+      ;;
+    ?*)
+      echo "Note: pip config settings were reported above; check them for a"
+      echo "target/prefix/root entry (pip config list), which would make pip"
+      echo "install into that location instead of $SCRIPTS, before blaming"
+      echo "PATH shadowing."
+      ;;
+  esac
+  echo "Otherwise an older install may be shadowing it on PATH (plugin commands"
+  echo "and the MCP server call plain 'reelforge'). Fix with:"
+  echo "export PATH=\"$SCRIPTS:\$PATH\" (then reopen the app) and rerun the installer."
   exit 1
 fi
 INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || {
@@ -466,11 +515,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.36" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.36 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.36; rerun the installer once 6.4.36 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.37" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.37 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.37; rerun the installer once 6.4.37 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.36)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.37)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

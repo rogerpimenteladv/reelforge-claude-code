@@ -30,6 +30,16 @@ from typing import Any
 _PS_SAFE = re.compile(r"^[A-Za-z0-9_%+=:./\\-]+$")
 
 
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+
+
+def _reject_controls(value: str, label: str) -> None:
+    if _CTRL_RE.search(value):
+        raise ValueError(
+            f"{label} contains control/bidi characters that would "
+            "break paste-safety (terminal escapes); remove them")
+
+
 def _powershell_quote(command) -> str:
     """Paste-safe for PowerShell: allowlist raw, else single quotes.
 
@@ -43,6 +53,7 @@ def _powershell_quote(command) -> str:
     parts = []
     for arg in command:
         arg = str(arg)
+        _reject_controls(arg, "command argument")
         if arg and _PS_SAFE.match(arg):
             parts.append(arg)
         else:
@@ -145,6 +156,8 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     validate_local_path(path, label="voice sample")
     frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
+    sample_sum = 0
+    distinct: set[int] = set()
     # Regular file via O_NONBLOCK+fstat: wave.open on a FIFO blocks
     # forever, and stat-then-open races a swap to symlink/FIFO.
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
@@ -179,10 +192,10 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
                 handle.getnchannels(), handle.getsampwidth(),
                 handle.getframerate(),
             )
-            if channels <= 0 or channels > 64:
+            if channels <= 0 or channels > 2:
                 raise ValueError(
                     f"reference sample channel count out of range: {channels}")
-            if rate <= 0 or rate > 768_000:
+            if rate <= 0 or rate > 192_000:
                 raise ValueError(
                     f"reference sample has an invalid sample rate: {rate}")
             if width != 2:
@@ -197,7 +210,8 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
                 file_size = os.fstat(raw_file.fileno()).st_size
             except OSError:
                 file_size = 0
-            max_bytes = max_frames * channels * width + 1024 * 1024
+            max_bytes = min(max_frames * channels * width
+                            + 1024 * 1024, 256 * 1024 * 1024)
             if file_size > max_bytes:
                 raise ValueError(
                     f"reference sample too large: {file_size} bytes "
@@ -228,8 +242,10 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
                 samples_n += len(samples)
                 if counts:
                     peak = max(peak, max(counts), -min(counts))
+                distinct.update(counts)
                 for value, count in counts.items():
                     sumsq += value * value * count
+                    sample_sum += value * count
                     if value >= 32760 or value <= -32760:
                         clipped_n += count
                     if -328 < value < 328:
@@ -257,11 +273,16 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
         issues.append("too much silence; trim pauses from the reference")
     if rate < 16000:
         issues.append("sample rate below 16 kHz")
+    mean = sample_sum / samples_n / 32768 if samples_n else 0.0
+    if abs(mean) > 0.02 or len(distinct) < 16:
+        issues.append(
+            "constant/DC signal (no speech variation); re-record "
+            "clean speech")
     return {
         "path": str(path), "duration": round(duration, 3), "sample_rate": rate,
         "channels": channels, "peak": round(peak, 4), "rms": round(rms, 4),
         "clipped_ratio": round(clipped, 5), "silence_ratio": round(silent, 4),
-        "ready": not issues, "issues": issues,
+        "dc_offset": round(mean, 4), "ready": not issues, "issues": issues,
     }
 
 
@@ -274,16 +295,25 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
         raise ValueError("script is empty")
     if len(text) > 1_000_000:
         raise ValueError(f"script too long: {len(text)} chars (cap 1000000)")
+    _reject_controls(text, "script")
     sentences = []
     for raw in re.split(r"(?<=[.!?…])\s+", text.strip()):
-        while len(raw) > max_chars:  # hard-split unpunctuated runs
-            cut = raw.rfind(" ", 0, max_chars + 1)
-            if cut <= 0:
-                cut = max_chars
-            sentences.append(raw[:cut].strip())
-            raw = raw[cut:].strip()
-        if raw:
-            sentences.append(raw)
+        # Offset hard-split: slicing the remainder each round made
+        # a 200k unpunctuated run quadratic.
+        pos = 0
+        while len(raw) - pos > max_chars:
+            cut = raw.rfind(" ", pos, pos + max_chars + 1)
+            if cut <= pos:
+                cut = pos + max_chars
+            piece = raw[pos:cut].strip()
+            if piece:
+                sentences.append(piece)
+            pos = cut
+            while pos < len(raw) and raw[pos] == " ":
+                pos += 1
+        tail = raw[pos:].strip()
+        if tail:
+            sentences.append(tail)
     chunks: list[str] = []
     current = ""
     for sentence in sentences:
@@ -332,6 +362,28 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         raise ValueError(
             f"language must be a language code like 'pt' or "
             f"'pt-BR': {language!r}")
+    _sample_ext = Path(sample).suffix.lower()
+    _allowed_ext = {".wav", ".mp3", ".flac", ".ogg", ".m4a"} \
+        if provider in ("f5", "openvoice", "elevenlabs") else {".wav"}
+    if _sample_ext not in _allowed_ext:
+        raise ValueError(
+            f"provider {provider!r} needs a reference sample in "
+            f"{sorted(_allowed_ext)}; got {sample!r}")
+    _XTTS_LANGS = {"en", "es", "fr", "de", "it", "pt", "pl", "tr",
+                   "ru", "nl", "cs", "ar", "zh-cn", "ja", "hu", "ko",
+                   "hi"}
+    if provider == "xtts":
+        _lang_key = language.lower()
+        if _lang_key not in _XTTS_LANGS:
+            _base = _lang_key.split("-")[0]
+            if _base in _XTTS_LANGS:
+                language = _base
+            else:
+                raise ValueError(
+                    f"xtts language {language!r} is not supported; "
+                    f"choose from {sorted(_XTTS_LANGS)}")
+        else:
+            language = _lang_key
     if provider != "xtts" and language != "pt":
         # Only XTTS consumes --language; accepting it silently for
         # the other providers promised a control that does nothing.
@@ -341,6 +393,21 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
             "or choose xtts")
     info = PROVIDERS[provider]
     chunks = segment_script(script)
+    # ElevenLabs default response is MP3: pin the format and name
+    # chunks .mp3, joining by re-encode (stream-copying MP3 data
+    # named .wav produced a mislabeled join).
+    chunk_ext = "mp3" if provider == "elevenlabs" else "wav"
+    # Setup/synthesis must never write through a pre-planted
+    # symlink in work/ (redirect/Set-Content would truncate the
+    # link target, e.g. the reference sample).
+    for _p in ["work", "work/voice-list.txt"] + [
+            f"work/voice-{c['index']:03d}.{chunk_ext}"
+            for c in chunks]:
+        if os.path.islink(_p):
+            raise ValueError(
+                f"{_p} is a symlink; remove it before running the "
+                "voice setup (it would redirect writes to its "
+                "target)")
     # The join step writes `output` by concatenating work/voice-NNN.wav
     # chunks: an output that IS one of those chunks (or the list file,
     # or the sample) would be overwritten/truncated by its own join.
@@ -355,8 +422,8 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
                 str(Path(path).resolve()))).casefold()
 
     _out = _key(output)
-    _reserved_paths = [f"work/voice-{c['index']:03d}.wav"
-                       for c in chunks]
+    _reserved_paths = [f"work/voice-{c['index']:03d}.{e}"
+                       for c in chunks for e in ("wav", "mp3")]
     _reserved_paths += ["work/voice-list.txt", sample]
     _reserved = {_key(path) for path in _reserved_paths}
     if _out in _reserved:
@@ -371,7 +438,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     for _label, _path in (("sample", sample), ("output", output)):
         _resolved = Path(_path).resolve()
         if _resolved.parent == _work_dir and re.fullmatch(
-                r"voice-.*\.wav", _resolved.name, re.IGNORECASE):
+                r"voice-.*\.(wav|mp3)", _resolved.name, re.IGNORECASE):
             raise ValueError(
                 f"voice {_label} {_path!r} matches work/voice-*.wav, "
                 "which setup_commands deletes as stale chunks; move "
@@ -403,7 +470,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         # join concatenates exactly these files, so each synthesis
         # step (command, converter or API response) must write its
         # chunk here before join_command runs.
-        "chunk_outputs": [f"work/voice-{c['index']:03d}.wav"
+        "chunk_outputs": [f"work/voice-{c['index']:03d}.{chunk_ext}"
                           for c in chunks],
         "sample_exists": sample_exists,
         "warnings": ([] if sample_exists else [
@@ -451,7 +518,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         ]
     else:  # elevenlabs
         plan["api"] = {
-            "endpoint": "POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+            "endpoint": "POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128",
             "headers": {"xi-api-key": "$ELEVENLABS_API_KEY",
                         "Content-Type": "application/json"},
             "payloads": [
@@ -473,11 +540,14 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     quote = (_powershell_quote if os.name == "nt" else shlex.join)
     plan["join_list_file"] = "work/voice-list.txt"
     plan["join_list_content"] = "".join(
-        f"file 'voice-{chunk['index']:03d}.wav'\n" for chunk in chunks)
+        f"file 'voice-{chunk['index']:03d}.{chunk_ext}'\n"
+        for chunk in chunks)
+    _join_codec = (["-c:a", "pcm_s16le"] if chunk_ext == "mp3"
+                   else ["-c", "copy"])
     plan["join_command"] = quote(
         ["ffmpeg", "-nostdin", "-hide_banner", "-y",
          "-f", "concat", "-safe", "0",
-         "-i", "work/voice-list.txt", "-c", "copy",
+         "-i", "work/voice-list.txt", *_join_codec,
          "./" + output if output.startswith("-") else output])
     # Executable from zero: the synthesis commands write work/voice-NNN
     # .wav and join_command reads work/voice-list.txt, but nothing
@@ -501,23 +571,33 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # failed/skipped synthesis (or a provider with no executable
     # command, openvoice/elevenlabs) must never let join_command
     # concatenate an old voice-*.wav as if it were this script.
+    # -Include without -Recurse (or a wildcard path) matches NOTHING
+    # in PowerShell, so stale chunks survived: one -Filter per ext.
     windows_setup.append(
         "Get-ChildItem -LiteralPath 'work' -Filter 'voice-*.wav' "
-        "-File | Remove-Item -Force")
+        "-File | Remove-Item -Force; "
+        "Get-ChildItem -LiteralPath 'work' -Filter 'voice-*.mp3' "
+        "-File | Remove-Item -Force; "
+        "Remove-Item -LiteralPath 'work\\voice-list.txt' "
+        "-Force -ErrorAction SilentlyContinue")
     # Generate the list by count (chunk indexes are 0..n-1): embedding
     # every line would blow the Windows command-line limit on long
     # scripts, and no user text enters either command.
     count = len(chunks)
     windows_setup.append(
         f"0..{count - 1} | ForEach-Object "
-        "{ \"file 'voice-{0:d3}.wav'\" -f $_ } | "
+        "{ \"file 'voice-{0:d3}." + chunk_ext + "'\" -f $_ } | "
         "Set-Content -LiteralPath 'work\\voice-list.txt' -Encoding ascii")
     posix_setup = ["mkdir -p " + " ".join(shlex.quote(d) for d in dirs)]
     posix_setup.append(
-        "find work -maxdepth 1 -type f -name 'voice-*.wav' -delete")
+        "find work -maxdepth 1 -type f -name 'voice-*.wav' -delete; "
+        "find work -maxdepth 1 \\( -type f -o -type l \\) "
+        "\\( -name 'voice-*.wav' -o -name 'voice-*.mp3' \\) "
+        "-delete; rm -f work/voice-list.txt")
     posix_setup.append(
         f"i=0; while [ $i -lt {count} ]; do "
-        "printf \"file 'voice-%03d.wav'\\n\" $i; i=$((i+1)); "
+        "printf \"file 'voice-%03d." + chunk_ext + "'\\n\" $i; "
+        "i=$((i+1)); "
         "done > " + shlex.quote("work/voice-list.txt"))
     plan["setup_commands_by_platform"] = {
         "windows": windows_setup, "posix": posix_setup}

@@ -50,13 +50,19 @@ def self_check(*, edl: dict[str, Any] | None = None,
         # An explicit source_duration=0 is forged data to reject
         # below, not a falsy value to silently replace with kept/1;
         # only a genuinely absent field falls back.
-        source = edl["source_duration"] \
-            if "source_duration" in edl else (kept or 1)
+        source = edl["source_duration"] if "source_duration" in edl \
+            else max(kept, max((s.end for s in segments), default=0),
+                     1)
         if isinstance(source, bool) or not isinstance(source, (int, float)):
             raise ValueError(f"EDL source_duration must be finite and > 0: {source!r}")
         source = finite_float(source, field="EDL source_duration")
         if source <= 0:
             raise ValueError(f"EDL source_duration must be finite and > 0: {source!r}")
+        _max_end = max((s.end for s in segments), default=0)
+        if source < _max_end:
+            raise ValueError(
+                f"EDL source_duration {source}s is shorter than "
+                f"the last segment end {_max_end}s")
         add("pause-cut ratio sane", 0.3 <= kept / source <= 1.0,
             f"kept {kept:.1f}s of {source:.1f}s ({kept / source:.0%})")
         longest = max((s.duration for s in segments), default=0)
@@ -78,8 +84,9 @@ def self_check(*, edl: dict[str, Any] | None = None,
             raise ValueError("analysis filler_words must map words to counts")
         fillers = 0.0
         for filler_word, filler_count in filler_map.items():
-            if isinstance(filler_count, bool) \
-                    or not isinstance(filler_count, (int, float)):
+            if not isinstance(filler_word, str) \
+                    or isinstance(filler_count, bool) \
+                    or not isinstance(filler_count, int):
                 raise ValueError(
                     "analysis filler_words must map words to counts")
             count = finite_float(
@@ -119,6 +126,14 @@ def self_check(*, edl: dict[str, Any] | None = None,
             add("studio plan has scenes", False,
                 "studio plan is empty (0 scenes); plan scenes before QA")
         else:
+            _KNOWN_JOBS = {"hook", "explain", "broll", "cta",
+                           "proof-number", "risk", "question",
+                           "kinetic", "motion", "three_d", "3d"}
+            for s in scenes:
+                if s.get("job") not in _KNOWN_JOBS:
+                    raise ValueError(
+                        f"studio scene job must be one of "
+                        f"{sorted(_KNOWN_JOBS)}: {s.get('job')!r}")
             broll = [s for s in scenes if s.get("job") == "broll"]
             ratio = len(broll) / len(scenes)
             add("B-roll budget <= 40% of scenes", ratio <= 0.4,
@@ -156,6 +171,11 @@ def _with_timeline(edl):
     cursor = 0.0
     segments = []
     for index, segment in enumerate(segments_from_edl(edl)):
+        if round(segment.end, 3) <= round(segment.start, 3) \
+                or segment.duration < 0.001:
+            raise ValueError(
+                f"segment #{index} {segment.start}-{segment.end}s "
+                "is below the 1ms timeline resolution")
         segments.append({
             "index": index, "start": segment.start, "end": segment.end,
             "duration": round(segment.duration, 3), "zoom": segment.zoom,
@@ -168,6 +188,14 @@ def _with_timeline(edl):
 
 def approval_sheet_html(edl: dict[str, Any], frames: list[str],
                         title: str = "Approval sheet") -> str:
+    try:
+        title.encode("utf-8")
+        for _fr in frames if isinstance(frames, list) else []:
+            if isinstance(_fr, str):
+                _fr.encode("utf-8")
+    except (UnicodeEncodeError, AttributeError) as error:
+        raise ValueError(
+            f"approval title/frames must be encodable text: {error}")
     if not isinstance(title, str) or len(title) > 200:
         raise ValueError(
             f"approval title must be a string up to 200 chars: "
@@ -243,6 +271,10 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
     clean = lambda text: re.sub(r"[\r\n]+", " ", strip_c0(str(text)))
     lines = [f"TITLE: {clean(title)}", "FCM: NON-DROP FRAME", ""]
     for segment in edl.get("segments", []):
+        if _tc(segment["start"]) == _tc(segment["end"]):
+            raise ValueError(
+                "CMX3600 segment shorter than one frame at 30fps: "
+                f"{segment['start']}-{segment['end']}s")
         n = int(segment.get("index", 0)) + 1
         lines.append(
             f"{n:03d}  AX       V     C        "
@@ -271,7 +303,10 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
             f'name="segment-{xml_escape(str(segment.get("index", "")), _QUOTE)}" start="{segment["start"]:.3f}s" '
             f'duration="{duration:.3f}s"/>')
     total = edl["edited_duration"]
-    source_duration = edl.get("source_duration", total)
+    source_duration = edl.get(
+        "source_duration",
+        max(total, max((float(s["end"])
+                        for s in edl.get("segments", [])), default=0)))
     if isinstance(source_duration, bool) \
             or not isinstance(source_duration, (int, float)):
         raise ValueError(

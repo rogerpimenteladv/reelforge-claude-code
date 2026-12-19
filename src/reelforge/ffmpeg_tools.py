@@ -325,9 +325,33 @@ def build_filter_graph(
         ([overlay_ass] if overlay_ass else [])
     for _overlay in _overlays:
         validate_local_path(_overlay, label="overlay file")
+    if captions == "":
+        raise ValueError(
+            "captions must be a path or None (empty string would "
+            "silently omit captions); pass None to omit")
     if captions:
         validate_local_path(captions, label="captions file")
     width, height = PRESETS[preset]
+    if segments is not None:
+        if isinstance(segments, (str, bytes)) \
+                or not hasattr(segments, "__len__"):
+            raise ValueError(
+                f"segments must be a list of Segment: {segments!r}")
+        for _i, _seg in enumerate(segments):
+            if not isinstance(_seg, Segment):
+                raise ValueError(
+                    f"segments[{_i}] must be a Segment: {_seg!r}")
+            for _f in ("start", "end"):
+                _v = getattr(_seg, _f)
+                if isinstance(_v, bool) \
+                        or not isinstance(_v, (int, float)):
+                    raise ValueError(
+                        f"segments[{_i}].{_f} must be a number: {_v!r}")
+            if round(float(_seg.end), 3) <= round(float(_seg.start), 3):
+                raise ValueError(
+                    f"segments[{_i}] {_seg.start}-{_seg.end}s is "
+                    "below the 1ms timeline resolution; it would "
+                    "render an empty trim")
     if segments is not None and len(segments) == 0:
         raise ValueError("EDL has no segments; refusing to render the whole video")
     if segments is not None and len(segments) > MAX_RENDER_SEGMENTS:
@@ -371,7 +395,7 @@ def build_filter_graph(
                 )
             if seg_framing is None:
                 parts.append(
-                    f"[v{index}]trim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"[v{index}]scale=trunc(iw*sar/2)*2:ih,setsar=1,trim=start={segment.start:.3f}:end={segment.end:.3f},"
                     f"setpts=PTS-STARTPTS,split[fg{index}][bg{index}];"
                     f"[bg{index}]scale={width}:{height}:"
                     f"force_original_aspect_ratio=increase,crop={width}:{height},"
@@ -384,7 +408,7 @@ def build_filter_graph(
                 )
             else:
                 parts.append(
-                    f"[v{index}]trim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"[v{index}]scale=trunc(iw*sar/2)*2:ih,setsar=1,trim=start={segment.start:.3f}:end={segment.end:.3f},"
                     f"setpts=PTS-STARTPTS,{seg_framing},fps={fps},setsar=1,"
                     f"format=yuv420p[vt{index}]"
                 )
@@ -428,7 +452,7 @@ def build_filter_graph(
         # Segments were already framed (with punch-in zoom) before concat.
         video_chain = f"{video_in}null"
     else:
-        video_chain = f"{video_in}{framing},fps={fps},setsar=1,format=yuv420p"
+        video_chain = f"{video_in}scale=trunc(iw*sar/2)*2:ih,setsar=1,{framing},fps={fps},setsar=1,format=yuv420p"
     if grade_filter:
         video_chain += f",{grade_filter}"
     overlays = overlay_ass if isinstance(overlay_ass, list) else ([overlay_ass] if overlay_ass else [])
@@ -736,8 +760,11 @@ def preview_command(
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
         ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-        "-ss", f"{at_seconds:.3f}", *local_input_args(),
-        "-i", _safe_input_path(source), "-frames:v", "1",
+        *local_input_args(),
+        "-i", _safe_input_path(source),
+        # Output seek: input seek at 0.999s of a 1s/5fps clip lands
+        # past the last frame start and extracts nothing.
+        "-ss", f"{at_seconds:.3f}", "-frames:v", "1",
     ]
     if safe_zones:
         command += [

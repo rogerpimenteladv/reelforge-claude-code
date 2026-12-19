@@ -31,7 +31,23 @@ DARK = "&H1A101010"
 def _require_text(value: object, label: str) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{label} must be a string: {value!r}")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"{label} must be encodable text: {error}")
     return value
+
+
+def _fit_or_break(text: str, base: int, avail: float,
+                  factor: float = 0.62) -> tuple[str, int]:
+    """Fit one line; hard-break with \\N when even fs18 overflows
+    (the _fit_fs floor otherwise spills off the plate/canvas)."""
+    fs = _fit_fs(text, base, avail, factor=factor)
+    if len(text) * factor * fs <= avail:
+        return text, fs
+    capacity = max(1, int(avail / (18 * factor)))
+    return "\\N".join(text[i:i + capacity]
+                       for i in range(0, len(text), capacity)), 18
 
 
 def _one_line(text: str, *, strip: bool = True) -> str:
@@ -135,22 +151,25 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     lines = [_header(width, height, "ReelForge lower third")]
     # Gold rule + dark plate as vector drawings, moved with \move.
     plate = (r"{\an7\p1\c" + DARK + r"\bord0\shad0"
-             rf"\move({x-slide},{y},{x},{y},0,450)}}"
+             rf"\move({x-slide},{y},{x},{y},0,{max(1, min(450, int(duration * 400)))})}}"
              rf"m 0 0 l {plate_w} 0 l {plate_w-slant} 150 l 0 150")
     rule = (r"{\an7\p1\c" + GOLD + r"\bord0\shad0"
-            rf"\move({x-slide},{y},{x},{y},0,450)}}"
+            rf"\move({x-slide},{y},{x},{y},0,{max(1, min(450, int(duration * 400)))})}}"
             r"m 0 0 l 14 0 l 14 150 l 0 150")
     lines.append(_event(1, start, end, "Motion", plate))
     lines.append(_event(2, start, end, "Motion", rule))
-    name_fs = _fit_fs(name, 64, text_avail)
+    _anim = max(1, min(450, int(duration * 400)))
+    _fade = max(1, min(250, int(duration * 200)))
+    name_disp, name_fs = _fit_or_break(name.upper(), 64, text_avail)
     lines.append(_event(3, start, end, "Motion",
-                        rf"{{\an7\move({x+40-slide},{y+18},{x+40},{y+18},0,450)\fad(250,250)\fs{name_fs}}}"
-                        + _esc(name.upper())))
+                        rf"{{\an7\move({x+40-slide},{y+18},{x+40},{y+18},0,{_anim})\fad({_fade},{_fade})\fs{name_fs}}}"
+                        + "\\N".join(_esc(p) for p in name_disp.split("\\N"))))
     if role:
-        role_fs = _fit_fs(role, 38, text_avail, factor=0.55)
+        role_disp, role_fs = _fit_or_break(role, 38, text_avail,
+                                           factor=0.55)
         lines.append(_event(3, start, end, "MotionSmall",
-                            rf"{{\an7\move({x+40-slide},{y+92},{x+40},{y+92},0,520)\fad(350,250)\c{GOLD}\fs{role_fs}}}"
-                            + _esc(role)))
+                            rf"{{\an7\move({x+40-slide},{y+92},{x+40},{y+92},0,{_anim})\fad({_fade},{_fade})\c{GOLD}\fs{role_fs}}}"
+                            + "\\N".join(_esc(p) for p in role_disp.split("\\N"))))
     return "\n".join(lines) + "\n"
 
 
@@ -191,9 +210,11 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
         number_fs = _fit_fs(text, 92, (width - 80) / 1.18)
         lines.append(_event(4, t0, t1, "Kinetic",
                             rf"{{\an5\pos({cx},{cy})\fs{number_fs}\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
-    label_fs = _fit_fs(label, 38, width - 80, factor=0.55)
+    label_disp, label_fs = _fit_or_break(label.upper(), 38,
+                                         width - 80, factor=0.55)
     lines.append(_event(4, start, start + duration + 1.2, "MotionSmall",
-                        rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)\fs{label_fs}}}" + _esc(label.upper())))
+                        rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)\fs{label_fs}}}"
+                        + "\\N".join(_esc(p) for p in label_disp.split("\\N"))))
     return "\n".join(lines) + "\n"
 
 
@@ -201,6 +222,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
                   duration: float = 5.0, width: int = 1080, height: int = 1920) -> str:
     """Animated horizontal bar chart drawn with ASS vector shapes."""
     _require_text(title, "chart title")
+    title = _one_line(title)
     if not title.strip():
         raise ValueError("chart title must not be empty")
     if len(title) > 60:
@@ -232,6 +254,10 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
                 or not _finite(value) or abs(value) > 1e15:
             raise ValueError(f"bar chart value must be finite within +-1e15: {value!r}")
+        if value < 0:
+            raise ValueError(
+                f"bar chart values must be >= 0 (negative bars "
+                f"need a signed baseline): {label}={value}")
         normalized_items.append((label, value))
     items = normalized_items
     max_value = max(abs(v) for _, v in items) or 1.0
@@ -239,9 +265,11 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     chart_w = int(width * 0.80)
     row_h = 92
     lines = [_header(width, height, "ReelForge chart")]
-    title_fs = _fit_fs(title, 64, width - left - 40)
+    title_disp, title_fs = _fit_or_break(title.upper(), 64,
+                                         width - left - 40)
     lines.append(_event(4, start, start + duration, "Motion",
-                        rf"{{\an7\pos({left},{top - 110})\fad(250,250)\c{GOLD}\fs{title_fs}}}" + _esc(title.upper())))
+                        rf"{{\an7\pos({left},{max(0, top - 110)})\fad(250,250)\c{GOLD}\fs{title_fs}}}"
+                        + "\\N".join(_esc(p) for p in title_disp.split("\\N"))))
     for i, (label, value) in enumerate(items):
         y = top + i * row_h
         bar_w = int(chart_w * abs(value) / max_value)
@@ -263,6 +291,7 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
                 duration: float = 3.0, width: int = 1080, height: int = 1920) -> str:
     """Pulsing callout ring + label pointing at a screen position (0..1)."""
     _require_text(text, "callout text")
+    text = _one_line(text)
     if not text.strip():
         raise ValueError("callout text must not be empty")
     if len(text) > 80:
@@ -288,12 +317,24 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     # then CLAMP the label centre inside the canvas: at x=0/1 or y
     # near the bottom a label centred on the anchor rendered half
     # off-canvas / inside the platform UI zone.
-    longest = max(len(line) for line in callout_text.split("\\N"))
     avail = max(40.0, width - 40)
+    # Hard-break lines that cannot fit even at fs18 (one 80-char
+    # word wrapped to a single line wider than a 360px canvas).
+    _cap = max(1, int(avail / (18 * 0.55)))
+    callout_text = "\\N".join(
+        line[i:i + _cap]
+        for line in callout_text.split("\\N")
+        for i in range(0, len(line), _cap))
+    longest = max(len(line) for line in callout_text.split("\\N"))
     callout_fs = _fit_fs("x" * longest, 38, avail, factor=0.55)
     label_w = longest * 0.55 * callout_fs
-    label_x = int(min(max(cx, label_w / 2 + 10),
-                      max(label_w / 2 + 10, width - label_w / 2 - 10)))
+    if label_w > width - 20:
+        # Even fs18 cannot fit: centre it (hard-break already
+        # bounded lines by wrap) instead of clamping off-canvas.
+        label_x = width // 2
+    else:
+        label_x = int(min(max(cx, label_w / 2 + 10),
+                          width - label_w / 2 - 10))
     label_y = cy + 130
     if label_y > height * 0.78:
         label_y = cy - 130
@@ -335,7 +376,8 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     # None/str/dict/non-Word items naming the field, caps while
     # collecting (the hand-rolled loop leaked AttributeError on
     # duck-typed items and accepted non-Word objects).
-    words = _collect_words(words)
+    words = sorted(_collect_words(words),
+                   key=lambda w: (w.start, w.end))
     if not words or not any(w.text.strip() for w in words):
         raise ValueError("kinetic typography needs at least one word")
     for i, word in enumerate(words):
@@ -368,6 +410,8 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
         else:
             display = _esc(display)
         end = max(word.end, word.start + 0.28)
+        if i + 1 < len(words) and words[i + 1].start > word.start:
+            end = min(end, max(words[i + 1].start, word.start + 0.01))
         if style == "impact":
             angle = (-4, 3, -2, 4)[i % 4] if emphatic else 0
             tags = (rf"\an5\pos({cx},{cy})\fs{size}\c{color}\frz{angle}"

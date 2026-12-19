@@ -160,7 +160,8 @@ def get_prompt(prompt_id: str) -> dict[str, str]:
         if prompt["id"] == prompt_id:
             return dict(prompt)
     raise ValueError(
-        f"unknown prompt {prompt_id!r}; run `reelforge prompts list`"
+        f"unknown prompt {str(prompt_id)[:160]!r}; "
+        "run `reelforge prompts list`"
     )
 
 
@@ -169,9 +170,15 @@ def search_prompts(term: str) -> list[dict[str, str]]:
         raise TypeError(
             f"term must be a string, "
             f"got {type(term).__name__}: {term!r}"[:160])
+    if not term.strip():
+        raise ValueError("prompt search term must be non-empty")
+    if len(term) > 200:
+        raise ValueError(
+            f"prompt search term too long: {len(term)} chars (cap 200)")
     needle = term.lower()
     return [
         dict(p)
         for p in PROMPTS
-        if needle in (p["id"] + p["title"] + p["goal"] + p["prompt"]).lower()
+        if needle in "\n".join(
+            (p["id"], p["title"], p["goal"], p["prompt"])).lower()
     ]

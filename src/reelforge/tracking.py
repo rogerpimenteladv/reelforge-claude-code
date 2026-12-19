@@ -29,6 +29,8 @@ def _safe(path: str | Path) -> str:
 
 MAX_DETECTION_T = 7 * 24 * 3600  # 7 days, matching other timeline caps
 MAX_FRAME_DIM = 16384
+MAX_FRAME_PIXELS = 64_000_000
+SAR_NORMALIZE = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
 
 
 def _finite(value: Any) -> bool:
@@ -110,6 +112,10 @@ def load_detections(path: str | Path, *,
     # and stat-then-read races a file growing past the cap.
     # O_NONBLOCK + fstat on the fd: stat-then-open races a swap to
     # symlink/FIFO, which would block forever.
+    if os.path.islink(path):
+        raise ValueError(
+            "symlink não aceito; passe arquivo real "
+            f"(não o link): {path}")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
         | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -359,13 +365,21 @@ def crop_expression(path: dict[str, Any]) -> str:
                 f"{frames[0]['x']}:{frames[0]['y']}")
 
     def axis(key: str) -> str:
-        expr = str(frames[-1][key])
-        for a, b in zip(reversed(frames[:-1]), reversed(frames[1:])):
-            span = b["t"] - a["t"]
-            lerp = f"({a[key]}+({b[key]}-{a[key]})*(t-{a['t']:.3f})/{span:.3f})"
-            expr = f"if(lt(t,{b['t']:.3f}),{lerp},{expr})"
-        # Hold the first keyframe before it instead of extrapolating.
-        return f"if(lt(t,{frames[0]['t']:.3f}),{frames[0][key]},{expr})"
+        # Balanced binary tree: a linear if() chain hits FFmpeg's
+        # evaluator recursion at ~97 keyframes (exit 234), below
+        # the 120 cap. Depth log2(n) keeps every cap reachable.
+        def rec(lo: int, hi: int) -> str:
+            if hi - lo == 1:
+                a, b = frames[lo], frames[hi]
+                span = b["t"] - a["t"]
+                return (f"({a[key]}+({b[key]}-{a[key]})*"
+                        f"(t-{a['t']:.3f})/{span:.3f})")
+            mid = (lo + hi) // 2
+            return (f"if(lt(t,{frames[mid]['t']:.3f}),"
+                    f"{rec(lo, mid)},{rec(mid, hi)})")
+        expr = rec(0, len(frames) - 1)
+        return (f"if(lt(t,{frames[0]['t']:.3f}),{frames[0][key]},"
+                f"if(gte(t,{frames[-1]['t']:.3f}),{frames[-1][key]},{expr}))")
 
     w, h = path["crop"]["width"], path["crop"]["height"]
     return f"crop={w}:{h}:x='{axis('x')}':y='{axis('y')}'"
@@ -390,7 +404,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     # Build the COMPLETE graph first, then the command list around it:
     # mutating command[6] used to overwrite the -filter_complex token
     # itself, so every tracked render with audio was malformed.
-    graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
+    graph = (f"[0:v]{SAR_NORMALIZE},{crop_expression(path)},scale={width}:{height},fps={fps},"
              f"setsar=1,format=yuv420p[vout]")
     if duration is not None and (isinstance(duration, bool)
             or not isinstance(duration, (int, float))
@@ -413,6 +427,10 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                *filter_complex_args(graph), "-map", "[vout]"]
     if has_audio:
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+        if not duration:
+            # Unknown duration: overlong audio must not stretch the
+            # output past the picture.
+            command += ["-shortest"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-movflags", "+faststart", safe_output]
     return check_command_length(command, label="tracking command")
@@ -489,6 +507,12 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             raise ValueError(
                 f"tracking source {_dim} {_value!r} is outside "
                 f"1-{MAX_FRAME_DIM}; refusing to decode it: {source}")
+    _pw, _ph = _info.get("width"), _info.get("height")
+    if isinstance(_pw, (int, float)) and isinstance(_ph, (int, float)) \
+            and _pw * _ph > MAX_FRAME_PIXELS:
+        raise ValueError(
+            f"tracking source {_pw}x{_ph} exceeds "
+            f"{MAX_FRAME_PIXELS} pixels; refusing to decode it: {source}")
     cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     if cascade.empty():
@@ -503,7 +527,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             f"could not open video for face detection: {source} "
             "(corrupt file or unsupported codec)")
     fps = capture.get(cv2.CAP_PROP_FPS)
-    if not fps or not _finite(fps) or fps <= 0:
+    if not fps or not _finite(fps) or not 0 < fps <= 240:
         fps = 30
     step = max(int(fps * every_seconds), 1)
     detections, index = [], 0
@@ -520,6 +544,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
                 if not shape or len(shape) < 2 \
                         or not 0 < shape[0] <= MAX_FRAME_DIM \
                         or not 0 < shape[1] <= MAX_FRAME_DIM \
+                        or shape[0] * shape[1] > MAX_FRAME_PIXELS \
                         or (len(shape) > 2 and shape[2] not in (1, 3, 4)):
                     raise ValueError(
                         f"decoded frame has implausible shape "
@@ -533,7 +558,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 # Haar at full 4K/8K resolution is the scan bottleneck:
                 # detect on a <=1280px-wide copy, rescale boxes back.
-                scale = min(1.0, 1280 / shape[1]) if shape[1] else 1.0
+                scale = min(1.0, 1280 / shape[1], 1280 / shape[0]) if shape[1] and shape[0] else 1.0
                 small = (cv2.resize(gray, (max(1, int(shape[1] * scale)),
                                            max(1, int(shape[0] * scale))))
                          if scale < 1.0 else gray)
@@ -544,7 +569,14 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
                     fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
                     x, y, w, h = (fx / scale, fy / scale,
                                   fw / scale, fh / scale)
-                    detections.append({"t": round(index / fps, 3), "x": int(x),
+                    # Container timestamps beat index/fps on VFR;
+                    # clamp monotonic so expressions stay ordered.
+                    _msec = capture.get(cv2.CAP_PROP_POS_MSEC)
+                    _t = (_msec / 1000.0 if _msec and _finite(_msec)
+                          and _msec > 0 else index / fps)
+                    if detections:
+                        _t = max(_t, detections[-1]["t"])
+                    detections.append({"t": round(_t, 3), "x": int(x),
                                        "y": int(y), "w": int(w), "h": int(h)})
                     if len(detections) > 200_000:
                         raise ValueError(

@@ -55,6 +55,12 @@ TOOLS = [
 
 MAX_TERM_CHARS = 200
 MAX_LINE_CHARS = 1_000_000
+MAX_LINE_BYTES = 4 * MAX_LINE_CHARS  # UTF-8 worst case
+
+
+def _short(value: object, cap: int = 160) -> str:
+    text = repr(value)
+    return text if len(text) <= cap else text[:cap] + '…[truncated]'
 # Draining an oversized line is itself bounded: a peer streaming
 # forever without "\n" must not pin the server in the drain loop.
 # Past this many drained bytes the server answers -32600 and exits.
@@ -75,9 +81,9 @@ def _require_str(arguments: dict[str, Any], key: str) -> str:
 
 def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     if not isinstance(name, str) or not name:
-        raise ValueError(f"tool name must be a non-empty string: {name!r}")
+        raise ValueError(f"tool name must be a non-empty string: {_short(name)}")
     if not isinstance(arguments, dict):
-        raise ValueError(f"tool arguments must be an object: {arguments!r}")
+        raise ValueError(f"tool arguments must be an object: {_short(arguments)}")
     _allowed = {tool["name"]: set(tool["inputSchema"].get("properties", {}))
                 for tool in TOOLS}
     if name in _allowed:
@@ -121,10 +127,16 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
                 for n, (d, e, c, pal) in CINEMA_TEMPLATES.items()]
     if name == "reelforge_cinema_plan":
         templates = arguments.get("templates", [])
+        if isinstance(templates, list) \
+                and len(templates) > len(CINEMA_TEMPLATES):
+            raise ValueError(
+                f"too many templates: {len(templates)} "
+                f"(cap {len(CINEMA_TEMPLATES)})")
         if not isinstance(templates, list) or not templates or not all(
                 isinstance(t, str) and t.strip() for t in templates):
             raise ValueError(
-                f"templates must be a list of template names: {templates!r}")
+                f"templates must be a list of template names: "
+                f"{_short(templates)}")
         if len(templates) > len(CINEMA_TEMPLATES):
             raise ValueError(
                 f"too many templates: {len(templates)} "
@@ -133,7 +145,7 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         if not isinstance(title, str) or len(title) > MAX_TERM_CHARS:
             raise ValueError(f"title must be a string up to {MAX_TERM_CHARS} chars")
         return cinema_plan(title, templates)
-    raise ValueError(f"unknown tool {name}")
+    raise ValueError(f"unknown tool {_short(name)}")
 
 
 def handle(request: Any) -> dict[str, Any] | None:
@@ -206,7 +218,7 @@ def handle(request: Any) -> dict[str, Any] | None:
                       "isError": True}
     else:
         return {"jsonrpc": "2.0", "id": req_id,
-                "error": {"code": -32601, "message": f"unknown method {method}"}}
+                "error": {"code": -32601, "message": f"unknown method {_short(method)}"}}
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
@@ -241,15 +253,16 @@ def serve() -> int:
             return False
         return True
 
+    first_line = True
     while True:
         if buffer is not None:
-            raw = buffer.readline(MAX_LINE_CHARS + 2)
+            raw = buffer.readline(MAX_LINE_BYTES + 2)
             if not raw:
                 break
-            oversized = len(raw) > MAX_LINE_CHARS and not raw.endswith(b"\n")
+            oversized = len(raw) > MAX_LINE_BYTES and not raw.endswith(b"\n")
             drained = 0
             while oversized:  # drain the rest of the oversized line
-                chunk = buffer.readline(MAX_LINE_CHARS + 2)
+                chunk = buffer.readline(MAX_LINE_BYTES + 2)
                 if not chunk or chunk.endswith(b"\n"):
                     break
                 drained += len(chunk)
@@ -260,7 +273,7 @@ def serve() -> int:
                                          "closing connection"}})
                     return 0
             try:
-                line = raw.decode("utf-8")
+                line = raw.decode("utf-8-sig" if first_line else "utf-8")
             except UnicodeDecodeError:
                 if not safe_send({"jsonrpc": "2.0", "id": None,
                        "error": {"code": -32700,
@@ -284,7 +297,8 @@ def serve() -> int:
                                          "message": "request too large; "
                                          "closing connection"}})
                     return 0
-        line = line.strip()
+        first_line = False
+        line = line.strip().lstrip("\ufeff")
         if not line and not oversized:
             continue
         if oversized or len(line) > MAX_LINE_CHARS:

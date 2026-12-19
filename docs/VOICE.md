@@ -57,10 +57,8 @@ What you must provide (none of this ships with ReelForge):
 #!/usr/bin/env python3
 """Convert base-TTS chunks to the reference tone color with OpenVoice.
 
-Usage:
-  python openvoice_convert.py --reference input/voz.wav \
-      --converter-dir checkpoints_v2/converter \
-      --base-dir work/base --out-dir work
+Usage (single line, valid in PowerShell and POSIX shells):
+  python openvoice_convert.py --reference input/voz.wav --converter-dir checkpoints_v2/converter --base-dir work/base --out-dir work
 Expects work/base/voice-000.wav, voice-001.wav, ... (one per chunk,
 as named in work/voice-plan.json) and writes the converted files as
 work/voice-000.wav, work/voice-001.wav, ... — the exact paths the
@@ -89,15 +87,18 @@ def main() -> None:
         f"{args.converter_dir}/config.json", device=args.device)
     converter.load_ckpt(f"{args.converter_dir}/checkpoint.pth")
 
-    # Speaker embedding of the target (reference) voice, extracted once.
-    target_se, _ = se_extractor.get_se(
-        args.reference, converter, target_dir="work/se", vad=False)
-
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    se_dir = out_dir / "se"
+    se_dir.mkdir(parents=True, exist_ok=True)
+
+    # Speaker embedding of the target (reference) voice, extracted once.
+    target_se, _ = se_extractor.get_se(
+        args.reference, converter, target_dir=str(se_dir), vad=False)
+
     for base_wav in sorted(Path(args.base_dir).glob("voice-*.wav")):
         source_se, _ = se_extractor.get_se(
-            str(base_wav), converter, target_dir="work/se", vad=False)
+            str(base_wav), converter, target_dir=str(se_dir), vad=False)
         converter.convert(
             audio_src_path=str(base_wav),
             src_se=source_se,
