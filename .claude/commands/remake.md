@@ -12,9 +12,8 @@ ask ONLY for the mode-2 inputs (reference video(s) + raw video), offer companion
 `reelforge ecosystem catalog` and install only with explicit consent
 (check licenses; AGPL tools stay external). Then execute the full
 workflow with subagents (reelforge-claude-code:orchestrator, reelforge-claude-code:reference-analyst, reelforge-claude-code:reelforge-editor,
-reelforge-claude-code:voice-clone, reelforge-claude-code:cinema-director, reelforge-claude-code:reelforge-qa; short names only inside a repo clone)
+reelforge-claude-code:voice-clone, reelforge-claude-code:cinema-director, reelforge-claude-code:reelforge-qa; short names only inside a repo clone) and the QA loop until pass.
 
 Cloning or pip-installing a companion is deliberately not pre-approved
 in `allowed-tools`: the permission prompt is the user's consent for
 that specific install — never work around it.
- and the QA loop until pass.

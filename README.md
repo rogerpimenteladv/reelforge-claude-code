@@ -41,13 +41,19 @@ curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-c
 
 ## Codex Desktop (Windows or Mac)
 
-Clone the repo, open it in Codex Desktop: `AGENTS.md` carries the same
-3 modes and rules, `.codex/config.toml` registers the ReelForge MCP
-server. `pip install reelforge-claude-code` provides the engine.
+Two routes. **Repo clone:** clone the repo and open it in Codex
+Desktop — `AGENTS.md` carries the same 3 modes and rules and
+`.codex/config.toml` registers the ReelForge MCP server. **Your own
+project (global):** `pip install reelforge-claude-code` provides the
+engine, then register the MCP server globally with
+`codex mcp add reelforge -- reelforge mcp` and copy `AGENTS.md` from
+the repo clone into your project, so the 3 modes and rules travel
+with it. Either way there are no ReelForge slash commands in Codex:
+pick the mode in chat.
 
 ## The complete flow (step by step)
 
-Install inside the app -> first interaction offers the 13 companion
+Clean-machine installer first if Python/FFmpeg are missing, then install inside the app -> first interaction offers the 13 companion
 repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
 what the mode asks -> the agent analyzes, builds to surpass (measured in the QA loop, never guaranteed), renders and QA-loops ->
 final video + caption pack. Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
@@ -76,14 +82,26 @@ licenses checked. See [docs/ECOSYSTEM.md](https://github.com/rogerpimenteladv/re
 
 ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
 
-1. In Claude Code Desktop run
+1. **Clean machine first** (no Python 3.11+/FFmpeg/Git yet): run the
+   one-command installer above (`install.ps1` on Windows, `install.sh`
+   on Mac) before touching the plugin — it checks/installs Git,
+   Python 3.11+ and FFmpeg, pip-installs ReelForge (trying the
+   `[transcribe]` extra first and falling back to the core package
+   with a warning if it cannot install, e.g. on a Python newer than
+   3.12; transcription then stays unavailable until the extra is
+   installed on Python 3.11–3.12), persists PATH and runs the doctor.
+   Reopen Claude Code Desktop afterwards so it inherits the new PATH.
+2. In Claude Code Desktop run
    `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
    then `/plugin install reelforge-claude-code@reelforge`:
    15 slash commands, 6 skills, 6 agents and a QA hook.
-2. Install the engine the plugin drives: `pip install reelforge-claude-code`
-   (provides the `reelforge` CLI and the MCP server, 9 tools).
-3. Make sure FFmpeg/FFprobe are on PATH (Windows: winget; Mac: brew),
-   reopen Claude Code Desktop, and run `/reelforge-claude-code:doctor`
+3. If Python/FFmpeg were already present, install the engine the
+   plugin drives with `pip install reelforge-claude-code` (provides
+   the `reelforge` CLI and the MCP server, 9 tools; add
+   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]"` —
+   for local faster-whisper transcription). Make sure FFmpeg/FFprobe
+   are on PATH (Windows: winget; Mac: brew), reopen Claude Code
+   Desktop, and run `/reelforge-claude-code:doctor`
    (plain `/doctor` is Claude Code's built-in, not ReelForge). Plugin
    commands are namespaced; short forms only appear inside a repo clone.
 
@@ -138,7 +156,7 @@ not like, you edit one number and re-render. That is the whole point:
   MCP server via `.codex/config.toml` — the slash commands, skills,
   agents and hook are Claude Code plugin components.
 - **Desktop setup (Windows + Mac)** — `install.ps1` (winget) on
-  Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge, persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
+  Windows, `install.sh` (brew) on Mac; both check/install Python 3.11+ and FFmpeg (winget/brew), pip-install ReelForge (trying the `[transcribe]` extra, falling back to the core package with a warning if it cannot install), persist PATH (Windows user PATH; Mac ~/.zprofile) and run the doctor.
 - **Zero Python dependencies** — standard library only; FFmpeg does the
   heavy lifting. The FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print their exact command with `--dry-run`; preview/approval extract frames directly.
 - **Studio planner** — `reelforge studio` turns a transcript into a
@@ -183,13 +201,16 @@ not like, you edit one number and re-render. That is the whole point:
   typography ASS; hook line, keywords, exactly 5 hashtags, chapters.
 - **MCP server + plugin manifest** (`reelforge mcp`, `.claude-plugin/`,
   `.mcp.json`): any agent can search prompts/scenes/styles/benchmark.
-- **Installers** (`install.ps1`/`install.sh`): Windows winget / Mac brew Python/FFmpeg + pip.
+- **Installers** (`install.ps1`/`install.sh`): Windows winget / Mac brew Git/Python/FFmpeg + pip (with the `[transcribe]`-extra fallback above) + persistent PATH + doctor.
 - **Public benchmark** — feature checklist vs. adoption kept separate
   (`reelforge benchmark`, [docs/BENCHMARK.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md)).
 - **Editorial analytics** — `reelforge analyze` reports WPM, pauses,
   filler words and your first-3-seconds hook before any cut.
-- **Local transcription** — optional faster-whisper adapter; your media
-  never leaves the machine.
+- **Local transcription** — optional faster-whisper adapter
+  (`[transcribe]` extra); by default your media never leaves the
+  machine — it only goes out if you explicitly choose an optional
+  cloud provider (e.g. cloud transcription or ElevenLabs voice) or
+  open a generated page that loads a CDN library (Three.js scenes).
 - **Preview with safe zones**, **title/lower-third cards**,
   **punch-in zooms**, **batch renders** and six caption styles.
 - **Interactive dashboard** — pipeline map, caption simulator, command
@@ -203,8 +224,15 @@ cd reelforge-claude-code
 powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
 ```
 
-Then reopen **Claude Code Desktop**, open this folder, drop a video in
-`input\`, and ask:
+`Setup-ReelForge.ps1 -Install` installs the CLI into this clone's
+`.venv`, so it lives at `.venv\Scripts\reelforge.exe` and is **not**
+on your PATH: the plugin commands and the MCP server call plain
+`reelforge`. Either add this folder's `.venv\Scripts` to your user
+PATH, or also run the one-command `install.ps1` above (pip `--user`
+plus persistent PATH). Then reopen **Claude Code Desktop** so it
+inherits the updated PATH, open this folder, drop a video in
+`input\`, and ask (short form inside this clone; with the plugin
+installed the namespaced form is `/reelforge-claude-code:edit-video`):
 
 > /edit-video reels — cinematic gold captions, keep my face uncovered,
 > show me the pause-cut plan before rendering.
@@ -250,7 +278,13 @@ ReelForge consumes word-timing JSON in the shapes produced by
 tools (`segments[].words[]` with `word`/`start`/`end`), a flat `words`
 list, or segment-level transcripts as a fallback. Transcription itself
 stays pluggable on purpose: local Whisper for privacy, a cloud API for
-speed — the edit pipeline does not care.
+speed — the edit pipeline does not care. The built-in local adapter
+(`reelforge transcribe`) needs the optional extra:
+`pip install "reelforge-claude-code[transcribe]"` (faster-whisper,
+Python 3.11–3.12). The one-command installers try that extra first and
+fall back to the core package with a warning if it cannot install —
+editing/rendering still works, transcription stays unavailable until
+the extra installs.
 
 ## Project layout
 
@@ -263,17 +297,17 @@ hooks/                QA hook (Claude Code plugin)
 scripts/windows/      PowerShell setup and example render
 scripts/macos/        Mac example render (bash)
 install.ps1 / .sh      Windows (winget) / Mac (brew) one-command setup
-examples/             Example transcript and project file
-docs/                 Dashboard, FLOW, ECOSYSTEM, architecture, roadmap
-tests/                Unit tests (python -m unittest)
+examples/             Example transcript, project file and studio plan
+docs/                 Dashboard + FLOW, ECOSYSTEM, STUDIO, VOICE, architecture, roadmap and more
+tests/                Unit tests (python -m unittest discover -s tests)
 ```
 
 ## Honest status
 
-ReelForge is at **v6.4.19 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.20 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (166 unit tests plus real FFmpeg render smoke tests, including stacked
+render, verify — works and is tested (225 unit tests plus real FFmpeg render smoke tests, including stacked
 ASS layers, a B-roll PiP composite, a tracked auto-reframe crop, a
 ducked music/SFX mix and a styled cover render). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, consent, QA and

@@ -25,6 +25,9 @@ PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|
   plugin.json, 15 commands, 6 skills, 6 agents, QA hook.
 - Codex Desktop (Windows/Mac): open the repo — `AGENTS.md` (3 modes
   and rules) + MCP via `.codex/config.toml`; it does not load the
-  Claude plugin's commands/skills/agents/hook.
+  Claude plugin's commands/skills/agents/hook. In your own project,
+  register the MCP server globally with
+  `codex mcp add reelforge -- reelforge mcp` and copy `AGENTS.md`
+  into the project root.
 - Companion connectors: ecosystem catalog (13 repos) offered at first
   run; AGPL/unclear-license tools external only.

@@ -18,7 +18,14 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -In
 ```
 
 `-Install` uses winget (`Python.Python.3.12`, `Gyan.FFmpeg`), creates
-`.venv`, installs ReelForge into it and runs `reelforge doctor`.
+`.venv`, installs ReelForge into it (trying the `[transcribe]` extra,
+falling back to the core package with a warning) and runs
+`reelforge doctor`. Note the PATH consequence: the CLI then lives at
+`.venv\Scripts\reelforge.exe` and is **not** on your PATH, while the
+plugin commands and the MCP server call plain `reelforge`. Either add
+this folder's `.venv\Scripts` to your user PATH, or also run the
+one-command `install.ps1` from the repo root (pip `--user` plus
+persistent PATH) — then reopen Claude Code Desktop.
 
 **Important:** after installing, close and reopen Claude Code Desktop.
 Windows apps inherit PATH at launch; a Claude session opened before the
@@ -66,7 +73,10 @@ Two ways in — pick one:
 
 - `work\edl.json` — every cut, as numbers. Edit and re-render.
 - `work\captions.ass` — every caption card and highlight.
-- `reelforge render ... --dry-run` — the exact FFmpeg command.
+- `--dry-run` on the FFmpeg-rendering subcommands
+  (render/batch/broll/mix/tracking/cinema/extract-audio) — the exact
+  FFmpeg command, e.g. `reelforge render ... --dry-run`;
+  preview/approval extract frames directly.
 
 ## Troubleshooting
 

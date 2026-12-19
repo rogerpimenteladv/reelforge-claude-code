@@ -84,25 +84,41 @@ TEMPLATES = {
 
 
 
+CROSSFADE_SECONDS = 0.5
+
+
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:
     import math
-    if not math.isfinite(seconds_each) or seconds_each <= 0.5:
+    if isinstance(seconds_each, bool) or not isinstance(seconds_each, (int, float)) \
+            or not math.isfinite(seconds_each) or not 0.5 < seconds_each <= 120:
         raise ValueError(
-            "cinema --seconds must be finite and > 0.5 (0.5s crossfade "
-            "between scenes)")
+            "cinema --seconds must be finite and within (0.5, 120] "
+            "(0.5s crossfade between scenes)")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("cinema title must be a non-empty string")
+    if templates is not None and (not isinstance(templates, list)
+            or not templates
+            or not all(isinstance(t, str) and t.strip() for t in templates)):
+        raise ValueError(f"templates must be a list of template names: {templates!r}")
     names = templates or list(TEMPLATES)
+    if len(names) > len(TEMPLATES):
+        raise ValueError(
+            f"too many cinema templates: {len(names)} (cap {len(TEMPLATES)})")
     unknown = [n for n in names if n not in TEMPLATES]
     if unknown:
         raise ValueError(f"unknown cinema templates: {unknown}; choose from {sorted(TEMPLATES)}")
     scenes = []
-    t = 0.0
-    for n in names:
+    # Scenes overlap by the crossfade: scene i starts at i*(seconds-0.5)
+    # and the film lasts n*seconds - 0.5*(n-1), not n*seconds. The plan,
+    # the HTML player and the FFmpeg xfade offsets must agree.
+    for i, n in enumerate(names):
         desc, easing, camera, palette = TEMPLATES[n]
         scenes.append({**asdict(Scene(n, title, seconds_each, easing, camera, palette)),
-                       "description": desc, "start": round(t, 3)})
-        t += seconds_each
+                       "description": desc,
+                       "start": round(i * (seconds_each - CROSSFADE_SECONDS), 3)})
+    total = len(names) * seconds_each - CROSSFADE_SECONDS * (len(names) - 1)
     return {"title": title, "engine": "reelforge-cinema", "fps": 30,
-            "canvas": {"width": 1080, "height": 1920}, "duration": round(t, 3),
+            "canvas": {"width": 1080, "height": 1920}, "duration": round(total, 3),
             "scenes": scenes,
             "rules": ["original assets only", "easing on every move",
                       "one idea per scene", "text inside safe zones",
@@ -139,13 +155,20 @@ def ffmpeg_filtergraph(plan: dict) -> str:
     return graph
 
 def render_command(plan: dict, output: str) -> list[str]:
+    from .core import validate_output_extension
+    validate_output_extension(output, {".mp4", ".mov", ".m4v"},
+                              label="cinema output")
     return ["ffmpeg", "-y", "-filter_complex", ffmpeg_filtergraph(plan),
             "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-r", "30",
             ("./" + output if output.startswith("-") else output)]
 
 def html_player(plan: dict) -> str:
-    data = json.dumps(plan).replace("</", "<\\/")
+    if not isinstance(plan, dict) or not plan.get("scenes") \
+            or not isinstance(plan.get("duration"), (int, float)) \
+            or not math.isfinite(plan["duration"]) or plan["duration"] <= 0:
+        raise ValueError("cinema plan needs scenes and a finite positive duration")
+    data = json.dumps(plan, allow_nan=False).replace("</", "<\\/")
     return ("<!doctype html><meta charset=utf-8><title>" + html.escape(plan["title"]) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"
             "<canvas id=c width=540 height=960 style='display:block;margin:auto;height:100vh'></canvas>"
@@ -153,7 +176,7 @@ def html_player(plan: dict) -> str:
             "const c=document.getElementById('c').getContext('2d');let t0=performance.now();"
             "function ease(t){return 1-Math.pow(1-t,3)}"
             "function frame(now){let t=(now-t0)/1000%PLAN.duration;"
-            "let s=PLAN.scenes.find(x=>t>=x.start&&t<x.start+x.duration)||PLAN.scenes[0];"
+            "let s=[...PLAN.scenes].reverse().find(x=>t>=x.start&&t<x.start+x.duration)||PLAN.scenes[0];"
             "let p=ease(Math.min(1,(t-s.start)/s.duration));"
             "let g=c.createLinearGradient(0,0,540,960);g.addColorStop(0,s.palette[0]);"
             "g.addColorStop(.6,s.palette[1]);g.addColorStop(1,s.palette[2]);"

@@ -56,6 +56,14 @@ def self_check(*, edl: dict[str, Any] | None = None,
         add("speaking pace", 110 <= wpm <= 210, f"{wpm} wpm")
         fillers = sum(analysis.get("filler_words", {}).values())
         add("filler budget", fillers <= 6, f"{fillers} fillers")
+    if isinstance(caption_font_size, bool) \
+            or not isinstance(caption_font_size, int) \
+            or not 1 <= caption_font_size <= 512:
+        raise ValueError(
+            f"caption_font_size must be an integer 1-512: {caption_font_size!r}")
+    if isinstance(target_lufs, bool) or not isinstance(target_lufs, (int, float)) \
+            or not math.isfinite(target_lufs) or not -70 <= target_lufs <= 0:
+        raise ValueError(f"target_lufs must be finite within -70..0: {target_lufs!r}")
     add("caption size legible", caption_font_size >= 48,
         f"font size {caption_font_size} at 1080 wide")
     add("loudness target set", -16 <= target_lufs <= -12,
@@ -98,10 +106,18 @@ def _with_timeline(edl):
 def approval_sheet_html(edl: dict[str, Any], frames: list[str],
                         title: str = "Approval sheet") -> str:
     edl = _with_timeline(edl)
+    if len(frames) != len(edl.get("segments", [])):
+        raise ValueError(
+            f"approval sheet needs one frame per segment: "
+            f"{len(frames)} frames for {len(edl.get('segments', []))} segments")
     cards = []
     for segment, frame in zip(edl.get("segments", []), frames):
+        # URL-quote the path (spaces, #, ? in folder names) before the
+        # HTML attribute escape: html.escape alone leaves '#' starting
+        # a fragment and the frame silently 404s in the browser.
+        src = html.escape(quote(str(frame), safe="/"), quote=True)
         cards.append(
-            f'<figure><img src="{html.escape(frame)}" alt="">'
+            f'<figure><img src="{src}" alt="">'
             f"<figcaption>#{html.escape(str(segment.get('index', '')))} · source "
             f"{segment['start']:.1f}s–{segment['end']:.1f}s · timeline "
             f"{segment['timeline_start']:.1f}s</figcaption></figure>")

@@ -18,6 +18,10 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
     """Scene-in-action cover typography as ASS (burn over any frame)."""
     if not title.strip():
         raise ValueError("cover title must not be empty")
+    if not re.fullmatch(r"&H[0-9A-Fa-f]{8}", accent or ""):
+        raise ValueError(f"cover accent must be an ASS colour &HXXXXXXXX: {accent!r}")
+    from .core import _check_canvas
+    _check_canvas(width, height)
     words = title.upper().split()
     lines, current = [], ""
     for word in words:
@@ -52,20 +56,43 @@ Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_escape_ass(subtitle)}
 """
 
 
+def _sanitize_text(text: str, *, cap: int) -> str:
+    """One clean line for captions: no control chars/newlines, no
+    hashtag/mention/URL injection from transcript or niche text."""
+    cleaned = re.sub(r"https?://\S+|www\.\S+", " ", str(text))
+    cleaned = re.sub(r"[@#](?=[\wÀ-ÿ])", "", cleaned)
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) > cap:
+        cleaned = cleaned[:cap].rsplit(" ", 1)[0].strip() or cleaned[:cap]
+    return cleaned
+
+
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
-    text = " ".join(w.text for w in words)
+    if not words:
+        raise ValueError("SEO pack needs a non-empty transcript")
+    text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÿ]+", " ",
+                  " ".join(w.text for w in words))
     tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÿ]{4,}", text)]
     keywords = [word for word, _ in Counter(
         t for t in tokens if t not in STOP).most_common(12)]
-    hook = " ".join(w.text for w in words[:9]).strip()
-    hashtags = ["#" + re.sub(r"[^a-zà-ÿ0-9]", "", k) for k in keywords[:5]]
-    hashtags = (hashtags + ["#reels", "#video", "#conteudo", "#dica",
-                            "#aprenda"])[:5]
+    hook = _sanitize_text(" ".join(w.text for w in words[:9]), cap=120)
+    if not hook:
+        raise ValueError("transcript hook is empty after sanitization")
+    hashtags: list[str] = []
+    for candidate in ["#" + re.sub(r"[^a-zà-ÿ0-9]", "", k) for k in keywords] \
+            + ["#reels", "#video", "#conteudo", "#dica", "#aprenda"]:
+        if candidate != "#" and candidate not in hashtags:
+            hashtags.append(candidate)
+        if len(hashtags) == 5:
+            break
     chapters, start = [], 0.0
     for i, word in enumerate(words):
         if i and word.start - start >= 20:
-            chapters.append({"at": round(word.start, 1),
-                             "label": " ".join(w.text for w in words[i:i + 5])})
+            chapters.append({
+                "at": round(word.start, 1),
+                "label": _sanitize_text(
+                    " ".join(w.text for w in words[i:i + 5]), cap=80)})
             start = word.start
     return {
         "hook_first_line": hook,
@@ -76,7 +103,7 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
             f"ouvir isso hoje.\n\n" + " ".join(hashtags[:5])),
         "pinned_comment": "Qual parte mais te surpreendeu? Comenta aqui.",
         "chapters": chapters,
-        "niche": niche,
+        "niche": _sanitize_text(niche, cap=80),
         "note": "Keyword in the first caption line; send/save CTA; no "
                 "comment-to-receive automation required.",
     }

@@ -1,6 +1,6 @@
 # Roadmap
 
-ReelForge v6.4.19 ships, operated from Claude Code Desktop and Codex
+ReelForge v6.4.20 ships, operated from Claude Code Desktop and Codex
 Desktop on Windows and Mac (3 onboarding modes, companion ecosystem
 with consent-gated installs, MCP server with 9 tools, QA loop; the
 15 commands / 6 skills / 6 agents / QA hook are Claude Code plugin
@@ -18,7 +18,7 @@ categories plus 768 generated scene prompts (868 counted),
 safe-zone previews, batch renders, an interactive dashboard and a
 PyPI release (`pip install reelforge-claude-code`).
 
-Next, in rough order:
+Next, in rough order (canonical ordered list; BRAINSTORM.md is the wider candidate pool):
 
 - [ ] Gallery with a real edit by the author (before/after)
 - [ ] Render-quality benchmark vs. comparable projects (not just the

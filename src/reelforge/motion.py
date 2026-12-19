@@ -46,6 +46,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
 
+def _timing(start: float, duration: float, width: int, height: int) -> None:
+    from .core import _check_canvas
+    _check_canvas(width, height)
+    if not math.isfinite(start) or not 0 <= start <= 86400:
+        raise ValueError(f"start must be finite and within 0-86400: {start!r}")
+    if not math.isfinite(duration) or not 0 < duration <= 3600:
+        raise ValueError(f"duration must be finite and within (0, 3600]: {duration!r}")
+
+
+def format_pt_br(value: float, decimals: int = 0) -> str:
+    """1234567.89 -> '1.234.567,89' (thousands '.', decimal ',')."""
+    text = f"{value:,.{decimals}f}"  # en-US grouping first
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
 def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
     return f"Dialogue: {layer},{ass_timestamp(start)},{ass_timestamp(end)},{style},,0,0,0,,{text}"
 
@@ -55,6 +70,9 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     """Animated name/role card sliding in from the left, safe-zone aware."""
     if not name.strip():
         raise ValueError("lower-third name must not be empty")
+    _timing(start, duration, width, height)
+    if len(name) > 60 or len(role) > 80:
+        raise ValueError("lower-third name/role too long for the plate (60/80 chars)")
     x = int(width * 0.08)
     y = int(height * 0.68)
     end = start + duration
@@ -82,6 +100,14 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
                 prefix: str = "", suffix: str = "", decimals: int = 0,
                 width: int = 1080, height: int = 1920) -> str:
     """Count-up number card (money, percent, days) with easing steps."""
+    _timing(start, duration, width, height)
+    if not math.isfinite(target) or abs(target) > 1e15:
+        raise ValueError(f"counter target must be finite within +-1e15: {target!r}")
+    if isinstance(decimals, bool) or not isinstance(decimals, int) \
+            or not 0 <= decimals <= 4:
+        raise ValueError(f"decimals must be an integer 0-4: {decimals!r}")
+    if not label.strip():
+        raise ValueError("counter label must not be empty")
     cx, cy = width // 2, int(height * 0.30)
     steps = 30
     lines = [_header(width, height, "ReelForge counter")]
@@ -90,7 +116,7 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
         t1 = start + duration * (i + 1) / steps if i < steps else start + duration + 1.2
         progress = 1 - (1 - i / steps) ** 3  # ease-out cubic
         value = target * progress
-        text = f"{prefix}{value:,.{decimals}f}{suffix}".replace(",", ".")
+        text = f"{prefix}{format_pt_br(value, decimals)}{suffix}"
         scale = 100 + int(18 * math.sin(math.pi * i / steps))
         lines.append(_event(4, t0, t1, "Kinetic",
                             rf"{{\an5\pos({cx},{cy})\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
@@ -106,6 +132,20 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         raise ValueError("chart title must not be empty")
     if not items:
         raise ValueError("bar chart needs at least one item")
+    _timing(start, duration, width, height)
+    # Rows are 92px from 30% height: cap so bars never run into the
+    # bottom-22% platform UI zone.
+    max_rows = max(1, int((height * 0.78 - height * 0.30) // 92))
+    if len(items) > max_rows:
+        raise ValueError(
+            f"bar chart has {len(items)} items; at most {max_rows} rows "
+            "fit above the bottom safe zone")
+    for label, value in items:
+        if not str(label).strip():
+            raise ValueError("bar chart labels must not be empty")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                or not math.isfinite(value) or abs(value) > 1e15:
+            raise ValueError(f"bar chart value must be finite within +-1e15: {value!r}")
     max_value = max(abs(v) for _, v in items) or 1.0
     left, top = int(width * 0.10), int(height * 0.30)
     chart_w = int(width * 0.80)
@@ -124,7 +164,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         lines.append(_event(3, start, start + duration, "Motion", bar))
         lines.append(_event(4, start, start + duration, "MotionSmall",
                             rf"{{\an7\pos({left},{y + 50})\fad({delay + 200},250)}}"
-                            + _esc(f"{label}  {value:g}")))
+                            + _esc(f"{label}  {format_pt_br(value, 2).rstrip('0').rstrip(',')}")))
     return "\n".join(lines) + "\n"
 
 
@@ -133,6 +173,10 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     """Pulsing callout ring + label pointing at a screen position (0..1)."""
     if not text.strip():
         raise ValueError("callout text must not be empty")
+    _timing(start, duration, width, height)
+    if not (math.isfinite(x) and math.isfinite(y)) or not 0 <= x <= 1 \
+            or not 0 <= y <= 1:
+        raise ValueError(f"callout x/y must be within 0-1: x={x!r} y={y!r}")
     cx, cy = int(width * x), int(height * y)
     lines = [_header(width, height, "ReelForge callout")]
     for i, radius in enumerate((46, 66, 86)):
@@ -168,6 +212,8 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     """
     if style not in {"impact", "cascade", "orbit", "minimal"}:
         raise ValueError("kinetic style must be impact, cascade, orbit or minimal")
+    from .core import _check_canvas
+    _check_canvas(width, height)
     cx, cy = width // 2, int(height * 0.42)
     lines = [_header(width, height, "ReelForge kinetic typography")]
     for i, word in enumerate(words):
@@ -201,9 +247,10 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
 
 def progress_ring_ass(*, duration: float, width: int = 1080, height: int = 1920) -> str:
     """Segmented progress dots that fill as the video advances."""
+    _timing(0.0, duration, width, height)
     total = 12
     lines = [_header(width, height, "ReelForge progress")]
-    y = int(height * 0.90)
+    y = int(height * 0.75)  # above the bottom-22% platform UI zone
     for i in range(total):
         x = int(width * (0.14 + 0.72 * i / (total - 1)))
         start = duration * i / total

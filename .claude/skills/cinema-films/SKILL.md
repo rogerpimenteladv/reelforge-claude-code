@@ -1,6 +1,6 @@
 ---
 name: cinema-films
-allowed-tools: Bash(reelforge:*)
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**)
 description: Create cinematic product films with the 52 original ReelForge cinema templates. Use for product launches, app promos, kinetic manifestos, dashboards, logo resolves and any scene-first motion film.
 ---
 

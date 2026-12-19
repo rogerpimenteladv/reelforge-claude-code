@@ -27,7 +27,8 @@ STOPWORDS = {
 
 
 def _safe(path):
-    text = str(path)
+    from .core import validate_local_path
+    text = validate_local_path(path)
     return "./" + text if text.startswith("-") else text
 
 
@@ -83,7 +84,12 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
             raise ValueError(
                 f"b-roll catalog entry lacks a 'path': {asset!r}; "
                 "regenerate it with `reelforge broll scan`")
-        overlap = wanted & set(asset.get("tokens", []))
+        tokens = asset.get("tokens", [])
+        if isinstance(tokens, str) or not isinstance(tokens, (list, tuple, set)):
+            raise ValueError(
+                f"b-roll catalog tokens must be a list: {asset!r}; "
+                "regenerate it with `reelforge broll scan`")
+        overlap = wanted & {str(t) for t in tokens}
         if overlap:
             scored.append({**asset, "score": len(overlap), "matched": sorted(overlap)})
     scored.sort(key=lambda a: (-a["score"], a["path"]))
@@ -100,10 +106,10 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
     """
     if mode not in {"pip", "fullscreen", "split"}:
         raise ValueError("mode must be pip, fullscreen or split")
-    if not math.isfinite(every_seconds) or every_seconds <= 0:
-        raise ValueError("every_seconds must be finite and > 0")
-    if not math.isfinite(slot_duration) or slot_duration <= 0:
-        raise ValueError("slot_duration must be finite and > 0")
+    if not math.isfinite(every_seconds) or not 0 < every_seconds <= 3600:
+        raise ValueError("every_seconds must be finite and within (0, 3600]")
+    if not math.isfinite(slot_duration) or not 0 < slot_duration <= 3600:
+        raise ValueError("slot_duration must be finite and within (0, 3600]")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     slots: list[dict[str, Any]] = []
     next_allowed = 3.0
@@ -113,9 +119,9 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
             continue
         text = " ".join(w.text for w in phrase)
         matches = match_assets(text, catalog)
-        slot_end = min(end, start + slot_duration)
-        if slot_end <= start:
-            continue  # zero-length phrase: never emit a slot render rejects
+        slot_end = min(max(w.end for w in phrase), start + slot_duration)
+        if slot_end - start < 0.4:
+            continue  # sub-0.4s flash: never emit a slot that just blinks
         slots.append({
             "start": round(start, 3),
             "end": round(slot_end, 3),
@@ -151,25 +157,51 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     """
     if mode is not None and mode not in {"pip", "fullscreen", "split"}:
         raise ValueError("mode must be pip, fullscreen or split")
+    if preset not in PRESETS:
+        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+    if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
+        raise ValueError(f"fps must be an integer 1-240: {fps!r}")
+    from .core import validate_output_extension
+    validate_output_extension(output, {".mp4", ".mov", ".m4v"},
+                              label="b-roll output")
+    if not isinstance(plan, dict) or not isinstance(plan.get("slots", []), list):
+        raise ValueError("b-roll plan must be an object with a slots list")
     width, height = PRESETS[preset]
-    slots = [s for s in plan.get("slots", []) if s.get("asset")]
-    for slot in slots:
+    slots = []
+    for raw_slot in plan.get("slots", []):
+        if not isinstance(raw_slot, dict):
+            raise ValueError(f"b-roll slot is not an object: {raw_slot!r}")
+        if not raw_slot.get("asset"):
+            continue
+        if not isinstance(raw_slot["asset"], str):
+            raise ValueError(f"b-roll slot asset must be a path string: {raw_slot!r}")
+        # Normalize string timings ("1.5") to floats once: later
+        # arithmetic (end-start) must not die with a bare TypeError.
         try:
-            start, end = float(slot["start"]), float(slot["end"])
+            start, end = float(raw_slot["start"]), float(raw_slot["end"])
         except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(f"b-roll slot lacks numeric start/end: {slot!r}") from error
-        if not (math.isfinite(start) and math.isfinite(end)) or start < 0 or end <= start:
+            raise ValueError(f"b-roll slot lacks numeric start/end: {raw_slot!r}") from error
+        if isinstance(raw_slot["start"], bool) or isinstance(raw_slot["end"], bool) \
+                or not (math.isfinite(start) and math.isfinite(end)) \
+                or start < 0 or end <= start or end - start > 3600:
             raise ValueError(
-                f"b-roll slot must satisfy 0 <= start < end (finite): {slot!r}")
+                f"b-roll slot must satisfy 0 <= start < end (finite, <=1h): {raw_slot!r}")
+        slot = {**raw_slot, "start": start, "end": end}
         slot_mode = mode or slot.get("mode", plan.get("mode", "pip"))
         if slot_mode not in {"pip", "fullscreen", "split"}:
             raise ValueError(
                 f"unknown b-roll mode {slot_mode!r}; use pip, fullscreen or split")
+        slots.append(slot)
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [ffmpeg, "-hide_banner", "-y", "-i", _safe(base)]
     for slot in slots:
+        slot_len = f"{slot['end'] - slot['start']:.3f}"
         if Path(slot["asset"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
-            command += ["-loop", "1", "-t", f"{slot['end'] - slot['start']:.3f}"]
+            command += ["-loop", "1", "-t", slot_len]
+        else:
+            # A clip shorter than its slot loops to fill it instead of
+            # vanishing mid-slot; -t bounds the looped input.
+            command += ["-stream_loop", "-1", "-t", slot_len]
         command += ["-i", _safe(slot["asset"])]
     base_chain = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
                   f"crop={width}:{height},fps={fps},setsar=1,format=yuv420p")

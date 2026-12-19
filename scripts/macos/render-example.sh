@@ -26,11 +26,11 @@ if [ ! -s "input/example.mp4" ] || [ "$(wc -c < input/example.mp4)" -lt 10000 ];
 fi
 
 "$REELFORGE" probe "input/example.mp4"
-"$REELFORGE" plan "examples/transcript.json" --source "input/example.mp4" -o "work/edl.json"
-"$REELFORGE" captions "examples/transcript.json" --edl "work/edl.json" \
-  --preset reels --style cinematic-gold -o "work/captions.ass"
+"$REELFORGE" plan "examples/transcript.json" --source "input/example.mp4" -o "work/example-edl.json"
+"$REELFORGE" captions "examples/transcript.json" --edl "work/example-edl.json" \
+  --preset reels --style cinematic-gold -o "work/example-captions.ass"
 "$REELFORGE" render "input/example.mp4" "output/example-final.mp4" \
-  --preset reels --edl "work/edl.json" --captions "work/captions.ass" \
+  --preset reels --edl "work/example-edl.json" --captions "work/example-captions.ass" \
   --progress-bar
 
 [ -s "output/example-final.mp4" ] || { echo "Render reported success but output/example-final.mp4 was not created."; exit 1; }

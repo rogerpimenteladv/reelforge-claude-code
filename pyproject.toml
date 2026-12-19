@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reelforge-claude-code"
-version = "6.4.19"
-description = "Code-only video editing inside Claude Code Desktop and Codex Desktop (Windows and Mac): 3 onboarding modes, pause cuts, word-highlighted captions and FFmpeg renders driven by reviewable JSON."
+version = "6.4.20"
+description = "Code-only video editing inside Claude Code Desktop and Codex Desktop (Windows and Mac): 3 onboarding modes, pause cuts, word-highlighted captions, QA loop and FFmpeg renders driven by reviewable JSON."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -24,6 +24,7 @@ classifiers = [
 
 [project.optional-dependencies]
 transcribe = ["faster-whisper>=1.0,<2"]
+tracking = ["opencv-python>=4.8"]
 
 [project.scripts]
 reelforge = "reelforge.cli:main"

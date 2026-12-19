@@ -1,6 +1,6 @@
 ---
 name: reference-analyst
-tools: Read, Grep, Glob
+tools: Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Grep, Glob
 description: Analyzes reference videos shot by shot and builds the technique-superiority matrix.
 ---
 

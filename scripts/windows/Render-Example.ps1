@@ -23,8 +23,8 @@ try {
         "reelforge"
     }
 
-    if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-        throw "ffmpeg not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
+    if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+        throw "ffmpeg/ffprobe not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
     }
     if ($reelforge -eq "reelforge" -and -not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
         throw "reelforge not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
@@ -42,13 +42,13 @@ try {
 
     & $reelforge probe "input\example.mp4"
     Assert-LastExit "reelforge probe"
-    & $reelforge plan "examples\transcript.json" --source "input\example.mp4" -o "work\edl.json"
+    & $reelforge plan "examples\transcript.json" --source "input\example.mp4" -o "work\example-edl.json"
     Assert-LastExit "reelforge plan"
-    & $reelforge captions "examples\transcript.json" --edl "work\edl.json" `
-        --preset reels --style cinematic-gold -o "work\captions.ass"
+    & $reelforge captions "examples\transcript.json" --edl "work\example-edl.json" `
+        --preset reels --style cinematic-gold -o "work\example-captions.ass"
     Assert-LastExit "reelforge captions"
     & $reelforge render "input\example.mp4" "output\example-final.mp4" `
-        --preset reels --edl "work\edl.json" --captions "work\captions.ass" `
+        --preset reels --edl "work\example-edl.json" --captions "work\example-captions.ass" `
         --progress-bar
     Assert-LastExit "reelforge render"
     if (-not (Test-Path "output\example-final.mp4")) {

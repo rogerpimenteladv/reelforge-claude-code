@@ -1,6 +1,6 @@
 ---
 description: Plan and composite B-roll with license manifest
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge broll:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 argument-hint: [details]
 ---
 

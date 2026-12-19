@@ -36,6 +36,8 @@ from .core import (
     to_srt,
     to_title_ass,
     atomic_write_text,
+    validate_local_path,
+    validate_output_extension,
 )
 from .prompts import PROMPTS, get_prompt, list_prompts, search_prompts
 from . import broll as broll_mod
@@ -188,6 +190,43 @@ def _require(args: argparse.Namespace, *names: str, usage: str) -> None:
         raise ValueError(f"missing required option(s): {flags}. Usage: {usage}")
 
 
+def _load_json(path, label: str, expect: type = dict):
+    """Load a JSON input file with an error that names the file/line.
+
+    A bare JSONDecodeError ("Expecting value: line 1 column 1") does not
+    tell the user which of their files is malformed.
+    """
+    validate_local_path(path, label=label)
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{label} is not valid UTF-8: {path} ({error})") from error
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            f"invalid JSON in {label} {path}: {error.msg} "
+            f"(line {error.lineno}, column {error.colno}); fix the file "
+            "and retry") from error
+    if not isinstance(data, expect):
+        kind = "object" if expect is dict else "array"
+        raise ValueError(
+            f"{label} must be a JSON {kind}: {path} contains "
+            f"{type(data).__name__}")
+    return data
+
+
+def _check_ext(output, allowed: set[str], label: str) -> None:
+    if output:
+        validate_output_extension(output, allowed, label=label)
+
+
+VIDEO_EXT = {".mp4", ".mov", ".m4v"}
+JSON_EXT = {".json"}
+ASS_EXT = {".ass"}
+HTML_EXT = {".html", ".htm"}
+
+
 def cmd_doctor(_args: argparse.Namespace) -> int:
     checks = {
         "python": platform.python_version(),
@@ -221,6 +260,21 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
 
 def cmd_init(args: argparse.Namespace) -> int:
     root = Path(args.directory)
+    # Never write through a symlink: a linked project folder/file would
+    # redirect init's writes (even --force) outside the chosen folder.
+    linked = [str(path) for path in
+              [root] + [root / name for name in
+                        ("input", "work", "output", "assets",
+                         "project.json", "CLAUDE.md", ".gitignore")]
+              + [root / folder / ".gitkeep"
+                 for folder in ("input", "work", "output", "assets")]
+              if path.is_symlink()]
+    if linked:
+        raise ValueError(
+            "refusing to init through symlink(s): " + ", ".join(linked)
+            + "; remove the link or choose a real folder")
+    if root.exists() and not root.is_dir():
+        raise ValueError(f"init target is not a directory: {root}")
     conflicts = [name for name in ("project.json", "CLAUDE.md", ".gitignore")
                  if (root / name).exists()]
     if conflicts and not args.force:
@@ -233,10 +287,10 @@ def cmd_init(args: argparse.Namespace) -> int:
         (root / folder / ".gitkeep").touch(exist_ok=True)
     project = dict(PROJECT_TEMPLATE, name=slugify(root.name))
     dump_json(project, root / "project.json")
-    (root / "CLAUDE.md").write_text(CLAUDE_PROJECT_NOTES, encoding="utf-8")
-    (root / ".gitignore").write_text(
+    atomic_write_text(CLAUDE_PROJECT_NOTES, root / "CLAUDE.md")
+    atomic_write_text(
         "input/*\noutput/*\nwork/*\n!*/.gitkeep\n*.mp4\n*.mov\n*.wav\n",
-        encoding="utf-8",
+        root / ".gitignore",
     )
     print(f"Project created at {root.resolve()}")
     print("Next: put your video in input/, then ask Claude Code to edit it,")
@@ -250,6 +304,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
 
 
 def cmd_extract_audio(args: argparse.Namespace) -> int:
+    _check_ext(args.output, {".wav"}, "extract-audio output")
     _check_distinct(args.source, args.output)
     command = extract_audio(args.source, args.output)
     if args.dry_run:
@@ -262,6 +317,7 @@ def cmd_extract_audio(args: argparse.Namespace) -> int:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
+    _check_ext(args.output, JSON_EXT, "plan output")
     _check_distinct(args.transcript, args.output)
     _check_distinct(args.source, args.output)
     words = load_words(args.transcript)
@@ -289,10 +345,11 @@ def cmd_plan(args: argparse.Namespace) -> int:
 
 
 def cmd_captions(args: argparse.Namespace) -> int:
+    _check_ext(args.output, {"." + args.format}, "captions output")
     _check_distinct(args.transcript, args.output); _check_distinct(args.edl, args.output)
     words = load_words(args.transcript)
     if args.edl:
-        edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
+        edl = _load_json(args.edl, "EDL")
         words = remap_words(words, segments_from_edl(edl))
         if not words:
             raise ValueError("no words survive the EDL; check the plan")
@@ -317,6 +374,7 @@ def cmd_captions(args: argparse.Namespace) -> int:
 
 
 def cmd_render(args: argparse.Namespace) -> int:
+    _check_ext(args.output, VIDEO_EXT, "render output")
     _check_distinct(args.source, args.output)
     _check_distinct(args.edl, args.output)
     _check_distinct(args.captions, args.output)
@@ -335,7 +393,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     segments = None
     edited_duration = info["duration"]
     if args.edl:
-        edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
+        edl = _load_json(args.edl, "EDL")
         segments = segments_from_edl(edl)
         _check_segments_inside(segments, info["duration"], args.source)
         edited_duration = sum(s.duration for s in segments)
@@ -390,6 +448,7 @@ def cmd_prompts(args: argparse.Namespace) -> int:
 
 
 def cmd_title(args: argparse.Namespace) -> int:
+    _check_ext(args.output, ASS_EXT, "title output")
     width, height = PRESETS[args.preset]
     content = to_title_ass(
         args.text,
@@ -412,8 +471,11 @@ def cmd_preview(args: argparse.Namespace) -> int:
     info = probe(args.source)
     _require_video(info, args.source)
     duration = info["duration"]
+    raw_times = args.times.split(",")
+    if len(raw_times) > 100:
+        raise ValueError(f"too many preview times: {len(raw_times)} (cap 100)")
     times = []
-    for raw in args.times.split(","):
+    for raw in raw_times:
         at = _finite_float(raw)
         if at < 0:
             raise ValueError(f"preview time must be >= 0: {raw!r}")
@@ -436,6 +498,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
 
 def cmd_transcribe(args: argparse.Namespace) -> int:
+    _check_ext(args.output, JSON_EXT, "transcribe output")
     _check_distinct(args.source, args.output)
     try:
         from faster_whisper import WhisperModel
@@ -547,10 +610,11 @@ def _write_text(content: str, output: str | None, label: str) -> int:
 
 
 def cmd_studio(args: argparse.Namespace) -> int:
+    _check_ext(args.output, JSON_EXT, "studio output")
     _check_distinct(args.transcript, args.output); _check_distinct(args.edl, args.output)
     words = load_words(args.transcript)
     if args.edl:
-        edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
+        edl = _load_json(args.edl, "EDL")
         words = remap_words(words, segments_from_edl(edl))
     plan = studio_mod.studio_plan(words, title=args.title, preset=args.preset)
     if args.output:
@@ -562,6 +626,7 @@ def cmd_studio(args: argparse.Namespace) -> int:
 
 
 def cmd_motion(args: argparse.Namespace) -> int:
+    _check_ext(args.output, ASS_EXT, "motion output")
     width, height = PRESETS[args.preset]
     if args.kind == "lower-third":
         content = motion_mod.lower_third_ass(args.text, args.subtitle,
@@ -595,10 +660,11 @@ def cmd_motion(args: argparse.Namespace) -> int:
 
 
 def cmd_kinetic(args: argparse.Namespace) -> int:
+    _check_ext(args.output, ASS_EXT, "kinetic output")
     _check_distinct(args.transcript, args.output); _check_distinct(args.edl, args.output)
     words = load_words(args.transcript)
     if args.edl:
-        edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
+        edl = _load_json(args.edl, "EDL")
         words = remap_words(words, segments_from_edl(edl))
     if not words:
         raise ValueError("no words survive the EDL; check the plan")
@@ -609,6 +675,13 @@ def cmd_kinetic(args: argparse.Namespace) -> int:
 
 
 def cmd_broll(args: argparse.Namespace) -> int:
+    _check_distinct(getattr(args, "base", None), args.output)
+    _check_distinct(getattr(args, "plan", None), args.output)
+    _check_distinct(getattr(args, "transcript", None), args.output)
+    _check_distinct(getattr(args, "catalog", None), args.output)
+    _check_ext(args.output,
+               VIDEO_EXT if args.action == "render" else JSON_EXT,
+               "broll output")
     if args.action == "scan":
         catalog = broll_mod.scan_catalog(args.folder)
         for asset in catalog:
@@ -627,10 +700,12 @@ def cmd_broll(args: argparse.Namespace) -> int:
                  usage="reelforge broll plan --transcript work/transcript.json")
         words = load_words(args.transcript)
         if args.edl:
-            edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
+            edl = _load_json(args.edl, "EDL")
             words = remap_words(words, segments_from_edl(edl))
-        catalog = (json.loads(Path(args.catalog).read_text(encoding="utf-8-sig"))
+        catalog = (_load_json(args.catalog, "b-roll catalog", list)
                    if args.catalog else broll_mod.scan_catalog(args.folder))
+        if not all(isinstance(asset, dict) for asset in catalog):
+            raise ValueError("b-roll catalog entries must be JSON objects")
         plan = broll_mod.plan_broll(words, catalog, mode=args.mode or "pip",
                                     every_seconds=args.every)
         _check_distinct(args.transcript, args.output)
@@ -653,7 +728,10 @@ def cmd_broll(args: argparse.Namespace) -> int:
                    "--base output/final.mp4 -o output/final-broll.mp4")
     _check_distinct(args.base, args.output)
     _check_distinct(args.plan, args.output)
-    plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
+    plan = _load_json(args.plan, "b-roll plan")
+    if not isinstance(plan.get("slots", []), list) or not all(
+            isinstance(slot, dict) for slot in plan.get("slots", [])):
+        raise ValueError("b-roll plan slots must be a list of objects")
     for slot in plan.get("slots", []):
         _check_distinct(slot.get("asset"), args.output)
     # Dry-run may preview a command before the base exists; a real render
@@ -682,6 +760,8 @@ def cmd_broll(args: argparse.Namespace) -> int:
 
 
 def cmd_voice(args: argparse.Namespace) -> int:
+    if args.action in {"consent", "plan"}:
+        _check_ext(args.output, JSON_EXT, "voice output")
     if args.action == "consent":
         _check_distinct(args.sample, args.output)
         manifest = voice_mod.consent_manifest(
@@ -709,7 +789,11 @@ def cmd_voice(args: argparse.Namespace) -> int:
     _check_distinct(args.output, args.voice_output)
     _check_distinct(args.sample, args.voice_output)
     _check_distinct(args.script, args.voice_output)
-    script = Path(args.script).read_text(encoding="utf-8-sig") if args.script else args.text
+    try:
+        script = (Path(args.script).read_text(encoding="utf-8-sig")
+                  if args.script else args.text)
+    except UnicodeDecodeError as error:
+        raise ValueError(f"voice script is not valid UTF-8: {args.script} ({error})") from error
     if not script or not script.strip():
         raise ValueError("voice plan needs non-empty --text or --script")
     plan = voice_mod.provider_plan(args.provider, sample=args.sample,
@@ -724,6 +808,9 @@ def cmd_voice(args: argparse.Namespace) -> int:
 
 
 def cmd_3d(args: argparse.Namespace) -> int:
+    _check_ext(args.output,
+               {"three": HTML_EXT, "blender": {".py"},
+                "shotlist": JSON_EXT}[args.kind], "3d output")
     _check_distinct(args.model, args.output)
     _check_distinct(args.hdri, args.output)
     if args.kind == "three":
@@ -748,6 +835,9 @@ def cmd_3d(args: argparse.Namespace) -> int:
 
 
 def cmd_prompts_export(args: argparse.Namespace) -> int:
+    _check_ext(args.output,
+               JSON_EXT if args.format == "json" else {".md", ".markdown"},
+               "prompts-export output")
     if args.format == "json":
         content = json.dumps(PROMPTS, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     else:
@@ -767,6 +857,9 @@ def cmd_prompts_export(args: argparse.Namespace) -> int:
 
 
 def cmd_tracking(args: argparse.Namespace) -> int:
+    _check_ext(args.output,
+               VIDEO_EXT if args.action == "render" else JSON_EXT,
+               "tracking output")
     if args.action == "detect":
         _require(args, "source",
                  usage="reelforge tracking detect --source input/source.mp4 "
@@ -825,12 +918,13 @@ def cmd_tracking(args: argparse.Namespace) -> int:
 
 
 def cmd_retakes(args: argparse.Namespace) -> int:
+    _check_ext(args.output, JSON_EXT, "retakes output")
     _check_distinct(args.transcript, args.output)
     _check_distinct(args.edl, args.output)
     words = load_words(args.transcript)
     report = retake_mod.detect_retakes(words, threshold=args.threshold)
     if args.edl:
-        edl = json.loads(Path(args.edl).read_text(encoding="utf-8-sig"))
+        edl = _load_json(args.edl, "EDL")
         cleaned = retake_mod.apply_retakes_to_edl(edl, report)
         if args.output:
             dump_json(cleaned, args.output)
@@ -848,7 +942,12 @@ def cmd_retakes(args: argparse.Namespace) -> int:
 
 
 def cmd_mix(args: argparse.Namespace) -> int:
+    _check_distinct(getattr(args, "video", None), args.output)
+    _check_distinct(getattr(args, "music", None), args.output)
+    _check_distinct(getattr(args, "studio", None), args.output)
     if args.action == "sfx":
+        _check_ext(args.output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
+                   "mix output")
         if getattr(args, "dry_run", False):
             print(_quote_cmd(mix_mod.synth_sfx_command(args.kind, args.output)))
             return 0
@@ -864,7 +963,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
     _check_distinct(args.studio, args.output)
     cues = []
     if args.studio:
-        plan = json.loads(Path(args.studio).read_text(encoding="utf-8-sig"))
+        plan = _load_json(args.studio, "studio plan")
         cues = mix_mod.cue_sheet_from_studio(plan)
         for cue in cues:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
@@ -878,6 +977,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
                 run_render(mix_mod.synth_sfx_command(cue["kind"], target))
     if args.music and not Path(args.music).exists():
         raise ValueError(f"music file not found: {args.music}")
+    _check_ext(args.output, VIDEO_EXT, "mix output")
     _info = probe(args.video)
     _require_video(_info, args.video)
     command = mix_mod.build_mix_command(
@@ -894,6 +994,10 @@ def cmd_mix(args: argparse.Namespace) -> int:
 
 
 def cmd_scenes(args: argparse.Namespace) -> int:
+    if args.action == "preview":
+        _check_ext(args.output, HTML_EXT, "scene preview output")
+    elif args.action == "export":
+        _check_ext(args.output, JSON_EXT, "scenes export output")
     if args.action == "stats":
         _print_json(scenes_mod.library_stats())
         return 0
@@ -922,6 +1026,9 @@ def cmd_scenes(args: argparse.Namespace) -> int:
 
 
 def cmd_benchmark(args: argparse.Namespace) -> int:
+    _check_ext(args.output,
+               JSON_EXT if args.format == "json" else {".md", ".markdown"},
+               "benchmark output")
     if args.format == "json":
         report = bench_mod.benchmark_report()
         if args.output:
@@ -947,15 +1054,17 @@ def cmd_styles(args: argparse.Namespace) -> int:
     return 0
 
 
-def _load_optional(path):
-    return json.loads(Path(path).read_text(encoding="utf-8-sig")) if path else None
+def _load_optional(path, label: str = "JSON input"):
+    return _load_json(path, label) if path else None
 
 
 def cmd_qa(args: argparse.Namespace) -> int:
+    _check_ext(args.output, JSON_EXT, "qa output")
     _check_distinct(args.edl, args.output); _check_distinct(args.analysis, args.output); _check_distinct(args.studio, args.output)
     report = qa_mod.self_check(
-        edl=_load_optional(args.edl), analysis=_load_optional(args.analysis),
-        studio=_load_optional(args.studio),
+        edl=_load_optional(args.edl, "EDL"),
+        analysis=_load_optional(args.analysis, "analysis"),
+        studio=_load_optional(args.studio, "studio plan"),
         caption_font_size=args.caption_size, target_lufs=args.lufs)
     if args.output:
         dump_json(report, args.output)
@@ -966,8 +1075,9 @@ def cmd_qa(args: argparse.Namespace) -> int:
 
 
 def cmd_approval(args: argparse.Namespace) -> int:
+    _check_ext(args.output, HTML_EXT, "approval output")
     _check_distinct(getattr(args,'source',None), args.output); _check_distinct(getattr(args,'edl',None), args.output)
-    edl = _load_optional(args.edl)
+    edl = _load_optional(args.edl, "EDL")
     segments = segments_from_edl(edl)  # normalized/validated first
     info = probe(args.source)
     _require_video(info, args.source)
@@ -980,7 +1090,9 @@ def cmd_approval(args: argparse.Namespace) -> int:
         _check_distinct(args.edl, frame_dir / f"cut-{position:03d}.jpg")
         _check_distinct(out, frame_dir / f"cut-{position:03d}.jpg")
     frame_dir.mkdir(parents=True, exist_ok=True)
-    safe = lambda p: "./" + str(p) if str(p).startswith("-") else str(p)
+    def safe(p):
+        text = validate_local_path(p, label="approval input")
+        return "./" + text if text.startswith("-") else text
     for position, segment in enumerate(segments):
         at = (segment.start + segment.end) / 2
         frame = frame_dir / f"cut-{position:03d}.jpg"
@@ -998,19 +1110,24 @@ def cmd_approval(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
+    _check_ext(args.output,
+               {".edl", ".txt"} if args.format == "cmx3600"
+               else {".fcpxml", ".xml"}, "export output")
     _check_distinct(args.edl, args.output)
-    edl = _load_optional(args.edl)
+    edl = _load_optional(args.edl, "EDL")
     text = (qa_mod.export_cmx3600(edl) if args.format == "cmx3600"
             else qa_mod.export_fcpxml(edl))
     return _write_text(text, args.output, f"{args.format} timeline")
 
 
 def cmd_cover(args: argparse.Namespace) -> int:
+    _check_ext(args.output, ASS_EXT, "cover output")
     return _write_text(dist_mod.cover_ass(args.title, args.subtitle),
                        args.output, "cover ASS")
 
 
 def cmd_seo(args: argparse.Namespace) -> int:
+    _check_ext(args.output, JSON_EXT, "seo output")
     _check_distinct(args.transcript, args.output)
     pack = dist_mod.seo_pack(load_words(args.transcript), niche=args.niche)
     if args.output:
@@ -1044,6 +1161,10 @@ def cmd_cinema(args: argparse.Namespace) -> int:
         for name, (desc, easing, camera, palette) in cinema_mod.TEMPLATES.items():
             print(f"{name:22} {camera:10} {easing:18} {desc}")
         return 0
+    _check_ext(args.output,
+               {"plan": JSON_EXT, "player": HTML_EXT,
+                "render": VIDEO_EXT}.get(args.action, set()),
+               "cinema output") if args.action != "templates" else None
     templates = ([t.strip() for t in args.templates.split(",") if t.strip()]
                  if args.templates else None)
     plan = cinema_mod.build_plan(args.title, templates, args.seconds)
@@ -1366,21 +1487,32 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _validate_args(args: argparse.Namespace) -> None:
+    # Every numeric flag has a ceiling, not just a floor: a typo'd
+    # 1e12 duration/padding must fail here, not inside FFmpeg hours later.
     rules = [
-        ("duration", lambda v: v > 0, "> 0"),
-        ("max_gap", lambda v: v >= 0, ">= 0"),
-        ("padding", lambda v: v >= 0, ">= 0"),
-        ("start", lambda v: v >= 0, ">= 0"),
-        ("every", lambda v: v > 0, "> 0"),
+        ("duration", lambda v: 0 < v <= 86400, "within (0, 86400]"),
+        ("max_gap", lambda v: 0 <= v <= 3600, "between 0 and 3600"),
+        ("padding", lambda v: 0 <= v <= 60, "between 0 and 60"),
+        ("start", lambda v: 0 <= v <= 86400, "between 0 and 86400"),
+        ("every", lambda v: 0 < v <= 3600, "within (0, 3600]"),
         ("threshold", lambda v: 0 <= v <= 1, "between 0 and 1"),
         ("music_volume", lambda v: 0 <= v <= 4, "between 0 and 4"),
         ("fps", lambda v: 1 <= v <= 240, "between 1 and 240"),
         ("crf", lambda v: 0 <= v <= 51, "between 0 and 51"),
-        ("seconds", lambda v: v > 0.5, "> 0.5"),
+        ("seconds", lambda v: 0.5 < v <= 120, "within (0.5, 120]"),
+        ("value", lambda v: abs(v) <= 1e15, "within +-1e15"),
+        ("lufs", lambda v: -70 <= v <= 0, "between -70 and 0"),
+        ("caption_size", lambda v: 1 <= v <= 512, "between 1 and 512"),
+        ("width", lambda v: 2 <= v <= 16384, "between 2 and 16384"),
+        ("height", lambda v: 2 <= v <= 16384, "between 2 and 16384"),
+        ("limit", lambda v: 1 <= v <= 10000, "between 1 and 10000"),
     ]
     for name, ok, rule in rules:
         value = getattr(args, name, None)
-        if value is not None and not ok(value):
+        # Some dests are shared with string args (scenes/styles "value"):
+        # only numeric values are range-checked here.
+        if isinstance(value, (int, float)) and not isinstance(value, bool) \
+                and not ok(value):
             raise ValueError(
                 f"--{name.replace('_', '-')} must be {rule}: {value}")
 

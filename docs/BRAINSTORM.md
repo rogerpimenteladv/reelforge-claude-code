@@ -30,6 +30,8 @@ is promised until it lands with tests.
 
 ## Next — high value, feasible
 
+(Canonical ordered list: ROADMAP.md; this file is the wider candidate pool.)
+
 - **Silence + loudness report:** integrated LUFS before/after,
   clipping detection, background-noise estimate
 - **Caption QA:** reading-speed (chars/sec) warnings, line-length and

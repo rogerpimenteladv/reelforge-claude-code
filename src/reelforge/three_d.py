@@ -24,8 +24,8 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
     """Three.js hero scene (import map + module script; loads Three.js
 
     from the unpkg CDN, so first open needs network — not self-contained)."""
-    if not math.isfinite(duration) or duration <= 0:
-        raise ValueError("3d duration must be finite and > 0")
+    if not math.isfinite(duration) or not 0 < duration <= 3600:
+        raise ValueError("3d duration must be finite and within (0, 3600]")
     safe_title = json.dumps(title).replace("</", "<\\/")
     safe_sub = json.dumps(subtitle).replace("</", "<\\/")
     if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", accent):
@@ -106,6 +106,13 @@ def blender_script(title: str, *, model_path: str = "", hdri_path: str = "",
                    frames: int = 180, fps: int = 30,
                    width: int = 1080, height: int = 1920) -> str:
     """Blender Python: Cycles product/hero shot with cinematic camera."""
+    for name, value, low, high in (("frames", frames, 1, 1_000_000),
+                                   ("fps", fps, 1, 240),
+                                   ("width", width, 16, 8192),
+                                   ("height", height, 16, 8192)):
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not low <= value <= high:
+            raise ValueError(f"{name} must be an integer {low}-{high}: {value!r}")
     return f'''"""ReelForge Blender hero shot.
 
 Run headless (Windows or Mac):
@@ -209,8 +216,8 @@ print("ReelForge Blender scene ready:", {title!r})
 
 
 def shot_list(title: str, *, duration: float = 6.0) -> dict[str, Any]:
-    if not math.isfinite(duration) or duration <= 0:
-        raise ValueError("3d duration must be finite and > 0")
+    if not math.isfinite(duration) or not 0 < duration <= 3600:
+        raise ValueError("3d duration must be finite and within (0, 3600]")
     """Cinematic shot plan + realism requirements, stated plainly."""
     return {
         "title": title,

@@ -23,7 +23,8 @@ source ─────────────► metadata ───────
 
 - `reelforge.core` — pure, deterministic logic: transcript parsing,
   pause-cut planning, EDL building, timeline remapping, caption
-  grouping, ASS/SRT rendering. No I/O beyond JSON, fully unit-tested.
+  grouping, ASS/SRT rendering, plus JSON loading and the atomic
+  text-write helper; covered by the unit suite.
 - `reelforge.ffmpeg_tools` — ffprobe inspection and filter-graph
   construction (trim/concat, framing, subtitles, progress bar,
   loudnorm). Commands are argument lists; the FFmpeg-rendering subcommands (render/batch/broll/mix/tracking/cinema/extract-audio) print theirs with `--dry-run` (preview/approval extract frames directly).
@@ -55,7 +56,8 @@ source ─────────────► metadata ───────
 3. **Transcription is pluggable.** ReelForge consumes word-timing JSON
    (faster-whisper shape and friends) instead of bundling a model, so
    privacy and speed choices stay with the user.
-4. **No hidden state.** No database, no GUI project file, no cloud.
+4. **No hidden state.** No database, no GUI project file, no cloud
+   by default (optional cloud providers are the user's explicit choice).
    A project folder plus Git history is the whole story.
 5. **Honest surface.** Flags that exist work; planned features live in
    the roadmap, not the README.

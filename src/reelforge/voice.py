@@ -97,7 +97,7 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
 
 def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     """Quality-check a WAV reference sample with the standard library."""
-    count = clipped_n = silent_n = 0
+    frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
     try:
         handle_cm = wave.open(str(path), "rb")
@@ -124,19 +124,23 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
             usable = len(samples) - len(samples) % channels
             # ALL channels: a clipped/muted right channel must not hide
             # behind a clean left one. count stays in frames.
+            frames += usable // channels
             for s in samples[:usable]:
-                count += 1 / channels
+                samples_n += 1
                 peak = max(peak, abs(s))
                 sumsq += s * s
                 clipped_n += abs(s) >= 32760
                 silent_n += abs(s) < 328
-    if not count:
+    if not frames:
         raise ValueError("empty audio sample")
     peak /= 32768
-    rms = math.sqrt(sumsq / count) / 32768
-    clipped = clipped_n / count
-    silent = silent_n / count
-    duration = count / rate
+    # Denominators are per-sample (all channels), duration per-frame:
+    # dividing stereo sums by frames inflated RMS by sqrt(channels) and
+    # could push clipped/silence ratios above 1.
+    rms = math.sqrt(sumsq / samples_n) / 32768
+    clipped = clipped_n / samples_n
+    silent = silent_n / samples_n
+    duration = frames / rate
     issues = []
     if duration < 6:
         issues.append("sample shorter than 6s; record 30-120s of clean speech")
@@ -158,6 +162,9 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
 
 def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     """Split narration into TTS-sized chunks on sentence boundaries."""
+    if isinstance(max_chars, bool) or not isinstance(max_chars, int) \
+            or not 1 <= max_chars <= 10000:
+        raise ValueError(f"max_chars must be an integer 1-10000: {max_chars!r}")
     if not text.strip():
         raise ValueError("script is empty")
     sentences = []
@@ -196,6 +203,11 @@ def provider_plan(provider: str, *, sample: str, script: str,
         raise ValueError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
     if not sample.strip():
         raise ValueError("voice plan needs a non-empty --sample reference path")
+    from .core import validate_local_path, validate_output_extension
+    validate_local_path(sample, label="voice sample")
+    # Join uses stream copy of WAV chunks: a .mp3/.m4a target would hold
+    # WAV data under the wrong extension.
+    validate_output_extension(output, {".wav"}, label="voice output")
     info = PROVIDERS[provider]
     chunks = segment_script(script)
     plan: dict[str, Any] = {

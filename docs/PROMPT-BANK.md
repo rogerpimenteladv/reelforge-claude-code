@@ -544,7 +544,7 @@ A partir do studio plan, decida frase a frase onde kinetic substitui a legenda e
 
 ### Hero 3D no navegador (`tresd-three-hero`)
 
-_Three.js sem instalar nada_
+_Three.js via CDN — sem instalar nada, mas precisa de internet na primeira abertura_
 
 ```text
 Gere a cena com reelforge 3d three com meu título, partículas douradas e órbita cinematográfica; me diga como gravar/renderizar em 1080x1920.

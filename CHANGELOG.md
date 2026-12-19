@@ -1,5 +1,34 @@
 # Changelog
 
+## 6.4.20
+
+- Audit loop (6 parallel fronts incl. CI; CI and publication clean at
+  6.4.19, the other four fronts found 56 issues). Code: voice QA stereo
+  ratios/RMS, retakes threshold floor, overlapping words truncating the
+  plan, EDL order/overlap validation, MP3 cover art probed as video,
+  network-protocol inputs refused (SSRF), init symlink write-through,
+  mix cue validation before synthesis, short B-roll looping to fill the
+  slot, loudnorm no longer stretching audio +0.1s, malformed-JSON errors
+  naming file/field, approval-sheet URL quoting, motion chart safe-zone
+  cap + pt-BR number format, cinema plan duration = render duration
+  (crossfade accounted), MCP NaN/notification/type/cap hardening, SEO
+  hook sanitization, numeric ceilings, output-extension validation,
+  atomic_write preserving mode + fsync, caption MarginV raised above
+  the 22% bottom safe zone (460-520). Dashboard v43: cinema/scene
+  canvas previews labeled illustrative (not engine output), voice FAQ
+  consent honesty, builder kinetic/mix off by default + clean-machine
+  sequence, EN toggle nav complete, palette dedup/order, style chips
+  no longer overwrite the final. Docs: PT-BR parity (142->320 lines),
+  Setup PATH step, unittest discover (bare form ran 0 tests), surpass/
+  privacy qualifiers, --dry-run scope list, Codex global MCP route,
+  clean-machine order, no install-time promise. Plugin/installers:
+  duplicate Git block removed, macOS git stub validated by execution,
+  venv PATH not persisted, empty user PATH, ensurepip PS 5.1 guard,
+  [tracking] extra + pinned consent-gated pip instructions,
+  least-privilege allowed-tools per command/agent/skill, hook py
+  fallback, example scripts no longer overwrite real work, Python
+  3.12/3.11 preference. 225 tests.
+
 ## 6.4.19
 
 - Audit loop (6 parallel fronts incl. CI, none clean). CI was RED on

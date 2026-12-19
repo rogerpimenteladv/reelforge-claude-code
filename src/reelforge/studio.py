@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .core import Word, analyze_transcript, group_words
+from .core import PRESETS, Word, analyze_transcript, group_words
 
 NUMBER_RE = re.compile(r"(R\$\s*)?\d+([.,]\d+)?\s*(%|mil|milhões|milhoes|dias|anos|vezes|x)?", re.I)
 RISK_WORDS = {"risco", "perigo", "golpe", "erro", "multa", "dívida", "divida",
@@ -49,6 +49,10 @@ def _phrase_job(text: str, index: int, start: float) -> dict[str, Any]:
 
 def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") -> dict[str, Any]:
     """Storyboard + cue sheet + QA checklist for one talking-head video."""
+    if preset not in PRESETS:
+        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+    if not words:
+        raise ValueError("studio plan needs a non-empty transcript")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     scenes = []
     for i, phrase in enumerate(phrases):
@@ -56,7 +60,7 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
         scenes.append({
             "index": i,
             "start": round(phrase[0].start, 3),
-            "end": round(phrase[-1].end, 3),
+            "end": round(max(w.end for w in phrase), 3),
             "text": text,
             **_phrase_job(text, i, phrase[0].start),
         })

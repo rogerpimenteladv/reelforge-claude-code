@@ -7,7 +7,9 @@ OpenCV Haar with the optional `opencv-python` package. ReelForge
 smooths the path (exponential + deadband, no jitter), builds an
 auto-reframe crop keeping the face at headroom height, and renders with
 a piecewise-linear FFmpeg crop expression. Boxes only — no identity
-recognition, nothing leaves the machine.
+recognition, and by default nothing leaves the machine (detections
+come from a local engine unless you explicitly feed in boxes from a
+cloud engine you chose).
 
 ```text
 reelforge tracking detect --source input/wide.mp4 -o work/detections.json

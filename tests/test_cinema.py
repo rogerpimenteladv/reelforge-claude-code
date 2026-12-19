@@ -8,7 +8,8 @@ class CinemaTests(unittest.TestCase):
             self.assertAlmostEqual(f(0), 0, places=6); self.assertAlmostEqual(f(1), 1, places=6)
     def test_plan_timing(self):
         p = build_plan("X", ["morph-blob-hero", "logo-resolve"], 2.5)
-        self.assertEqual(p["duration"], 5.0); self.assertEqual(p["scenes"][1]["start"], 2.5)
+        # 2 scenes x 2.5s with a 0.5s crossfade overlap = 4.5s film.
+        self.assertEqual(p["duration"], 4.5); self.assertEqual(p["scenes"][1]["start"], 2.0)
     def test_unknown_template_rejected(self):
         with self.assertRaises(ValueError): build_plan("X", ["nope"])
     def test_filtergraph_xfade(self):

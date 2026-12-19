@@ -1,6 +1,6 @@
 ---
 name: voice-cloning
-allowed-tools: Bash(reelforge:*)
+allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**)
 description: Clone the user's voice with consent using VoiceStudio/Qwen3-TTS class engines, QA in Portuguese, AI label. Use in mode 1.
 ---
 

@@ -104,7 +104,7 @@ class Consistency(unittest.TestCase):
         self.assertIn('GetEnvironmentVariable("Path", "Machine")',ps)
         self.assertIn('--accept-package-agreements',ps)
         sh=(ROOT/'install.sh').read_text(encoding='utf-8')
-        self.assertIn('command -v brew',sh); self.assertIn('command -v python3',sh)
+        self.assertIn('command -v brew',sh); self.assertIn('python3.12 python3.11 python3',sh)
         self.assertIn('--break-system-packages',sh)
         hook=(ROOT/'hooks/hooks.json').read_text(encoding='utf-8')
         self.assertIn('qa_reminder.py',hook)  # v6.4.16: script, stdin read once
@@ -330,7 +330,7 @@ class Consistency(unittest.TestCase):
         dash = (ROOT/'docs/index.html').read_text(encoding='utf-8')
         for needle in ['--overlay-ass "+o', 'current="output/final-mix.mp4"',
                        'studio?" --studio work/studio.json":""',
-                       'render input/source.mp4 output/final.mp4 --style ',
+                       'render input/source.mp4 output/estilo-',
                        'button:not(#langBtn)', '"Ecossistema":"Ecosystem"',
                        '["Instalação","#install"]', 'sceneCopy',
                        'PYTHONPATH=src python3 -m unittest discover']:

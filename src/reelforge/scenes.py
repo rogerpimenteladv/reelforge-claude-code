@@ -175,10 +175,10 @@ requestAnimationFrame(frame);
 def export_library(path: str) -> int:
     if not path:
         raise ValueError("scenes export needs -o/--output")
+    from .core import atomic_write_text, validate_output_extension
+    validate_output_extension(path, {".json"}, label="scenes export output")
     scenes = scene_library()
-    from pathlib import Path
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump({"stats": library_stats(), "scenes": scenes}, handle,
-                  ensure_ascii=False)
+    atomic_write_text(
+        json.dumps({"stats": library_stats(), "scenes": scenes},
+                   ensure_ascii=False, allow_nan=False) + "\n", path)
     return len(scenes)

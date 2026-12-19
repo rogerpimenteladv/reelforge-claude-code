@@ -19,7 +19,8 @@ from .core import PRESETS
 
 
 def _safe(path: str | Path) -> str:
-    text = str(path)
+    from .core import validate_local_path
+    text = validate_local_path(path)
     return "./" + text if text.startswith("-") else text
 
 
@@ -41,7 +42,16 @@ def _validate_detection(row: Any, index: int = 0) -> dict[str, float]:
 
 
 def load_detections(path: str | Path) -> list[dict[str, float]]:
-    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"detections file is not valid UTF-8: {path} ({error})") from error
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            f"invalid JSON in detections {path}: {error.msg} "
+            f"(line {error.lineno}, column {error.colno})") from error
     rows = data.get("detections", data) if isinstance(data, dict) else data
     if not isinstance(rows, list):
         raise ValueError("detections must be a JSON list of {t, x, y, w, h}")
@@ -82,6 +92,15 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
               source_height: int, preset: str = "reels",
               headroom: float = 0.38) -> dict[str, Any]:
     """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
+    if preset not in PRESETS:
+        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+    for name, value in (("source_width", source_width),
+                        ("source_height", source_height)):
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not 2 <= value <= 16384:
+            raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
+    if not math.isfinite(headroom) or not 0 <= headroom <= 1:
+        raise ValueError(f"headroom must be finite within 0-1: {headroom!r}")
     target_w, target_h = PRESETS[preset]
     aspect = target_w / target_h
     if source_width < 2 or source_height < 2:
@@ -137,6 +156,13 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                                  path: dict[str, Any], *,
                                  preset: str = "reels", fps: int = 30,
                                  has_audio: bool = True) -> list[str]:
+    if preset not in PRESETS:
+        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+    if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
+        raise ValueError(f"fps must be an integer 1-240: {fps!r}")
+    from .core import validate_output_extension
+    validate_output_extension(output, {".mp4", ".mov", ".m4v"},
+                              label="tracking output")
     width, height = PRESETS[preset]
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     graph = (f"[0:v]{crop_expression(path)},scale={width}:{height},fps={fps},"
@@ -145,7 +171,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                "-filter_complex", graph, "-map", "[vout]"]
     if has_audio:
         command[6] = graph + (";[0:a]aresample=48000,"
-                              "loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+                              "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-movflags", "+faststart", _safe(output)]

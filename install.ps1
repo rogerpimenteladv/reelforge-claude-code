@@ -45,9 +45,13 @@ function Get-RealPython {
     # Prefer the py launcher (works even when python is not on PATH),
     # then every python on PATH; require 3.11+ by execution.
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        if (Test-Python "py" @("-3")) {
-            $path = & py -3 -c "import sys; print(sys.executable)"
-            if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
+        # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer
+        # default Python that would force the core-only fallback.
+        foreach ($ver in @("-3.12", "-3.11", "-3")) {
+            if (Test-Python "py" @($ver)) {
+                $path = & py $ver -c "import sys; print(sys.executable)"
+                if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
+            }
         }
     }
     foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
@@ -80,14 +84,7 @@ $python = Get-RealPython
 if (-not $python) {
     Write-Host "Missing Python 3.11+ - installing via winget..." -ForegroundColor Cyan
     $wingetExit = Install-WithWinget "Python.Python.3.12" "Python 3.12"
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Host "Git not found - installing via winget (the plugin marketplace clones via Git, and the QA hook needs Git Bash)..." -ForegroundColor Cyan
-    $gitExit = Install-WithWinget "Git.Git" "Git"
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-        Write-Host "WARNING: Git still does not resolve (winget exit $gitExit). Install Git for Windows manually before /plugin marketplace add, or that step will fail." -ForegroundColor Yellow
-    }
-}
-$python = Get-RealPython
+    $python = Get-RealPython
     if (-not $python) {
         throw "Python 3.11+ still does not resolve after winget (exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install Python 3.12 manually and rerun."
     }
@@ -108,35 +105,50 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
 # extra, and if it cannot install, fall back to the core package with
 # a clear warning instead of aborting the whole install.
 $pyVersion = (& $python -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))").Trim()
-& $python -m ensurepip --upgrade 2>$null | Out-Null
+# Best-effort: PS 5.1 turns redirected native stderr into a terminating
+# NativeCommandError under Stop, so probe under Continue like Test-Python.
+$prevEAP = $ErrorActionPreference
+try { $ErrorActionPreference = "Continue"; & $python -m ensurepip --upgrade 2>$null | Out-Null }
+catch { } finally { $ErrorActionPreference = $prevEAP }
 $pipArgs = @("-m", "pip", "install", "--upgrade")
 if (-not $env:VIRTUAL_ENV) { $pipArgs += "--user" }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.19"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.20"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.19 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.20 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
     Write-Host "WARNING: reelforge-claude-code[transcribe] could not be installed on Python $pyVersion." -ForegroundColor Yellow
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
-    & $python @pipArgs "reelforge-claude-code==6.4.19"
+    & $python @pipArgs "reelforge-claude-code==6.4.20"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }
 # pip --user puts reelforge.exe in the user Scripts folder, which is often
 # NOT on PATH: add it persistently (user scope) and to this session.
-$scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))").Trim()
-$userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
-if (-not $userPath) { $userPath = "" }
-$norm = { param($e) $e.Trim().TrimEnd("\").ToLower() }
-if (-not (@($userPath -split ";") | Where-Object { (& $norm $_) -eq (& $norm $scripts) })) {
-    [System.Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(";") + ";" + $scripts), "User")
-    Write-Host "Added $scripts to your user PATH (persistent)." -ForegroundColor Cyan
+if ($env:VIRTUAL_ENV) {
+    # Installed into the venv (no --user): its Scripts dir is where
+    # reelforge.exe is, and it must NOT be persisted to the user PATH
+    # (a deleted venv would leave a phantom entry).
+    $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts'))").Trim()
+    Write-Host "Installed into the active venv ($scripts); not persisting it to the user PATH." -ForegroundColor Yellow
+} else {
+    $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))").Trim()
+    $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not $userPath) { $userPath = "" }
+    $norm = { param($e) $e.Trim().TrimEnd("\").ToLower() }
+    if (-not (@($userPath -split ";") | Where-Object { $_ -and (& $norm $_) -eq (& $norm $scripts) })) {
+        # An empty user PATH must not produce a leading ";" (empty entry
+        # means "current directory").
+        $newUserPath = if ($userPath.TrimEnd(";")) { $userPath.TrimEnd(";") + ";" + $scripts } else { $scripts }
+        [System.Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
+        Write-Host "Added $scripts to your user PATH (persistent)." -ForegroundColor Cyan
+    }
 }
-$env:Path += ";" + $scripts
+if ($env:Path -notlike "*$scripts*") { $env:Path += ";" + $scripts }
 if (-not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
     throw "reelforge was installed to $scripts but does not resolve on PATH. Open a new PowerShell and run: reelforge doctor"
 }

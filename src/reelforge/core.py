@@ -25,6 +25,47 @@ PRESETS: dict[str, tuple[int, int]] = {
 }
 
 
+MAX_TIMELINE_SECONDS = 7 * 24 * 3600  # teto: 7 dias de timeline
+_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+
+
+def validate_local_path(path: str | Path, *, label: str = "path") -> str:
+    """Reject network/FFmpeg-protocol inputs (http:, rtsp:, concat:, pipe:).
+
+    ReelForge edits local files; a URL/protocol string reaching FFmpeg is
+    an SSRF / local-file-disclosure vector via a crafted plan/EDL JSON.
+    A single-letter Windows drive (``C:\\...``) is not a protocol.
+    """
+    text = str(path)
+    match = _PROTOCOL_RE.match(text)
+    if match and len(match.group(1)) > 1:
+        raise ValueError(
+            f"{label} must be a local file path, not a URL/protocol: {text!r}")
+    if text.startswith("//"):
+        raise ValueError(
+            f"{label} must be a local file path, not a network path: {text!r}")
+    return text
+
+
+def validate_output_extension(path: str | Path, allowed: set[str],
+                              *, label: str = "output") -> str:
+    text = validate_local_path(path, label=label)
+    suffix = Path(text).suffix.lower()
+    if suffix not in allowed:
+        raise ValueError(
+            f"{label} must end in {'/'.join(sorted(allowed))}: {text!r} "
+            "(the container is chosen by extension; a mismatched one "
+            "writes the wrong format or fails inside FFmpeg)")
+    return text
+
+
+def _check_canvas(width: int, height: int) -> None:
+    for name, value in (("width", width), ("height", height)):
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not 16 <= value <= 8192:
+            raise ValueError(f"{name} must be an integer 16-8192: {value!r}")
+
+
 @dataclass(frozen=True)
 class Word:
     text: str
@@ -38,6 +79,8 @@ class Word:
             raise ValueError(f"word ends before it starts: {self!r}")
         if self.start < 0:
             raise ValueError(f"word starts before zero: {self!r}")
+        if self.end > MAX_TIMELINE_SECONDS:
+            raise ValueError(f"word timing beyond 7-day cap: {self!r}")
 
 
 @dataclass(frozen=True)
@@ -51,6 +94,8 @@ class Segment:
             raise ValueError(f"segment values must be finite: {self!r}")
         if self.start < 0 or self.end <= self.start:
             raise ValueError(f"segment must satisfy 0 <= start < end: {self!r}")
+        if self.end > MAX_TIMELINE_SECONDS:
+            raise ValueError(f"segment beyond 7-day cap: {self!r}")
         if not 1.0 <= self.zoom <= 4.0:
             raise ValueError(f"segment zoom must be within 1-4: {self!r}")
 
@@ -69,7 +114,17 @@ def load_words(path: str | Path) -> list[Word]:
     * segment-level transcripts (``start``/``end``/``text``) as a fallback,
       split evenly across the segment so captioning still works.
     """
-    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"transcript is not valid UTF-8: {path} ({error})") from error
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            f"invalid JSON in transcript {path}: {error.msg} "
+            f"(line {error.lineno}, column {error.colno}); fix the file "
+            "and retry") from error
     return words_from_data(data)
 
 
@@ -124,7 +179,13 @@ def _split_segment(segment: dict[str, Any]) -> list[dict[str, Any]]:
     tokens = str(segment["text"]).split()
     if isinstance(segment.get("start"), bool) or isinstance(segment.get("end"), bool):
         raise ValueError("transcript segment has boolean timings")
-    start, end = float(segment["start"]), float(segment["end"])
+    try:
+        start, end = float(segment["start"]), float(segment["end"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(
+            f"transcript segment lacks numeric start/end: {segment!r}") from error
+    if not (math.isfinite(start) and math.isfinite(end)):
+        raise ValueError(f"transcript segment has non-finite timings: {segment!r}")
     if not tokens or end <= start:
         return []
     step = (end - start) / len(tokens)
@@ -151,24 +212,33 @@ def plan_keep_segments(
     ordered = sorted(words, key=lambda word: (word.start, word.end))
     if not ordered:
         raise ValueError("cannot plan an edit without words")
-    if not (math.isfinite(max_gap) and math.isfinite(padding)) or max_gap < 0 or padding < 0:
-        raise ValueError("max_gap and padding must be finite and >= 0")
-    if duration is not None and (not math.isfinite(duration) or duration <= 0):
-        raise ValueError("duration must be finite and > 0")
+    if not (math.isfinite(max_gap) and math.isfinite(padding)) \
+            or not 0 <= max_gap <= 3600 or not 0 <= padding <= 60:
+        raise ValueError("max_gap must be 0-3600 and padding 0-60 (finite)")
+    if not math.isfinite(min_segment) or not 0 < min_segment <= 60:
+        raise ValueError("min_segment must be finite and within (0, 60]")
+    if duration is not None and (not math.isfinite(duration)
+                                  or not 0 < duration <= MAX_TIMELINE_SECONDS):
+        raise ValueError("duration must be finite, > 0 and within 7 days")
 
+    # Overlap-aware: a long word still sounding bridges the gap to the
+    # next phrase even when the immediately-previous word already ended.
     groups: list[list[Word]] = [[ordered[0]]]
-    for previous, current in zip(ordered, ordered[1:]):
-        if current.start - previous.end > max_gap:
+    group_end = ordered[0].end
+    for current in ordered[1:]:
+        if current.start - group_end > max_gap:
             groups.append([current])
+            group_end = current.end
         else:
             groups[-1].append(current)
+            group_end = max(group_end, current.end)
 
     segments: list[Segment] = []
     for group in groups:
         if duration is not None and group[0].start >= duration:
             continue  # speech after the declared duration: never invent time
         start = max(0.0, group[0].start - padding)
-        end = group[-1].end + padding
+        end = max(w.end for w in group) + padding
         if duration is not None:
             end = min(end, duration)
         if end - start < min_segment:
@@ -226,15 +296,43 @@ def build_edl(
 
 
 def segments_from_edl(edl: dict[str, Any]) -> list[Segment]:
-    if not edl.get("segments"):
+    """Validated segments in EDL order.
+
+    A shuffled JSON array is normalized to chronological order (the
+    ``index`` field is never trusted). Overlapping segments are refused:
+    they would duplicate footage and make caption remapping ambiguous.
+    """
+    if not isinstance(edl, dict):
+        raise ValueError(f"EDL must be a JSON object: {type(edl).__name__}")
+    raw = edl.get("segments")
+    if not raw or not isinstance(raw, list):
         raise ValueError("EDL has no segments; refusing to treat it as the whole video")
+    if len(raw) > 100_000:
+        raise ValueError(f"EDL has too many segments: {len(raw)} (cap 100000)")
     segments = []
-    for item in edl.get("segments", []):
-        values = (item["start"], item["end"], item.get("zoom", 1.0))
-        if any(isinstance(v, bool) for v in values):
-            raise ValueError(f"EDL segment has boolean timing/zoom: {item!r}")
+    for position, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"EDL segment #{position} is not an object: {item!r}")
+        try:
+            values = (item["start"], item["end"], item.get("zoom", 1.0))
+        except KeyError as error:
+            raise ValueError(
+                f"EDL segment #{position} lacks start/end: {item!r}") from error
+        if any(isinstance(v, bool) or not isinstance(v, (int, float))
+               for v in values):
+            raise ValueError(
+                f"EDL segment #{position} has non-numeric timing/zoom: {item!r}")
+        # "index" is never trusted (forged indexes are renumbered by
+        # callers); chronological order is the edit order.
         segments.append(Segment(float(values[0]), float(values[1]),
                                 zoom=float(values[2])))
+    segments.sort(key=lambda segment: (segment.start, segment.end))
+    for previous, current in zip(segments, segments[1:]):
+        if current.start < previous.end:
+            raise ValueError(
+                f"EDL segments overlap ({previous.start}-{previous.end}s "
+                f"and {current.start}-{current.end}s); overlapping cuts "
+                "duplicate footage")
     return segments
 
 
@@ -271,6 +369,14 @@ def group_words(
     max_duration: float = 2.4,
 ) -> list[list[Word]]:
     """Group words into short, readable caption cards."""
+    if isinstance(max_words, bool) or not isinstance(max_words, int) \
+            or not 1 <= max_words <= 100:
+        raise ValueError(f"max_words must be an integer 1-100: {max_words!r}")
+    if isinstance(max_chars, bool) or not isinstance(max_chars, int) \
+            or not 1 <= max_chars <= 1000:
+        raise ValueError(f"max_chars must be an integer 1-1000: {max_chars!r}")
+    if not math.isfinite(max_duration) or not 0 < max_duration <= 60:
+        raise ValueError(f"max_duration must be finite within (0, 60]: {max_duration!r}")
     groups: list[list[Word]] = []
     current: list[Word] = []
     for word in words:
@@ -279,7 +385,7 @@ def group_words(
         too_long = (
             len(candidate) > max_words
             or len(text) > max_chars
-            or candidate[-1].end - candidate[0].start > max_duration
+            or max(w.end for w in candidate) - candidate[0].start > max_duration
         )
         sentence_break = bool(current) and current[-1].text.endswith((".", "!", "?", "…"))
         if current and (too_long or sentence_break):
@@ -313,7 +419,7 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
     for index, group in enumerate(group_words(words, **grouping), start=1):
         blocks.append(
             f"{index}\n{srt_timestamp(group[0].start)} --> "
-            f"{srt_timestamp(group[-1].end)}\n"
+            f"{srt_timestamp(max(w.end for w in group))}\n"
             + " ".join(re.sub(r"[\r\n]+", " ", word.text) for word in group)
         )
     return "\n\n".join(blocks) + "\n"
@@ -321,12 +427,14 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
 
 _ASS_STYLES = {
     # name: (primary, highlight, outline, back, fontsize, bold, alignment, margin_v, border_style)
-    "cinematic-gold": ("&H00FFFFFF", "&H0000D7FF", "&H00000000", "&HAA000000", 64, -1, 2, 260, 1),
-    "clean-white": ("&H00FFFFFF", "&H0000FFFF", "&H00000000", "&H66000000", 58, -1, 2, 220, 1),
-    "bold-yellow": ("&H0000FFFF", "&H00FFFFFF", "&H00000000", "&HAA000000", 66, -1, 2, 240, 1),
-    "neon-cyan": ("&H00FFFFFF", "&H00FFFF00", "&H00000000", "&HAA000000", 62, -1, 2, 250, 1),
-    "minimal-mono": ("&H00FFFFFF", "&H00FFFFFF", "&H00000000", "&H44000000", 48, 0, 2, 200, 1),
-    "karaoke-box": ("&H00FFFFFF", "&H00000000", "&H0000D7FF", "&H0000D7FF", 60, -1, 2, 250, 3),
+    # margin_v 460-520 at 1920 tall: above the bottom-22% platform UI zone
+    # (422px), offsets between styles preserved.
+    "cinematic-gold": ("&H00FFFFFF", "&H0000D7FF", "&H00000000", "&HAA000000", 64, -1, 2, 520, 1),
+    "clean-white": ("&H00FFFFFF", "&H0000FFFF", "&H00000000", "&H66000000", 58, -1, 2, 480, 1),
+    "bold-yellow": ("&H0000FFFF", "&H00FFFFFF", "&H00000000", "&HAA000000", 66, -1, 2, 500, 1),
+    "neon-cyan": ("&H00FFFFFF", "&H00FFFF00", "&H00000000", "&HAA000000", 62, -1, 2, 510, 1),
+    "minimal-mono": ("&H00FFFFFF", "&H00FFFFFF", "&H00000000", "&H44000000", 48, 0, 2, 460, 1),
+    "karaoke-box": ("&H00FFFFFF", "&H00000000", "&H0000D7FF", "&H0000D7FF", 60, -1, 2, 510, 3),
 }
 
 CAPTION_STYLES = sorted(_ASS_STYLES)
@@ -362,6 +470,7 @@ def to_ass(
     **grouping: Any,
 ) -> str:
     """Render word-highlighted ASS captions sized for the target canvas."""
+    _check_canvas(width, height)
     if style not in _ASS_STYLES:
         raise ValueError(f"unknown caption style {style!r}; choose from {sorted(_ASS_STYLES)}")
     font = _validate_font(font)
@@ -403,7 +512,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             text = " ".join(_escape_ass(word.text.upper()) for word in group)
             events.append(
                 "Dialogue: 0,"
-                f"{ass_timestamp(group[0].start)},{ass_timestamp(group[-1].end)},"
+                f"{ass_timestamp(group[0].start)},{ass_timestamp(max(w.end for w in group))},"
                 f"ReelForge,,0,0,0,,{text}"
             )
     return header + "\n".join(events) + "\n"
@@ -423,12 +532,32 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     data = content.encode("utf-8")  # raises before touching the target
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    # mkstemp creates 0600: preserve the previous file's mode (or a sane
+    # 0644 for new files) instead of silently tightening permissions.
+    try:
+        mode = target.stat().st_mode & 0o7777
+    except OSError:
+        mode = 0o644
     fd, tmp = tempfile.mkstemp(dir=str(target.parent),
                                prefix=target.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())  # durable before the rename
+        try:
+            os.chmod(tmp, mode)
+        except OSError:
+            pass  # Windows ACLs: mode bits are best-effort there
         os.replace(tmp, target)
+        try:  # make the rename itself durable (POSIX; no-op on Windows)
+            dir_fd = os.open(str(target.parent), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
     except BaseException:
         try:
             os.unlink(tmp)
@@ -463,17 +592,34 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         raise ValueError(
             "transcript has no positive duration (word timings are all "
             "0-0); re-transcribe with real word timestamps")
-    speaking = sum(word.end - word.start for word in words)
-    pauses = [
-        {
-            "after": previous.text,
-            "start": round(previous.end, 3),
-            "end": round(current.start, 3),
-            "duration": round(current.start - previous.end, 3),
-        }
-        for previous, current in zip(words, words[1:])
-        if current.start - previous.end > max_gap
-    ]
+    if not math.isfinite(max_gap) or not 0 <= max_gap <= 3600:
+        raise ValueError("max_gap must be finite and within 0-3600")
+    ordered = sorted(words, key=lambda w: (w.start, w.end))
+    # Union of speech intervals: overlapping words must not double-count
+    # speaking time or invent a pause inside a still-sounding word.
+    speaking = 0.0
+    union_start = union_end = None
+    for word in ordered:
+        if union_end is None or word.start > union_end:
+            if union_end is not None:
+                speaking += union_end - union_start
+            union_start, union_end = word.start, word.end
+        else:
+            union_end = max(union_end, word.end)
+    if union_end is not None:
+        speaking += union_end - union_start
+    pauses = []
+    running_end, running_word = ordered[0].end, ordered[0]
+    for current in ordered[1:]:
+        if current.start - running_end > max_gap:
+            pauses.append({
+                "after": running_word.text,
+                "start": round(running_end, 3),
+                "end": round(current.start, 3),
+                "duration": round(current.start - running_end, 3),
+            })
+        if current.end > running_end:
+            running_end, running_word = current.end, current
     fillers: dict[str, int] = {}
     for word in words:
         token = word.text.lower().strip(".,!?…")
@@ -509,8 +655,9 @@ def to_title_ass(
     if not title.strip():
         raise ValueError("title text must not be empty")
     font = _validate_font(font)
-    if not math.isfinite(duration) or duration <= 0:
-        raise ValueError("title duration must be finite and > 0")
+    _check_canvas(width, height)
+    if not math.isfinite(duration) or not 0 < duration <= 3600:
+        raise ValueError("title duration must be finite and within (0, 3600]")
     title_y = int(height * 0.16)
     # Wrap long titles so they never overflow the canvas.
     words, lines_wrapped, current = title.upper().split(), [], ""
@@ -523,7 +670,9 @@ def to_title_ass(
     if current:
         lines_wrapped.append(current)
     title_text = "\\N".join(_escape_ass(line) for line in lines_wrapped)
-    brand_y = int(height * 0.82)
+    # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
+    # at 1920 tall (scaled with the canvas), never inside the UI band.
+    brand_margin_v = max(int(height * 0.22) + 1, int(460 * height / 1920))
     lines = [
         "[Script Info]",
         "Title: ReelForge title",
@@ -543,7 +692,7 @@ def to_title_ass(
         f"Style: Subtitle,{font},44,&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,"
         f"-1,0,0,0,100,100,0,0,1,3,1,8,60,60,{title_y + 120},1",
         f"Style: Brand,{font},36,&H0000D7FF,&H00FFFFFF,&H00000000,&H88000000,"
-        f"-1,0,0,0,100,100,0,0,1,2,1,2,60,60,{height - brand_y},1",
+        f"-1,0,0,0,100,100,0,0,1,2,1,2,60,60,{brand_margin_v},1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

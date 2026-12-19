@@ -14,7 +14,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .core import PRESETS, Segment
+from .core import PRESETS, Segment, validate_local_path, validate_output_extension
+
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
 
 
 class ToolMissing(RuntimeError):
@@ -40,6 +42,7 @@ def require_tool(name: str) -> str:
 
 
 def probe(path: str | Path) -> dict[str, Any]:
+    validate_local_path(path, label="probe input")
     ffprobe = require_tool("ffprobe")
     result = subprocess.run(
         [
@@ -59,9 +62,16 @@ def probe(path: str | Path) -> dict[str, Any]:
         check=True,
         timeout=60,
     )
-    data = json.loads(result.stdout)
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"ffprobe returned invalid JSON for {path}: {error}") from error
+    # Cover art in an MP3/M4A is a "video" stream with attached_pic=1:
+    # it must never make an audio file pass as a video source.
     video = next(
-        (s for s in data.get("streams", []) if s.get("codec_type") == "video"), {}
+        (s for s in data.get("streams", [])
+         if s.get("codec_type") == "video"
+         and not (s.get("disposition") or {}).get("attached_pic")), {}
     )
     audio = next(
         (s for s in data.get("streams", []) if s.get("codec_type") == "audio"), {}
@@ -85,7 +95,7 @@ def _safe_output_path(path: str | Path) -> str:
 
 
 def _safe_input_path(path: str | Path) -> str:
-    text = str(path)
+    text = validate_local_path(path)
     if text.startswith("-"):
         return "./" + text
     return text
@@ -130,6 +140,8 @@ def build_filter_graph(
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if fit not in {"cover", "contain", "blur"}:
         raise ValueError("fit must be cover, contain or blur")
+    if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
+        raise ValueError(f"fps must be an integer 1-240: {fps!r}")
     if edited_duration is not None and (
             not math.isfinite(edited_duration) or edited_duration <= 0):
         raise ValueError(
@@ -239,7 +251,12 @@ def build_filter_graph(
     if has_audio:
         audio_chain = f"{audio_in}aresample=48000"
         if loudnorm:
-            audio_chain += ",loudnorm=I=-14:TP=-1.5:LRA=11"
+            # loudnorm upsamples to 192 kHz and pads: resample back and
+            # trim to the edited duration or the audio outlives the video.
+            audio_chain += ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
+            if edited_duration:
+                audio_chain += (f",atrim=0:{edited_duration:.3f},"
+                                "asetpts=PTS-STARTPTS")
         audio_chain += "[aout]"
         parts.append(audio_chain)
     return ";".join(parts)
@@ -262,6 +279,10 @@ def build_render_command(
     crf: int = 18,
     grade_filter: str = "",
 ) -> list[str]:
+    validate_local_path(source, label="render source")
+    validate_output_extension(output, VIDEO_EXTENSIONS, label="render output")
+    if isinstance(crf, bool) or not isinstance(crf, int) or not 0 <= crf <= 51:
+        raise ValueError(f"crf must be an integer 0-51: {crf!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     graph = build_filter_graph(
         preset=preset,
@@ -310,6 +331,8 @@ def run_render(command: list[str]) -> None:
 
 def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     """16 kHz mono WAV: the shape speech recognizers expect."""
+    validate_local_path(source, label="extract-audio source")
+    validate_output_extension(output, {".wav"}, label="extract-audio output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     return [
         ffmpeg,
@@ -338,6 +361,11 @@ def preview_command(
     Top ~12% and bottom ~22% are where Reels/TikTok/Shorts interfaces
     cover the video; captions and titles must live between them.
     """
+    validate_local_path(source, label="preview source")
+    validate_output_extension(output, {".png", ".jpg", ".jpeg", ".webp"},
+                              label="preview output")
+    if not math.isfinite(at_seconds) or at_seconds < 0:
+        raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",

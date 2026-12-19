@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import math
 import re
 import unicodedata
 from typing import Any
@@ -23,13 +24,22 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
     Similarity is token-sequence based, so a restarted sentence with a
     changed ending still matches its clean re-recording.
     """
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) \
+            or not math.isfinite(threshold) or not 0 <= threshold <= 1:
+        raise ValueError(f"threshold must be finite and within 0-1: {threshold!r}")
+    if isinstance(window_seconds, bool) \
+            or not isinstance(window_seconds, (int, float)) \
+            or not math.isfinite(window_seconds) \
+            or not 0 <= window_seconds <= 3600:
+        raise ValueError(
+            f"window_seconds must be finite and within 0-3600: {window_seconds!r}")
     phrases = group_words(words, max_words=14, max_chars=110, max_duration=7.0)
     entries = []
     for i, phrase in enumerate(phrases):
         text = " ".join(w.text for w in phrase)
         entries.append({
             "index": i, "start": round(phrase[0].start, 3),
-            "end": round(phrase[-1].end, 3), "text": text,
+            "end": round(max(w.end for w in phrase), 3), "text": text,
             "norm": _normalize(text),
         })
     removals: list[dict[str, Any]] = []
@@ -43,7 +53,11 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
             ratio = difflib.SequenceMatcher(
                 None, earlier["norm"], later["norm"]).ratio()
             prefix = later["norm"].startswith(earlier["norm"][:24])
-            if ratio >= threshold or (prefix and ratio >= 0.55):
+            # A shared prefix lowers the bar a little, but never below
+            # what the caller's threshold implies: threshold=0.95 must
+            # not delete a phrase that merely starts alike (ratio 0.6).
+            prefix_bar = min(threshold, max(0.55, threshold - 0.17))
+            if ratio >= threshold or (prefix and ratio >= prefix_bar):
                 removals.append({
                     "remove_index": earlier["index"],
                     "remove_start": earlier["start"],
@@ -69,7 +83,19 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
 
 def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
     """Subtract removal ranges from EDL segments, recomputing durations."""
-    removals = [(r["remove_start"], r["remove_end"]) for r in report["removals"]]
+    if not isinstance(report, dict) or not isinstance(report.get("removals"), list):
+        raise ValueError("retake report must be an object with a removals list")
+    removals = []
+    for entry in report["removals"]:
+        try:
+            start, end = entry["remove_start"], entry["remove_end"]
+        except (KeyError, TypeError) as error:
+            raise ValueError(f"retake removal lacks remove_start/remove_end: {entry!r}") from error
+        if any(isinstance(v, bool) or not isinstance(v, (int, float))
+               for v in (start, end)) or not (math.isfinite(start)
+               and math.isfinite(end)) or not 0 <= start < end:
+            raise ValueError(f"invalid retake removal range: {entry!r}")
+        removals.append((float(start), float(end)))
     kept: list[dict[str, Any]] = []
     for segment in edl.get("segments", []):
         pieces = [(float(segment["start"]), float(segment["end"]))]

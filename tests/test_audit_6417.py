@@ -135,7 +135,8 @@ class SurfaceAudit6417(unittest.TestCase):
         dash = (ROOT / "docs/index.html").read_text(encoding='utf-8')
         self.assertNotIn("868 prompts/cenas jogáveis", dash)
         self.assertNotIn("mono:1", dash)
-        self.assertIn("768 cenas jogáveis + 100 briefs", dash)
+        self.assertIn("768 prompts de cena + 100 briefs", dash)
+        self.assertNotIn("768 cenas jogáveis", dash)
 
 
 if __name__ == "__main__":

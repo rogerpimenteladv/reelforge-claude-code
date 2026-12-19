@@ -3,14 +3,26 @@
 ReelForge lives **inside Claude Code Desktop or Codex Desktop, on
 Windows or Mac**. It is not a standalone Windows program.
 
-## Step 0 — Install (once, ~2 minutes)
-Claude Code Desktop: `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
+## Step 0 — Install (once)
+Clean machine first (no Git/Python 3.11+/FFmpeg yet): run the
+one-command installer before the plugin — `install.ps1` on Windows
+(winget) or `install.sh` on Mac (brew); each checks/installs Git,
+Python 3.11+ and FFmpeg, pip-installs ReelForge (trying the
+`[transcribe]` extra, falling back to the core package with a warning
+if it cannot install), persists PATH and runs the doctor. Reopen the
+app afterwards so it inherits the new PATH.
+Then, Claude Code Desktop: `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
 then `/plugin install reelforge-claude-code@reelforge`.
 Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
 3 modes and rules, `.codex/config.toml` registers the MCP server
 (the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
-Code plugin components, not loaded by Codex).
-Clean machine (no Python 3.11+/FFmpeg yet): clone the repo and run the one-command installer — `install.ps1` on Windows (winget) or `./install.sh` on Mac (brew); each checks/installs Python 3.11+ and FFmpeg, pip-installs ReelForge, persists PATH and runs the doctor. Both: `pip install reelforge-claude-code` (engine + MCP), FFmpeg on PATH, restart the app, then `/reelforge-claude-code:doctor` in Claude Code Desktop (plain `/doctor` is Claude Code's built-in)
+Code plugin components, not loaded by Codex). In your own project
+instead of the clone, register the MCP server globally with
+`codex mcp add reelforge -- reelforge mcp` and copy `AGENTS.md` into
+the project. Already have Python/FFmpeg? `pip install reelforge-claude-code`
+(engine + MCP; add `[transcribe]` for local transcription), FFmpeg
+on PATH, restart the app, then `/reelforge-claude-code:doctor` in
+Claude Code Desktop (plain `/doctor` is Claude Code's built-in)
 (or ask Codex Desktop to run `reelforge doctor`).
 
 ## Step 1 — First interaction: ecosystem + mode
@@ -28,7 +40,8 @@ Then you choose 1 of 3 modes:
 2. Reference analysis (reference-analyst subagents in Claude Code;
    the same steps via `AGENTS.md` in Codex) shot by shot
    (hook, kinetic type, camera, B-roll, SFX, transitions) and build
-   the superiority matrix: every technique to beat, original scenes.
+   the superiority matrix: every technique to beat, original scenes
+   (superiority measured in the QA loop, never guaranteed).
 3. Voice clone step (voice-clone subagent in Claude Code): consent
    manifest, sample QA, clone
    (external VoiceStudio or a provider from docs/VOICE.md: XTTS/F5/OpenVoice/ElevenLabs), word-by-word intelligibility check.

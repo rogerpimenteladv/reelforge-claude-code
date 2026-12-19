@@ -29,7 +29,11 @@ anything.
    bottom ~22% on Reels/TikTok/Shorts) and never cover the speaker's
    face. Extract preview frames and look at them before final render.
 6. Prefer `--dry-run` to show the exact FFmpeg command when the user
-   asks how a render works. Never invent flags.
+   asks how a render works. It exists on the FFmpeg-rendering
+   subcommands only:
+   render/batch/broll/mix/tracking/cinema/extract-audio;
+   preview/approval extract frames directly. Never
+   invent flags.
 7. Verify every render with `reelforge probe` on the output and report
    duration, resolution and size. If a step fails, show the real error.
 8. Never upload, publish, post or send a video anywhere without the
@@ -43,7 +47,9 @@ anything.
 ## Development rules
 
 - Python 3.11+, standard library only in `src/reelforge/`.
-- New behavior needs a test in `tests/` (`python -m unittest`).
+- New behavior needs a test in `tests/`; run the suite with
+  `python -m unittest discover -s tests` (a bare test run without
+  `discover` finds no tests).
 - Doc paths use forward slashes (valid in PowerShell and the Mac
   terminal alike); code uses `pathlib` and must
   keep working with spaces and accents in folder names.

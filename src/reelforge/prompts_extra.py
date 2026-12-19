@@ -222,7 +222,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "id": "tresd-three-hero",
         "category": "3D e CGI",
         "title": "Hero 3D no navegador",
-        "goal": "Three.js sem instalar nada",
+        "goal": "Three.js via CDN — sem instalar nada, mas precisa de internet na primeira abertura",
         "prompt": "Gere a cena com reelforge 3d three com meu título, partículas douradas e órbita cinematográfica; me diga como gravar/renderizar em 1080x1920."
     },
     {

@@ -1,6 +1,6 @@
 ---
 description: Apply one of the 24 one-command ReelForge editing styles
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge styles:*), Bash(reelforge render:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(output/**)
 argument-hint: [details]
 ---
 

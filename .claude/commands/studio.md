@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(reelforge:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
+allowed-tools: Bash(reelforge studio:*), Bash(reelforge plan:*), Bash(reelforge broll:*), Bash(reelforge voice:*), Bash(reelforge doctor:*), Bash(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Write(work/**), Write(output/**)
 description: Full studio edit — storyboard, kinetic type, motion, B-roll, voice/3D plan
 argument-hint: [video/style details]
 ---

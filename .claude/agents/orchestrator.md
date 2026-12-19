@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-tools: Read, Grep, Glob
+tools: Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Grep, Glob
 description: Coordinates the 3 ReelForge modes, subagents, ecosystem installs with consent, and the QA loop.
 ---
 
