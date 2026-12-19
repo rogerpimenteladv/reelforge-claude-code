@@ -18,7 +18,7 @@ Codex Desktop: clone the repo and open it — `AGENTS.md` carries the
 (the 15 slash commands, 6 skills, 6 agents and QA hook are Claude
 Code plugin components, not loaded by Codex). In your own project
 instead of the clone, register the MCP server globally with
-`codex mcp add reelforge -- reelforge mcp` and copy **both**
+`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
 `AGENTS.md` **and** `CLAUDE.md` into the project (`AGENTS.md` points
 to `CLAUDE.md` for the full rules). Already have Git/Python/FFmpeg?
 The pip route is engine-only and does not finish the setup by itself:

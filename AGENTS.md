@@ -42,7 +42,7 @@ promise virality, followers or perfect cloning.
 ## Operating rules (also when this file is copied into your own project)
 
 In your own project (not this clone), register the MCP server globally
-with `codex mcp add reelforge -- reelforge mcp` and keep this file
+with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and keep this file
 **and `CLAUDE.md`** in the project root (or use the absolute
 CLAUDE.md link at the top of this file); inside the clone, `.codex/config.toml` already
 registers it. Run `reelforge doctor` first and probe before promising

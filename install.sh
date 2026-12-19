@@ -62,6 +62,18 @@ else
     fi
   done
 fi
+# A venv can be on PATH without VIRTUAL_ENV set (activated in another
+# shell, or python3.12 pointing into one): detect by prefix, not env var,
+# or pip gets --break-system-packages inside the venv and its bin/ gets
+# persisted to ~/.zprofile as a ghost entry.
+IN_VENV=""
+if [ -n "$VIRTUAL_ENV" ]; then IN_VENV=1
+elif [ -n "$PY" ] && "$PY" -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)' 2>/dev/null; then
+  IN_VENV=1
+  echo "WARNING: $PY is inside a virtualenv (VIRTUAL_ENV is not set). ReelForge"
+  echo "will install into that venv and its bin/ will NOT be persisted to"
+  echo "~/.zprofile; rerun with a non-venv Python for a permanent user install."
+fi
 INCOMPLETE=""
 note_incomplete() { INCOMPLETE="${INCOMPLETE}
   - $1"; }
@@ -80,7 +92,13 @@ else
   PY="$("$BREW" --prefix python@3.12)/bin/python3.12"
   [ -x "$PY" ] || PY="$("$BREW" --prefix)/bin/python3"
 fi
-if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+ffmpeg_ok() {
+  # Validate by execution, not existence: a wrong-arch/shim ffmpeg on
+  # PATH must trigger the brew install, not a late doctor failure.
+  command -v ffmpeg >/dev/null && ffmpeg -version >/dev/null 2>&1 \
+    && command -v ffprobe >/dev/null && ffprobe -version >/dev/null 2>&1
+}
+if ! ffmpeg_ok; then
   need_brew "FFmpeg (ffmpeg + ffprobe)"
   "$BREW" install ffmpeg || {
     echo "ERROR: 'brew install ffmpeg' failed (see Homebrew output above)."
@@ -91,7 +109,7 @@ if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
   # verifying, so a successful install is not reported as missing.
   find_brew
 fi
-command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || {
+ffmpeg_ok || {
   echo "ffmpeg/ffprobe still not on PATH after install; open a new terminal and rerun the installer (./install.sh, or the curl command from the README)"
   exit 1
 }
@@ -124,7 +142,7 @@ if ! git_ok; then
 fi
 # Homebrew Python is externally managed (PEP 668), so a user install
 # needs --break-system-packages; inside a venv it must NOT be used.
-if [ -n "$VIRTUAL_ENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages"; fi
+if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages"; fi
 # Upgrade pip ONLY when it is absent or older than 23 (the flag above
 # needs pip >= 23.0; older pip rejects it). An ensurepip failure is
 # propagated, never swallowed into a later, confusing pip error.
@@ -150,15 +168,15 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.24" \
-   && ! { echo "Pinned 6.4.24 not installable yet; trying latest [transcribe]..."; \
+if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.25" \
+   && ! { echo "Pinned 6.4.25 not installable yet; trying latest [transcribe]..."; \
           "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.24\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.25\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.24" \
+  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.25" \
     || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -181,7 +199,7 @@ for c in cands:
 else:
     print(cands[0])
 ')"
-if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$VIRTUAL_ENV" ]; then
+if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$IN_VENV" ]; then
   ZPROFILE="$HOME/.zprofile"
   ESCAPED=$(printf '%s' "$SCRIPTS" | sed "s/'/'\\\\''/g")
   EXPORT_LINE="export PATH='$ESCAPED':\$PATH"
@@ -213,12 +231,16 @@ if [ "$RESOLVED" != "$EXPECTED" ]; then
   echo "(then reopen the app) and rerun the installer."
   exit 1
 fi
-INSTALLED_VERSION="$("$EXPECTED" --version)"
-if [ "$INSTALLED_VERSION" != "6.4.24" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.24 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.24; rerun the installer once 6.4.24 is on PyPI so CLI and plugin match."
+INSTALLED_VERSION="$("$EXPECTED" --version)" || {
+  echo "ERROR: $EXPECTED --version failed; the installed CLI does not run."
+  echo "Repair that Python/install and rerun the installer."
+  exit 1
+}
+if [ "$INSTALLED_VERSION" != "6.4.25" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.25 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.25; rerun the installer once 6.4.25 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.24)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.25)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -233,14 +255,14 @@ echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-c
 echo "then:                 /plugin install reelforge-claude-code@reelforge"
 echo "(Plugin commands are namespaced: /reelforge-claude-code:doctor.)"
 echo "Codex Desktop (no plugin): in your own project, register the MCP server globally with:"
-echo "  codex mcp add reelforge -- $EXPECTED mcp"
+echo "  codex mcp add reelforge -- \"$EXPECTED\" mcp"
 echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"
 echo "shell PATH or ~/.zprofile, so plain 'reelforge' may not resolve inside it.)"
 echo "and copy AGENTS.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
 echo "Claude Code (MCP, absolute path): the plugin .mcp.json calls plain 'reelforge',"
 echo "which a Finder/launchd-launched app may not resolve (it does not read ~/.zprofile"
 echo "or inherit your shell PATH). Register the server with the absolute path instead:"
-echo "  claude mcp add reelforge -- $EXPECTED mcp"
+echo "  claude mcp add reelforge -- \"$EXPECTED\" mcp"
 echo "IMPORTANT: close and reopen Claude Code Desktop / Codex Desktop now so an"
 echo "already-open app picks up the new PATH/registration - but reopening alone does"
 echo "NOT guarantee a Finder-launched app sees ~/.zprofile; if plain 'reelforge' still"

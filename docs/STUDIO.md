@@ -35,6 +35,8 @@ reelforge motion counter "risco no contrato" --value 50000 --prefix "R$ " -o wor
 reelforge render input/source.mp4 work/base.mp4 --preset reels --edl work/edl.json --captions work/captions.ass --overlay-ass work/kinetic.ass --overlay-ass work/lower.ass --overlay-ass work/counter.ass --progress-bar
 reelforge broll plan --folder assets/broll --transcript work/transcript.json --edl work/edl.json -o work/broll.json
 reelforge broll render --base work/base.mp4 --plan work/broll.json -o output/final.mp4
+reelforge approval --source input/source.mp4 --edl work/edl.json -o work/approval.html
+reelforge qa --edl work/edl.json --studio work/studio.json -o work/qa.json
 reelforge probe output/final.mp4
 ```
 

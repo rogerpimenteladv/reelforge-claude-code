@@ -62,7 +62,7 @@ class TestInstallers6422(unittest.TestCase):
         self.assertIn('PY="$VIRTUAL_ENV/bin/python"', sh)
         self.assertIn("deactivate", sh)
         # No --break-system-packages inside a venv.
-        self.assertIn('if [ -n "$VIRTUAL_ENV" ]; then PIP_BREAK=""', sh)
+        self.assertIn('if [ -n "$IN_VENV" ]; then PIP_BREAK=""', sh)
 
     def test_git_winget_user_scope_and_incomplete_exit(self):
         for rel in ("install.ps1", "scripts/windows/Setup-ReelForge.ps1"):
@@ -130,7 +130,7 @@ class TestInstallers6422(unittest.TestCase):
         self.assertIn("launchd", read(".codex/config.toml"))
         self.assertIn("absolute path", read(".codex/config.toml"))
         self.assertIn("launchd", read("install.sh"))
-        self.assertIn('codex mcp add reelforge -- $EXPECTED mcp',
+        self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp',
                       read("install.sh"))
         self.assertIn("launchd", read(".claude/commands/doctor.md"))
 

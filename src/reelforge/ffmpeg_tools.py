@@ -17,7 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .core import (PRESETS, Segment, filter_complex_args,
+from .core import (PRESETS, Segment, cleanup_filter_scripts,
+                   filter_complex_args, local_input_args,
                    materialize_filter_scripts, validate_local_path,
                    validate_output_extension, validate_windows_output_path)
 
@@ -48,6 +49,11 @@ def require_tool(name: str) -> str:
 
 def probe(path: str | Path) -> dict[str, Any]:
     validate_local_path(path, label="probe input")
+    # Existing non-regular inputs (FIFO/device) block ffprobe; a missing
+    # path still gets ffprobe's own error (and mocked unit tests).
+    _existing = Path(str(path))
+    if _existing.exists() and not _existing.is_file():
+        raise ValueError(f"probe input must be a regular file: {path}")
     ffprobe = require_tool("ffprobe")
     result = subprocess.run(
         [
@@ -58,6 +64,7 @@ def probe(path: str | Path) -> dict[str, Any]:
             "-show_streams",
             "-of",
             "json",
+            *local_input_args(),
             _safe_input_path(path),
         ],
         capture_output=True,
@@ -135,8 +142,24 @@ def probe(path: str | Path) -> dict[str, Any]:
         size_bytes = 0
     if size_bytes < 0:
         size_bytes = 0
+    rotation = 0
+    tags = video.get("tags") if isinstance(video.get("tags"), dict) else {}
+    side_data = video.get("side_data_list")
+    candidates = [tags.get("rotate")]
+    if isinstance(side_data, list):
+        candidates += [item.get("rotation") for item in side_data
+                       if isinstance(item, dict)]
+    for candidate in candidates:
+        try:
+            value = int(float(candidate))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if value % 90 == 0:
+            rotation = value % 360
+            break
     return {
         "path": str(path),
+        "rotation": rotation,
         "duration": round(duration, 3),
         "video_duration": round(video_duration, 3),
         "audio_duration": round(audio_duration, 3),
@@ -385,6 +408,7 @@ def build_render_command(
         "-nostdin",
         "-hide_banner",
         "-y",
+        *local_input_args(),
         "-i",
         _safe_input_path(source),
         *filter_complex_args(graph),
@@ -425,7 +449,7 @@ def _temp_sibling(output: Path) -> Path:
     muxer by extension) and short stem (255-byte filename limit)."""
     stem = output.stem[:40] or "out"
     return output.with_name(
-        f".{stem}.rf-{os.getpid()}-{secrets.token_hex(4)}{output.suffix}")
+        f".{stem}.rf-{os.getpid()}-{secrets.token_hex(8)}{output.suffix}")
 
 
 @contextmanager
@@ -439,8 +463,17 @@ def atomic_media_output(output: str | Path, verify=None):
     target = Path(output)
     validate_windows_output_path(target, label="media output")
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = _temp_sibling(target)
-    # Placeholder so the temp name is claimed; FFmpeg -y overwrites it.
+    # Render inside a private 0700 subdir of the target's parent: a
+    # predictable temp sibling in a shared directory could be swapped
+    # for a symlink between touch and FFmpeg -y, redirecting the write.
+    import tempfile
+    private = Path(tempfile.mkdtemp(prefix=".rf-media-",
+                                     dir=str(target.parent)))
+    try:
+        os.chmod(private, 0o700)
+    except OSError:
+        pass  # Windows ACLs: best-effort
+    tmp = private / _temp_sibling(target).name
     tmp.touch(exist_ok=False)
     try:
         yield tmp
@@ -455,6 +488,11 @@ def atomic_media_output(output: str | Path, verify=None):
         except OSError:
             pass
         raise
+    finally:
+        try:
+            private.rmdir()
+        except OSError:
+            pass
 
 
 def _retarget_output(command: list[str], output: Path, tmp: Path) -> list[str]:
@@ -474,14 +512,20 @@ def run_render(command: list[str], output: str | Path | None = None,
     failed render never destroys a previous good output."""
     require_tool("ffmpeg")
     if output is None:
-        subprocess.run(materialize_filter_scripts(_with_nostdin(command)),
-                       check=True, stdin=subprocess.DEVNULL)
+        cmd = materialize_filter_scripts(_with_nostdin(command))
+        try:
+            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+        finally:
+            cleanup_filter_scripts(cmd)
         return
     target = Path(output)
     with atomic_media_output(target, verify=verify) as tmp:
-        subprocess.run(
-            materialize_filter_scripts(_retarget_output(command, target, tmp)),
-            check=True, stdin=subprocess.DEVNULL)
+        cmd = materialize_filter_scripts(
+            _retarget_output(command, target, tmp))
+        try:
+            subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+        finally:
+            cleanup_filter_scripts(cmd)
 
 
 def extract_audio(source: str | Path, output: str | Path) -> list[str]:
@@ -494,6 +538,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
         "-nostdin",
         "-hide_banner",
         "-y",
+        *local_input_args(),
         "-i",
         _safe_input_path(source),
         "-vn",
@@ -527,7 +572,8 @@ def preview_command(
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
         ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-        "-ss", f"{at_seconds:.3f}", "-i", _safe_input_path(source), "-frames:v", "1",
+        "-ss", f"{at_seconds:.3f}", *local_input_args(),
+        "-i", _safe_input_path(source), "-frames:v", "1",
     ]
     if safe_zones:
         command += [

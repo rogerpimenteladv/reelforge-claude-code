@@ -23,8 +23,16 @@ try {
         "reelforge"
     }
 
-    if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
-        throw "ffmpeg/ffprobe not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
+    # Validate by execution, not existence: a broken shim must fail here.
+    $ffmpegOk = $false; $ffprobeOk = $false
+    if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
+        ffmpeg -version *> $null; $ffmpegOk = ($LASTEXITCODE -eq 0)
+    }
+    if (Get-Command ffprobe -ErrorAction SilentlyContinue) {
+        ffprobe -version *> $null; $ffprobeOk = ($LASTEXITCODE -eq 0)
+    }
+    if (-not $ffmpegOk -or -not $ffprobeOk) {
+        throw "ffmpeg/ffprobe not found or not runnable: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."
     }
     if ($reelforge -eq "reelforge" -and -not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
         throw "reelforge not found: run scripts\windows\Setup-ReelForge.ps1 -Install first, then reopen PowerShell."

@@ -53,6 +53,9 @@ TOOLS = [
 
 MAX_TERM_CHARS = 200
 MAX_LINE_CHARS = 1_000_000
+# Protocol versions this tools-only server can speak, newest first.
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 
 
 def _require_str(arguments: dict[str, Any], key: str) -> str:
@@ -140,7 +143,24 @@ def handle(request: Any) -> dict[str, Any] | None:
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "initialize":
-        result = {"protocolVersion": "2024-11-05",
+        params = request.get("params", {})
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": req_id,
+                    "error": {"code": -32602,
+                              "message": "invalid params: expected object"}}
+        # Version negotiation: echo a supported client version, answer
+        # an unsupported one with our newest (the client then decides),
+        # and default when the client sent none.
+        requested = params.get("protocolVersion")
+        if requested in SUPPORTED_PROTOCOL_VERSIONS:
+            negotiated = requested
+        elif isinstance(requested, str) and requested:
+            negotiated = SUPPORTED_PROTOCOL_VERSIONS[0]
+        else:
+            negotiated = DEFAULT_PROTOCOL_VERSION
+        result = {"protocolVersion": negotiated,
                   "capabilities": {"tools": {}},
                   "serverInfo": {"name": "reelforge-claude-code",
                                  "version": __import__("reelforge").__version__}}
@@ -187,6 +207,16 @@ def serve() -> int:
         except (AttributeError, ValueError, OSError):
             pass
     buffer = getattr(sys.stdin, "buffer", None)
+
+    def safe_send(response: dict[str, Any]) -> bool:
+        # A closed stdout (client hung up) is a clean shutdown, not a
+        # crash: BrokenPipeError/OSError on send ends serve() with 0.
+        try:
+            _send(response)
+        except (BrokenPipeError, OSError):
+            return False
+        return True
+
     while True:
         if buffer is not None:
             raw = buffer.readline(MAX_LINE_CHARS + 2)
@@ -200,9 +230,10 @@ def serve() -> int:
             try:
                 line = raw.decode("utf-8")
             except UnicodeDecodeError:
-                _send({"jsonrpc": "2.0", "id": None,
+                if not safe_send({"jsonrpc": "2.0", "id": None,
                        "error": {"code": -32700,
-                                 "message": "parse error: line is not UTF-8"}})
+                                 "message": "parse error: line is not UTF-8"}}):
+                    return 0
                 continue
         else:  # text stream without .buffer (tests/embedders)
             line = sys.stdin.readline(MAX_LINE_CHARS + 2)
@@ -217,9 +248,10 @@ def serve() -> int:
         if not line and not oversized:
             continue
         if oversized or len(line) > MAX_LINE_CHARS:
-            _send({"jsonrpc": "2.0", "id": None,
+            if not safe_send({"jsonrpc": "2.0", "id": None,
                    "error": {"code": -32600,
-                             "message": f"request too large (cap {MAX_LINE_CHARS} chars)"}})
+                             "message": f"request too large (cap {MAX_LINE_CHARS} chars)"}}):
+                return 0
             continue
         try:
             # parse_constant rejects NaN/Infinity, which Python's json
@@ -228,8 +260,9 @@ def serve() -> int:
                 raise ValueError(f"invalid JSON constant: {value}")
             request = json.loads(line, parse_constant=_reject_constant)
         except (ValueError, RecursionError, UnicodeError):
-            _send({"jsonrpc": "2.0", "id": None,
-                   "error": {"code": -32700, "message": "parse error"}})
+            if not safe_send({"jsonrpc": "2.0", "id": None,
+                   "error": {"code": -32700, "message": "parse error"}}):
+                return 0
             continue
         try:
             response = handle(request)
@@ -242,9 +275,11 @@ def serve() -> int:
                         "error": {"code": -32603, "message": str(exc)}}
         if response is not None:
             try:
-                _send(response)
+                sent = safe_send(response)
             except (ValueError, RecursionError, UnicodeError):
-                _send({"jsonrpc": "2.0", "id": None,
+                sent = safe_send({"jsonrpc": "2.0", "id": None,
                        "error": {"code": -32603,
                                  "message": "internal error: unserializable result"}})
+            if not sent:
+                return 0
     return 0

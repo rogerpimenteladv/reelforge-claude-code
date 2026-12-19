@@ -6,7 +6,7 @@ and Mac**. Claude Code loads the plugin (15 slash commands (namespaced as `/reel
 + the MCP server via `.codex/config.toml` — it does not load the
 Claude Code plugin components. In your own project instead of the
 clone, register the MCP server globally with
-`codex mcp add reelforge -- reelforge mcp` and copy **both**
+`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
 `AGENTS.md` **and** `CLAUDE.md` into the project root (`AGENTS.md`
 points to `CLAUDE.md` for the full editing rules).
 

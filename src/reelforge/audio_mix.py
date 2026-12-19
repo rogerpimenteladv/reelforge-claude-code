@@ -114,17 +114,20 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     from .core import validate_local_path
     validate_local_path(sfx_dir, label="sfx directory")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(video)]
+    from .core import local_input_args
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
+               *local_input_args(), "-i", _safe(video)]
     inputs = 1
     music_index = None
     if music:
-        command += ["-stream_loop", "-1", "-i", _safe(music)]
+        command += [*local_input_args(), "-stream_loop", "-1",
+                    "-i", _safe(music)]
         music_index = inputs
         inputs += 1
     cue_indexes: list[tuple[int, dict[str, Any]]] = []
     for cue in cues or []:
         path = cue.get("path") or str(Path(sfx_dir) / f"{cue['kind']}.wav")
-        command += ["-i", _safe(path)]
+        command += [*local_input_args(), "-i", _safe(path)]
         cue_indexes.append((inputs, cue))
         inputs += 1
 

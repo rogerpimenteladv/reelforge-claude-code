@@ -8,6 +8,9 @@ re-run every decision before a single frame is rendered.
 from __future__ import annotations
 
 import hashlib
+import os
+import secrets
+import stat
 import json
 import math
 import re
@@ -31,7 +34,8 @@ MAX_TIMELINE_SECONDS = 7 * 24 * 3600  # teto: 7 dias de timeline
 MAX_WORDS = 200_000  # teto de coleção: transcrição maior é erro/ataque
 MAX_SEGMENTS = 100_000
 _PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
-_C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f"
+                    r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 _WINDOWS_RESERVED = (
     {"con", "prn", "aux", "nul"}
     | {f"com{i}" for i in range(1, 10)}
@@ -74,6 +78,50 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     return text
 
 
+# A local file can still be a playlist/container in disguise: an .m3u8
+# (HLS) or ffconcat list named .mp4 makes FFmpeg fetch remote segments
+# or read other local files, defeating validate_local_path. Every -i of
+# a user file therefore carries a protocol+format whitelist (lavfi and
+# the generated voice concat list are internal and exempt).
+_LOCAL_FORMATS = ("mov,matroska,webm,avi,mpegts,mpegvideo,asf,mp3,wav,"
+                  "flac,ogg,aac,image2,image2pipe,png_pipe,jpeg_pipe,"
+                  "webp_pipe,gif,ass,srt")
+
+
+def local_input_args() -> list[str]:
+    """FFmpeg input options restricting a user file to local media."""
+    return ["-protocol_whitelist", "file",
+            "-format_whitelist", _LOCAL_FORMATS]
+
+
+def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
+    """Existing regular file only: FIFO/device/dir inputs block or lie."""
+    text = validate_local_path(path, label=label)
+    try:
+        info = Path(text).stat()
+    except OSError as error:
+        raise ValueError(f"{label} not found: {text}") from error
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"{label} must be a regular file: {text}")
+    return Path(text)
+
+
+def read_bounded_text(path: str | Path, *, label: str = "file",
+                      cap: int = 64 * 1024 * 1024,
+                      encoding: str = "utf-8-sig") -> str:
+    """Read a regular file with a hard byte cap (stat+read_text races:
+    a FIFO blocks forever and a growing file slips past the cap)."""
+    target = require_regular_file(path, label=label)
+    with target.open("rb") as handle:
+        data = handle.read(cap + 1)
+    if len(data) > cap:
+        raise ValueError(f"{label} too large (>{cap // (1024 * 1024)} MiB): {path}")
+    try:
+        return data.decode(encoding)
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{label} is not valid UTF-8: {path} ({error})") from error
+
+
 def validate_windows_output_path(path: str | Path,
                                  *, label: str = "output") -> str:
     """Reject names Windows cannot create / silently rewrites.
@@ -84,11 +132,25 @@ def validate_windows_output_path(path: str | Path,
     on Mac does not explode when the project opens on Windows.
     """
     text = validate_local_path(path, label=label)
+    if re.match(r"^[A-Za-z]:(?![\\/])", text):
+        raise ValueError(
+            f"{label} {text!r} is drive-relative (C:name), which Windows "
+            "resolves against that drive's current directory; use C:\\name")
     for component in re.split(r"[/\\]+", text):
         if component in {"", ".", ".."}:
             continue
         if re.fullmatch(r"[A-Za-z]:", component):
             continue  # Windows drive letter
+        bad = sorted(set(component) & set('<>:"|?*'))
+        if bad or _C0_RE.search(component) or "\\x00" in component:
+            raise ValueError(
+                f"{label} component {component!r} contains characters "
+                "Windows forbids (<>: \" | ? * or control chars; a colon "
+                "also means an NTFS alternate data stream); rename it")
+        if len(component.encode("utf-8")) > 255:
+            raise ValueError(
+                f"{label} component {component!r} exceeds the 255-byte "
+                "Windows filename limit; shorten it")
         if component != component.strip() or component.endswith("."):
             raise ValueError(
                 f"{label} component {component!r} has a trailing space/dot, "
@@ -107,6 +169,18 @@ def validate_windows_output_path(path: str | Path,
 # path, creates nothing); run_render materializes it before FFmpeg.
 FILTER_SCRIPT_THRESHOLD = 24_000
 _FILTER_SCRIPTS: dict[str, str] = {}
+_MATERIALIZED_SCRIPTS: set[str] = set()
+
+
+def cleanup_filter_scripts(command: list[str]) -> None:
+    """Delete filter-script files materialize_filter_scripts created."""
+    for arg in command:
+        if str(arg) in _MATERIALIZED_SCRIPTS:
+            _MATERIALIZED_SCRIPTS.discard(str(arg))
+            try:
+                os.unlink(str(arg))
+            except OSError:
+                pass
 
 
 def filter_complex_args(graph: str) -> list[str]:
@@ -115,8 +189,13 @@ def filter_complex_args(graph: str) -> list[str]:
         raise ValueError(f"filter graph must be a non-empty string: {graph!r}")
     if len(graph) <= FILTER_SCRIPT_THRESHOLD:
         return ["-filter_complex", graph]
-    digest = hashlib.sha256(graph.encode("utf-8")).hexdigest()[:16]
-    script = str(Path(tempfile.gettempdir()) / f"reelforge-filter-{digest}.txt")
+    # Random placeholder name: a predictable digest name in the shared
+    # tempdir let a pre-planted symlink redirect the write. The real
+    # file is created O_EXCL by materialize_filter_scripts.
+    if len(_FILTER_SCRIPTS) >= 64:
+        _FILTER_SCRIPTS.clear()
+    script = str(Path(tempfile.gettempdir())
+                 / f"reelforge-filter-{secrets.token_hex(16)}.txt")
     _FILTER_SCRIPTS[script] = graph
     return ["-filter_complex_script", script]
 
@@ -128,10 +207,18 @@ def materialize_filter_scripts(command: list[str]) -> list[str]:
         if arg != "-filter_complex_script":
             continue
         script = cmd[index + 1]
-        graph = _FILTER_SCRIPTS.get(script)
+        graph = _FILTER_SCRIPTS.pop(script, None)
         if graph is not None:
-            Path(script).parent.mkdir(parents=True, exist_ok=True)
-            Path(script).write_text(graph, encoding="utf-8")
+            fd, real = tempfile.mkstemp(prefix="reelforge-filter-",
+                                         suffix=".txt")
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(graph.encode("utf-8"))
+            except BaseException:
+                os.unlink(real)
+                raise
+            _MATERIALIZED_SCRIPTS.add(real)
+            cmd[index + 1] = real
         elif not Path(script).is_file():
             raise ValueError(
                 f"filter script not found: {script}; rebuild the command "
@@ -215,13 +302,7 @@ def load_words(path: str | Path) -> list[Word]:
     * segment-level transcripts (``start``/``end``/``text``) as a fallback,
       split evenly across the segment so captioning still works.
     """
-    validate_local_path(path, label="transcript")
-    try:
-        if Path(path).stat().st_size > 64 * 1024 * 1024:
-            raise ValueError(f"transcript too large (>64 MiB): {path}")
-        text = Path(path).read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError as error:
-        raise ValueError(f"transcript is not valid UTF-8: {path} ({error})") from error
+    text = read_bounded_text(path, label="transcript")
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
@@ -504,11 +585,21 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
     """Move word timings onto the edited timeline, dropping cut words."""
     remapped: list[Word] = []
     for word in words:
-        start = remap_time(word.start, segments)
-        end = remap_time(word.end, segments)
-        if start is None or end is None or end <= start:
-            continue
-        remapped.append(Word(word.text, round(start, 3), round(end, 3)))
+        # Clamp at segment edges: a word that starts in kept footage
+        # and ends inside a removed pause is still heard (partly), so
+        # it keeps its caption clipped to the segment instead of
+        # vanishing; same for a word starting inside the pause.
+        offset = 0.0
+        for segment in segments:
+            if word.end > segment.start and word.start < segment.end:
+                start = offset + max(0.0, word.start - segment.start)
+                end = offset + min(segment.duration,
+                                   word.end - segment.start)
+                if end > start:
+                    remapped.append(Word(word.text, round(start, 3),
+                                         round(end, 3)))
+                break
+            offset += segment.duration
     return remapped
 
 
@@ -578,6 +669,14 @@ def ass_timestamp(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}.{centiseconds:02d}"
 
 
+def _escape_srt(text: str) -> str:
+    # SRT players (YouTube included) interpret <b>/<font> markup: a
+    # transcript must not smuggle formatting into the caption file.
+    cleaned = re.sub(r"[\r\n\t]+", " ", strip_c0(text))
+    return (cleaned.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;"))
+
+
 def to_srt(words: Iterable[Word], **grouping: Any) -> str:
     blocks = []
     for index, group in enumerate(group_words(words, **grouping), start=1):
@@ -586,8 +685,7 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
         blocks.append(
             f"{index}\n{srt_timestamp(start)} --> "
             f"{srt_timestamp(end)}\n"
-            + " ".join(re.sub(r"[\r\n\t]+", " ", strip_c0(word.text))
-                       for word in group)
+            + " ".join(_escape_srt(word.text) for word in group)
         )
     return "\n\n".join(blocks) + "\n"
 
@@ -715,7 +813,11 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
         # 0o777 only: never propagate setuid/setgid/sticky bits.
         mode = target.stat().st_mode & 0o777
     except OSError:
-        mode = 0o644
+        # New file: respect the umask (a fixed 0644 exposed private
+        # transcripts under umask 077).
+        current_umask = os.umask(0)
+        os.umask(current_umask)
+        mode = 0o666 & ~current_umask
     # Short fixed prefix: target.name can be near the 255-byte filename
     # limit, and prefixing it makes mkstemp fail with ENAMETOOLONG.
     fd, tmp = tempfile.mkstemp(dir=str(target.parent),

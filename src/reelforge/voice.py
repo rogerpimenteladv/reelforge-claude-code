@@ -15,8 +15,10 @@ import os
 import re
 import shlex
 import subprocess
-import struct
+import sys
 import wave
+from array import array
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,7 @@ def _powershell_quote(command) -> str:
     user text can never execute or expand when pasted. list2cmdline is
     cmd.exe quoting and is NOT safe in PowerShell.
     """
+    command = list(command)
     parts = []
     for arg in command:
         arg = str(arg)
@@ -42,6 +45,15 @@ def _powershell_quote(command) -> str:
             parts.append(arg)
         else:
             parts.append("'" + arg.replace("'", "''") + "'")
+    if not parts:
+        return ""
+    # PowerShell parses a leading quoted string or a path-like token
+    # ('C:\tools\tts.exe', '.\tts.exe', './tts') as an expression, not
+    # a command invocation: the call operator is required, otherwise
+    # the pasted command errors or just echoes the path.
+    first_raw = str(command[0]) if command else ""
+    if parts[0].startswith("'") or "\\" in first_raw or "/" in first_raw:
+        return "& " + " ".join(parts)
     return " ".join(parts)
 
 PROVIDERS = {
@@ -123,29 +135,59 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
             handle.getnchannels(), handle.getsampwidth(),
             handle.getframerate(),
         )
-        if channels <= 0:
-            raise ValueError("reference sample has no audio channels")
-        if rate <= 0:
-            raise ValueError("reference sample has an invalid sample rate")
+        if channels <= 0 or channels > 64:
+            raise ValueError(
+                f"reference sample channel count out of range: {channels}")
+        if rate <= 0 or rate > 768_000:
+            raise ValueError(
+                f"reference sample has an invalid sample rate: {rate}")
         if width != 2:
             raise ValueError("reference sample must be 16-bit PCM WAV")
+        # A reference sample is 30-120s of speech; cap QA at 15 min so
+        # a multi-GB WAV cannot pin the CLI. Checked by file size first
+        # (fast reject), then by frames actually read (forged headers).
+        max_frames = rate * 15 * 60
+        try:
+            file_size = Path(path).stat().st_size
+        except OSError:
+            file_size = 0
+        max_bytes = max_frames * channels * width + 1024 * 1024
+        if file_size > max_bytes:
+            raise ValueError(
+                f"reference sample too large: {file_size} bytes "
+                f"(cap 15 min at {rate} Hz/{channels}ch = {max_bytes} "
+                "bytes); trim it to 30-120s of clean speech")
         # Duration/stats come from samples actually read, in chunks: a
         # forged header claiming hours over a tiny file must not pass.
         while True:
             raw = handle.readframes(65536)
             if not raw:
                 break
-            samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
-            usable = len(samples) - len(samples) % channels
+            usable_bytes = len(raw) - len(raw) % (2 * channels)
+            samples = array("h")
+            samples.frombytes(raw[:usable_bytes])
+            if sys.byteorder == "big":
+                samples.byteswap()
             # ALL channels: a clipped/muted right channel must not hide
             # behind a clean left one. count stays in frames.
-            frames += usable // channels
-            for s in samples[:usable]:
-                samples_n += 1
-                peak = max(peak, abs(s))
-                sumsq += s * s
-                clipped_n += abs(s) >= 32760
-                silent_n += abs(s) < 328
+            frames += len(samples) // channels
+            if frames > max_frames:
+                raise ValueError(
+                    "reference sample longer than 15 min "
+                    f"({frames / rate:.0f}s at {rate} Hz); trim it to "
+                    "30-120s of clean speech")
+            # Block statistics over distinct values (<=65536 per chunk,
+            # C-accelerated counting) instead of a per-sample loop.
+            counts = Counter(samples)
+            samples_n += len(samples)
+            if counts:
+                peak = max(peak, max(counts), -min(counts))
+            for value, count in counts.items():
+                sumsq += value * value * count
+                if value >= 32760 or value <= -32760:
+                    clipped_n += count
+                if -328 < value < 328:
+                    silent_n += count
     if not frames:
         raise ValueError("empty audio sample")
     peak /= 32768
@@ -301,6 +343,45 @@ def provider_plan(provider: str, *, sample: str, script: str,
          "-f", "concat", "-safe", "0",
          "-i", "work/voice-list.txt", "-c", "copy",
          "./" + output if output.startswith("-") else output])
+    # Executable from zero: the synthesis commands write work/voice-NNN
+    # .wav and join_command reads work/voice-list.txt, but nothing
+    # created work/, the output folder or the list file. setup_commands
+    # does all three, per platform, with safe quoting, and must run
+    # BEFORE commands/join_command.
+    output_dir = Path(output.replace("\\", "/")).parent
+    dirs = ["work"]
+    if str(output_dir) not in ("", "."):
+        dirs.append(output_dir.as_posix())
+
+    def _ps_literal(text: str) -> str:
+        return "'" + text.replace("'", "''") + "'"
+
+    windows_setup = [
+        "New-Item -ItemType Directory -Force -Path "
+        + _ps_literal(directory.replace("/", "\\")) + " | Out-Null"
+        for directory in dirs
+    ]
+    # Generate the list by count (chunk indexes are 0..n-1): embedding
+    # every line would blow the Windows command-line limit on long
+    # scripts, and no user text enters either command.
+    count = len(chunks)
+    windows_setup.append(
+        f"0..{count - 1} | ForEach-Object "
+        "{ \"file 'voice-{0:d3}.wav'\" -f $_ } | "
+        "Set-Content -LiteralPath 'work\\voice-list.txt' -Encoding ascii")
+    posix_setup = ["mkdir -p " + " ".join(shlex.quote(d) for d in dirs)]
+    posix_setup.append(
+        f"i=0; while [ $i -lt {count} ]; do "
+        "printf \"file 'voice-%03d.wav'\\n\" $i; i=$((i+1)); "
+        "done > " + shlex.quote("work/voice-list.txt"))
+    plan["setup_commands_by_platform"] = {
+        "windows": windows_setup, "posix": posix_setup}
+    plan["setup_commands"] = (
+        windows_setup if os.name == "nt" else posix_setup)
+    plan["setup_note"] = (
+        "Run setup_commands first (creates work/ and the output folder "
+        "and writes work/voice-list.txt), then commands, then "
+        "join_command.")
     return plan
 
 

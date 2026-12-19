@@ -8,7 +8,7 @@ a self-contained HTML5 canvas player and an FFmpeg filtergraph render.
 No third-party footage, text or assets are used.
 """
 from __future__ import annotations
-import html, json, math, os, sys
+import html, json, math, os, re, sys
 from pathlib import Path
 from dataclasses import dataclass, asdict
 
@@ -225,16 +225,85 @@ def render_command(plan: dict, output: str) -> list[str]:
             "-r", "30",
             ("./" + output if output.startswith("-") else output)]
 
-def html_player(plan: dict) -> str:
+def _validate_player_plan(plan: dict) -> dict:
+    """Validate a (possibly forged) plan as strictly as the FFmpeg path.
+
+    The player embeds the plan as JS and does arithmetic on start/
+    duration and gradient stops on palette: a forged scene (duration
+    1e308, palette "red;...", numeric title) must be refused here, not
+    rendered. Returns a sanitized copy with only player fields, so
+    extra forged fields never reach the page.
+    """
     if not isinstance(plan, dict) \
-            or not isinstance(plan.get("scenes"), list) or not plan["scenes"] \
-            or not all(isinstance(scene, dict) for scene in plan["scenes"]) \
-            or isinstance(plan.get("duration"), bool) \
-            or not isinstance(plan.get("duration"), (int, float)) \
-            or not math.isfinite(plan["duration"]) or plan["duration"] <= 0:
-        raise ValueError("cinema plan needs scenes and a finite positive duration")
-    if len(plan["scenes"]) > len(TEMPLATES) or not isinstance(plan.get("title"), str):
-        raise ValueError("cinema plan title/scenes are invalid")
+            or not isinstance(plan.get("scenes"), list) or not plan["scenes"]:
+        raise ValueError("cinema plan needs a non-empty scenes list")
+    if len(plan["scenes"]) > len(TEMPLATES):
+        raise ValueError(
+            f"cinema plan has too many scenes: {len(plan['scenes'])} "
+            f"(cap {len(TEMPLATES)})")
+    title = plan.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title) > 200:
+        raise ValueError("cinema plan title must be a string up to 200 chars")
+    total = plan.get("duration")
+    max_total = len(TEMPLATES) * 120
+    if isinstance(total, bool) or not isinstance(total, (int, float)) \
+            or not math.isfinite(total) or not 0 < total <= max_total:
+        raise ValueError(
+            f"cinema plan duration must be finite within (0, {max_total}]: "
+            f"{total!r}")
+    scenes = []
+    previous_start = 0.0
+    computed_end = 0.0
+    for i, scene in enumerate(plan["scenes"]):
+        if not isinstance(scene, dict):
+            raise ValueError(f"cinema scene #{i} is not an object: {scene!r}")
+        scene_title, template = scene.get("title"), scene.get("template")
+        if not isinstance(scene_title, str) or not scene_title.strip() \
+                or len(scene_title) > 200:
+            raise ValueError(
+                f"cinema scene #{i} title must be a string up to 200 chars")
+        if not isinstance(template, str) or not template.strip() \
+                or len(template) > 200:
+            raise ValueError(
+                f"cinema scene #{i} template must be a string up to 200 chars")
+        start, duration = scene.get("start"), scene.get("duration")
+        if isinstance(start, bool) or not isinstance(start, (int, float)) \
+                or not math.isfinite(start) or not 0 <= start <= max_total:
+            raise ValueError(
+                f"cinema scene #{i} start must be finite and >= 0: {start!r}")
+        if isinstance(duration, bool) \
+                or not isinstance(duration, (int, float)) \
+                or not math.isfinite(duration) \
+                or not 0.5 < duration <= 120:
+            raise ValueError(
+                f"cinema scene #{i} duration must be within (0.5, 120]: "
+                f"{duration!r}")
+        palette = scene.get("palette")
+        if not isinstance(palette, (list, tuple)) or len(palette) != 3 \
+                or not all(isinstance(c, str)
+                           and re.fullmatch(r"#[0-9a-fA-F]{6}", c)
+                           for c in palette):
+            raise ValueError(
+                f"cinema scene #{i} palette must be 3 #rrggbb colours: "
+                f"{palette!r}")
+        if start < previous_start:
+            raise ValueError("cinema scenes must be in chronological order")
+        previous_start = float(start)
+        computed_end = max(computed_end, float(start) + float(duration))
+        scenes.append({"template": template, "title": scene_title,
+                       "start": float(start), "duration": float(duration),
+                       "palette": list(palette)})
+    # The declared total must agree with the scenes it claims to cover
+    # (build_plan: total == last start + duration, crossfade included).
+    if abs(float(total) - computed_end) > 0.05:
+        raise ValueError(
+            f"cinema plan duration {total}s disagrees with its scenes "
+            f"(last scene ends at {computed_end:.3f}s); regenerate the plan")
+    return {"title": title, "duration": float(total), "scenes": scenes}
+
+
+def html_player(plan: dict) -> str:
+    plan = _validate_player_plan(plan)
     # Escape EVERY "<" (not just "</"): a title like "<!--<script>"
     # otherwise breaks out of the script block / comment state.
     data = (json.dumps(plan, allow_nan=False)

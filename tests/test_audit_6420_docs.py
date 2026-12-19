@@ -14,7 +14,7 @@ SCOPE = [
     "docs/WORKFLOWS.md",
 ]
 DRY_RUN_LIST = "render/batch/broll/mix/tracking/cinema/extract-audio"
-CODEX_GLOBAL = "codex mcp add reelforge -- reelforge mcp"
+CODEX_GLOBAL = "codex mcp add reelforge -- /absolute/path/reelforge mcp"
 
 
 def read(name):
@@ -78,10 +78,13 @@ class Docs6420(unittest.TestCase):
             self.assertIn(DRY_RUN_LIST, flat(read(name)), name)
 
     def test_codex_global_route(self):
-        for name in ("README.md", "README.pt-BR.md", "AGENTS.md",
+        for name in ("README.md", "AGENTS.md",
                      "docs/FLOW.md", "docs/ECOSYSTEM.md",
                      "docs/WORKFLOWS.md"):
             self.assertIn(CODEX_GLOBAL, read(name), name)
+        self.assertIn("codex mcp add reelforge -- "
+                      "/caminho/absoluto/reelforge mcp",
+                      read("README.pt-BR.md"))
 
     def test_clean_machine_before_plugin(self):
         flow = read("docs/FLOW.md")

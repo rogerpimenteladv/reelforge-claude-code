@@ -131,32 +131,62 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
                and math.isfinite(end)) or not 0 <= start < end:
             raise ValueError(f"invalid retake removal range: {entry!r}")
         removals.append((float(start), float(end)))
-    kept: list[dict[str, Any]] = []
+    # Merge removals ONCE and sweep segments/removals together:
+    # subtracting every removal from every segment piece-by-piece is
+    # quadratic (20k removals x 100k segments hangs for minutes).
+    removals.sort()
+    merged: list[tuple[float, float]] = []
+    for cut_start, cut_end in removals:
+        if merged and cut_start <= merged[-1][1]:
+            if cut_end > merged[-1][1]:
+                merged[-1] = (merged[-1][0], cut_end)
+        else:
+            merged.append((cut_start, cut_end))
+    # Only removals that actually intersect a segment count as applied;
+    # counted in the same linear pass (both lists are chronological).
     effective = 0
+    seg_index = 0
+    for cut_start, cut_end in removals:
+        while seg_index < len(validated) \
+                and validated[seg_index].end <= cut_start:
+            seg_index += 1
+        if seg_index < len(validated) \
+                and validated[seg_index].start < cut_end:
+            effective += 1
+    kept: list[dict[str, Any]] = []
+    max_pieces = 100_000  # same cap segments_from_edl enforces
+    cut_index = 0
     for segment in validated:
-        pieces = [(segment.start, segment.end)]
-        for cut_start, cut_end in removals:
-            next_pieces = []
-            for start, end in pieces:
-                if cut_end <= start or cut_start >= end:
-                    next_pieces.append((start, end))
-                    continue
-                if cut_start > start:
-                    next_pieces.append((start, cut_start))
-                if cut_end < end:
-                    next_pieces.append((cut_end, end))
-            pieces = next_pieces
-        for start, end in pieces:
-            if end - start >= 0.12:
-                kept.append({"start": round(start, 3), "end": round(end, 3),
-                             "duration": round(end - start, 3),
-                             "zoom": segment.zoom})
-    # Only removals that actually intersect a kept segment count as
-    # applied; a removal outside the EDL changes nothing.
-    effective = sum(
-        1 for cut_start, cut_end in removals
-        if any(cut_start < seg.end and cut_end > seg.start
-               for seg in validated))
+        while cut_index < len(merged) and merged[cut_index][1] <= segment.start:
+            cut_index += 1
+        cursor = segment.start
+        probe = cut_index
+        while probe < len(merged) and merged[probe][0] < segment.end:
+            cut_start, cut_end = merged[probe]
+            if cut_start > cursor:
+                piece = (cursor, min(cut_start, segment.end))
+                if piece[1] - piece[0] >= 0.12:
+                    if len(kept) >= max_pieces:
+                        raise ValueError(
+                            "retake removals would fragment the edit into "
+                            f"more than {max_pieces} pieces (cap {max_pieces})")
+                    kept.append({"start": round(piece[0], 3),
+                                 "end": round(piece[1], 3),
+                                 "duration": round(piece[1] - piece[0], 3),
+                                 "zoom": segment.zoom})
+            cursor = max(cursor, cut_end)
+            if cursor >= segment.end:
+                break
+            probe += 1
+        if segment.end - cursor >= 0.12:
+            if len(kept) >= max_pieces:
+                raise ValueError(
+                    "retake removals would fragment the edit into "
+                    f"more than {max_pieces} pieces (cap {max_pieces})")
+            kept.append({"start": round(cursor, 3),
+                         "end": round(segment.end, 3),
+                         "duration": round(segment.end - cursor, 3),
+                         "zoom": segment.zoom})
     if not kept:
         raise ValueError(
             "retake removals would delete the whole edit; refusing to "

@@ -36,6 +36,8 @@ from .core import (
     to_srt,
     to_title_ass,
     atomic_write_text,
+    local_input_args,
+    read_bounded_text,
     validate_local_path,
     validate_output_extension,
     validate_windows_output_path,
@@ -128,6 +130,11 @@ def _quote_cmd(command: list[str]) -> str:
                 parts.append(arg)
             else:
                 parts.append("'" + arg.replace("'", "''") + "'")
+        # A quoted/path-like executable is an expression in PowerShell,
+        # not an invocation: 'C:\Program Files\ffmpeg.exe' needs &.
+        if parts and (parts[0].startswith("'") or "\\" in str(command[0])
+                      or "/" in str(command[0])):
+            return "& " + " ".join(parts)
         return " ".join(parts)
     return shlex.join(command)
 
@@ -297,13 +304,7 @@ def _load_json(path, label: str, expect: type = dict):
     A bare JSONDecodeError ("Expecting value: line 1 column 1") does not
     tell the user which of their files is malformed.
     """
-    validate_local_path(path, label=label)
-    try:
-        if Path(path).stat().st_size > 64 * 1024 * 1024:
-            raise ValueError(f"{label} too large (>64 MiB): {path}")
-        text = Path(path).read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError as error:
-        raise ValueError(f"{label} is not valid UTF-8: {path} ({error})") from error
+    text = read_bounded_text(path, label=label)
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
@@ -346,9 +347,12 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         import faster_whisper  # noqa: F401
 
         checks["faster_whisper"] = "installed"
-    except ImportError:
+    except Exception as error:  # broken DLL raises OSError, not ImportError
         checks["faster_whisper"] = None
+        checks["faster_whisper_error"] = f"{type(error).__name__}: {error}"
     missing: list[str] = []
+    if sys.version_info < (3, 11):
+        missing.append(f"python>=3.11 (running {platform.python_version()})")
 
     def _run(tool_path: str, *argv: str) -> tuple[int, str]:
         try:
@@ -373,8 +377,11 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     # A binary that merely EXISTS proves nothing: renders need the
     # libx264 encoder, libass subtitles and the gradients/loudnorm/
     # sidechaincompress filters. Report exactly what is missing.
-    capabilities = {"libx264": False, "libass": False, "gradients": False,
-                    "loudnorm": False, "sidechaincompress": False}
+    capabilities = {"libx264": False, "aac": False, "libass": False,
+                    "gradients": False, "loudnorm": False,
+                    "sidechaincompress": False, "drawtext": False,
+                    "subtitles": False, "xfade": False, "overlay": False,
+                    "amix": False, "adelay": False, "concat": False}
     if checks["ffmpeg"] and not any(m.startswith("ffmpeg") for m in missing):
         ffmpeg = str(checks["ffmpeg"])
         rc_enc, encoders = _run(ffmpeg, "-hide_banner", "-encoders")
@@ -387,10 +394,14 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                 filter_names.add(parts[1])
         capabilities["libx264"] = rc_enc == 0 and bool(
             re.search(r"(?m)^\s*\S+\s+libx264\s", encoders))
+        capabilities["aac"] = rc_enc == 0 and bool(
+            re.search(r"(?m)^\s*\S+\s+aac\s", encoders))
         capabilities["libass"] = (
             (rc_cfg == 0 and "--enable-libass" in buildconf)
             or "subtitles" in filter_names)
-        for name in ("gradients", "loudnorm", "sidechaincompress"):
+        for name in ("gradients", "loudnorm", "sidechaincompress",
+                     "drawtext", "subtitles", "xfade", "overlay",
+                     "amix", "adelay", "concat"):
             capabilities[name] = rc_fil == 0 and name in filter_names
     checks["capabilities"] = capabilities
     for name, present in capabilities.items():
@@ -470,9 +481,18 @@ def cmd_plan(args: argparse.Namespace) -> int:
     _check_distinct(args.source, args.output)
     words = load_words(args.transcript)
     duration = args.duration
-    if duration is None and args.source:
+    if args.source:
         info = probe(args.source)
-        duration = _video_duration(info) or None
+        _require_video(info, args.source)
+        source_duration = _video_duration(info)
+        if duration is not None and source_duration \
+                and duration > source_duration + 0.05:
+            raise ValueError(
+                f"--duration {duration}s exceeds the source duration "
+                f"{source_duration}s ({args.source}); the plan would "
+                "not match this video")
+        if duration is None:
+            duration = source_duration or None
     edl = build_edl(
         words,
         source=args.source or "",
@@ -535,11 +555,19 @@ def cmd_render(args: argparse.Namespace) -> int:
         raise ValueError(
             "--style and --grade cannot be combined (the style already "
             "carries its grade); pass only one")
-    for extra in [args.captions, args.title_file] + list(args.overlay_ass or []):
+    for extra, allowed in [(args.captions, {".ass", ".srt"}),
+                           (args.title_file, {".ass"})] + [
+            (overlay, {".ass"}) for overlay in args.overlay_ass or []]:
         if extra:
             validate_local_path(extra, label="caption/overlay file")
-            if not Path(extra).exists():
-                raise ValueError(f"caption/overlay file not found: {extra}")
+            if not Path(extra).is_file():
+                raise ValueError(
+                    f"caption/overlay file not found (or not a regular "
+                    f"file): {extra}")
+            if Path(extra).suffix.lower() not in allowed:
+                raise ValueError(
+                    f"caption/overlay file must end in "
+                    f"{'/'.join(sorted(allowed))}: {extra}")
     info = probe(args.source)
     _require_video(info, args.source)
     segments = None
@@ -667,8 +695,19 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     _check_ext(args.output, JSON_EXT, "transcribe output")
     _check_distinct(args.source, args.output)
     validate_local_path(args.source, label="transcribe source")
-    if not str(args.model).strip() or len(str(args.model)) > 100:
-        raise ValueError(f"invalid whisper model name: {args.model!r}")
+    _whisper_models = {
+        "tiny", "tiny.en", "base", "base.en", "small", "small.en",
+        "medium", "medium.en", "large", "large-v1", "large-v2",
+        "large-v3", "large-v3-turbo", "turbo",
+        "distil-small.en", "distil-medium.en", "distil-large-v2",
+        "distil-large-v3",
+    }
+    if str(args.model) not in _whisper_models:
+        raise ValueError(
+            f"unknown whisper model {args.model!r}; choose from "
+            f"{sorted(_whisper_models)} (arbitrary names would download "
+            "an arbitrary Hugging Face repo; transcription is local, "
+            "the chosen model downloads once on first use)")
     if not str(args.language).strip() or len(str(args.language)) > 35:
         raise ValueError(f"invalid language code: {args.language!r}")
     try:
@@ -697,26 +736,28 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         segments, info = model.transcribe(
             str(wav), language=args.language, word_timestamps=True
         )
-        data = {
-            "language": info.language,
-            "segments": [
-                {
-                    "start": segment.start,
-                    "end": segment.end,
-                    "text": segment.text.strip(),
-                    "words": [
-                        {"word": w.word.strip(), "start": w.start, "end": w.end}
-                        for w in (segment.words or [])
-                    ],
-                }
-                for segment in segments
-            ],
-        }
+        # Stream with caps DURING iteration: materializing everything
+        # first lets a runaway transcription allocate unboundedly.
+        out_segments = []
+        total_words = 0
+        for segment in segments:
+            if len(out_segments) >= 100_000:
+                raise ValueError(
+                    "transcription produced too many segments (cap 100000)")
+            seg_words = [
+                {"word": w.word.strip(), "start": w.start, "end": w.end}
+                for w in (segment.words or [])]
+            total_words += len(seg_words)
+            if total_words > 200_000:
+                raise ValueError(
+                    "transcription produced too many words (cap 200000)")
+            out_segments.append({
+                "start": segment.start, "end": segment.end,
+                "text": segment.text.strip(), "words": seg_words})
+        data = {"language": info.language, "segments": out_segments}
     # Validate BEFORE writing: a transcript with no usable word timings
     # must never overwrite a previous good transcript.json.
     from .core import words_from_data
-    if len(data["segments"]) > 100_000:
-        raise ValueError("transcription produced too many segments (cap 100000)")
     words = words_from_data(data)
     dump_json(data, args.output)
     print(f"{len(words)} words transcribed locally -> {args.output}")
@@ -928,15 +969,22 @@ def cmd_broll(args: argparse.Namespace) -> int:
     if base_info is not None:
         _require_video(base_info, args.base)
     for slot in plan.get("slots", []):
-        if (base_info is not None and slot.get("asset")
-                and float(slot.get("start", 0)) >= _video_duration(base_info)):
-            raise ValueError(
-                f"b-roll slot starts at {slot['start']}s, beyond the base "
-                f"duration {_video_duration(base_info)}s; the plan does not "
-                "match this video")
-    command = broll_mod.build_broll_command(args.base, plan, args.output,
-                                            preset=args.preset,
-                                            mode=args.mode)
+        if base_info is not None and slot.get("asset"):
+            base_duration = _video_duration(base_info)
+            if float(slot.get("start", 0)) >= base_duration:
+                raise ValueError(
+                    f"b-roll slot starts at {slot['start']}s, beyond the base "
+                    f"duration {base_duration}s; the plan does not "
+                    "match this video")
+            if float(slot.get("end", 0)) > base_duration + 0.05:
+                raise ValueError(
+                    f"b-roll slot ends at {slot['end']}s, beyond the base "
+                    f"duration {base_duration}s; the plan does not "
+                    "match this video")
+    command = broll_mod.build_broll_command(
+        args.base, plan, args.output, preset=args.preset, mode=args.mode,
+        base_duration=(_video_duration(base_info) or None)
+        if base_info is not None else None)
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
@@ -977,15 +1025,9 @@ def cmd_voice(args: argparse.Namespace) -> int:
     _check_distinct(args.output, args.voice_output)
     _check_distinct(args.sample, args.voice_output)
     _check_distinct(args.script, args.voice_output)
-    if args.script:
-        validate_local_path(args.script, label="voice script")
-        if Path(args.script).stat().st_size > 8 * 1024 * 1024:
-            raise ValueError(f"voice script too large (>8 MiB): {args.script}")
-    try:
-        script = (Path(args.script).read_text(encoding="utf-8-sig")
-                  if args.script else args.text)
-    except UnicodeDecodeError as error:
-        raise ValueError(f"voice script is not valid UTF-8: {args.script} ({error})") from error
+    script = (read_bounded_text(args.script, label="voice script",
+                                 cap=8 * 1024 * 1024)
+              if args.script else args.text)
     if not script or not script.strip():
         raise ValueError("voice plan needs non-empty --text or --script")
     plan = voice_mod.provider_plan(args.provider, sample=args.sample,
@@ -1105,10 +1147,24 @@ def cmd_tracking(args: argparse.Namespace) -> int:
                     "--source or the correct dimensions")
     width = args.width or info.get("width")
     height = args.height or info.get("height")
+    if args.source and _video_duration(info):
+        limit = _video_duration(info)
+        future = [d for d in detections if d["t"] > limit + 0.05]
+        if future:
+            raise ValueError(
+                f"tracking detection at t={future[0]['t']}s is beyond "
+                f"the source duration {limit}s ({args.source}); the "
+                "detections do not match this video")
     if not width or not height:
         raise ValueError("tracking plan needs --source or --width/--height")
-    path = tracking_mod.crop_path(detections, source_width=int(width),
-                                  source_height=int(height), preset=args.preset)
+    # Phone portrait video: coded dimensions are landscape while
+    # FFmpeg autorotates on render; rotation= swaps inside crop_path.
+    path = tracking_mod.crop_path(
+        detections, source_width=int(width), source_height=int(height),
+        preset=args.preset,
+        rotation=(info.get("rotation")
+                  if not args.width and not args.height else None),
+        duration=(_video_duration(info) or None) if args.source else None)
     if args.action == "plan":
         if args.dry_run:
             _print_json(path)
@@ -1185,6 +1241,14 @@ def cmd_mix(args: argparse.Namespace) -> int:
         for cue in cues:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
             _check_distinct(target, args.output)
+            # Synthesizing over the video/music/studio input itself
+            # would destroy it before the mix reads it.
+            _check_distinct(target, args.video)
+            _check_distinct(target, args.music)
+            _check_distinct(target, args.studio)
+            if target.is_symlink():
+                raise ValueError(
+                    f"refusing to synthesize SFX through symlink: {target}")
             _check_distinct(cue.get("path"), args.output)
     _check_ext(args.output, VIDEO_EXT, "mix output")
     validate_local_path(args.sfx_dir, label="sfx directory")
@@ -1315,6 +1379,10 @@ def cmd_approval(args: argparse.Namespace) -> int:
     edl = _load_optional(args.edl, "EDL")
     _check_edl_source(edl, args.source)
     segments = segments_from_edl(edl)  # normalized/validated first
+    if len(segments) > 512:
+        raise ValueError(
+            f"approval sheet would extract {len(segments)} frames "
+            "(cap 512); approve a shorter EDL or split the edit")
     info = probe(args.source)
     _require_video(info, args.source)
     _check_segments_inside(segments, _video_duration(info), args.source)
@@ -1328,19 +1396,46 @@ def cmd_approval(args: argparse.Namespace) -> int:
         _check_distinct(args.edl, frame_path)
         _check_distinct(out, frame_path)
     _refuse_symlink_frames(frame_dir, frame_paths)
-    frame_dir.mkdir(parents=True, exist_ok=True)
-    _refuse_symlink_frames(frame_dir, frame_paths)
+    # Extract into a staging dir first: a failure mid-way must not
+    # leave the previous sheet pointing at half-new frames, and stale
+    # frames from a larger earlier approval are removed on success.
+    staging = frame_dir.with_name(frame_dir.name + f".staging-{os.getpid()}")
+    _refuse_symlink_frames(staging, [])
+    if staging.exists():
+        raise ValueError(f"approval staging dir already exists: {staging}")
+    staging.mkdir(parents=True)
     def safe(p):
         text = validate_local_path(p, label="approval input")
         return "./" + text if text.startswith("-") else text
-    for position, segment in enumerate(segments):
-        at = (segment.start + segment.end) / 2
-        frame = frame_dir / f"cut-{position:03d}.jpg"
-        _run_media(["ffmpeg", "-nostdin", "-hide_banner", "-y",
-                    "-ss", f"{at:.3f}",
-                    "-i", safe(args.source), "-frames:v", "1", "-q:v", "4",
-                    safe(frame)], frame, "image")
-        frames.append(f"{frame_dir.name}/{frame.name}")
+    try:
+        for position, segment in enumerate(segments):
+            at = (segment.start + segment.end) / 2
+            frame = staging / f"cut-{position:03d}.jpg"
+            _run_media(["ffmpeg", "-nostdin", "-hide_banner", "-y",
+                        "-ss", f"{at:.3f}", *local_input_args(),
+                        "-i", safe(args.source), "-frames:v", "1",
+                        "-q:v", "4", safe(frame)], frame, "image")
+            frames.append(f"{frame_dir.name}/{frame.name}")
+        frame_dir.mkdir(parents=True, exist_ok=True)
+        _refuse_symlink_frames(frame_dir, frame_paths)
+        for position in range(len(segments)):
+            os.replace(staging / f"cut-{position:03d}.jpg",
+                       frame_dir / f"cut-{position:03d}.jpg")
+        for stale in frame_dir.glob("cut-*.jpg"):
+            index = stale.stem[4:]
+            if index.isdigit() and int(index) >= len(segments) \
+                    and not stale.is_symlink():
+                stale.unlink()
+    finally:
+        for leftover in staging.glob("*") if staging.is_dir() else []:
+            try:
+                leftover.unlink()
+            except OSError:
+                pass
+        try:
+            staging.rmdir()
+        except OSError:
+            pass
     atomic_write_text(qa_mod.approval_sheet_html(edl, frames), out)
     print(f"approval sheet ({len(frames)} cuts) -> {out}")
     return 0

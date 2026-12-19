@@ -1,6 +1,6 @@
 ---
 name: reference-analyst
-tools: Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Glob
+tools: Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Read(input/**), Read(work/**), Read(output/**), Read(docs/**), Read(README.md), Read(AGENTS.md), Read(CLAUDE.md), Glob(input/**), Glob(work/**), Glob(output/**)
 description: Analyzes reference videos shot by shot and builds the technique-superiority matrix.
 ---
 

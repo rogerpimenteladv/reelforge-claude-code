@@ -12,8 +12,8 @@ else
   REELFORGE="reelforge"
 fi
 
-command -v ffmpeg >/dev/null 2>&1 || { echo "ffmpeg not found: run ./install.sh first, then reopen the terminal."; exit 1; }
-command -v ffprobe >/dev/null 2>&1 || { echo "ffprobe not found: run ./install.sh first, then reopen the terminal."; exit 1; }
+{ command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version >/dev/null 2>&1; } || { echo "ffmpeg not found or not runnable: run ./install.sh first, then reopen the terminal."; exit 1; }
+{ command -v ffprobe >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1; } || { echo "ffprobe not found or not runnable: run ./install.sh first, then reopen the terminal."; exit 1; }
 command -v "$REELFORGE" >/dev/null 2>&1 || [ -x "$REELFORGE" ] || { echo "reelforge not found: run ./install.sh first, then reopen the terminal."; exit 1; }
 mkdir -p input work output
 

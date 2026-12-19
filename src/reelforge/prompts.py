@@ -137,7 +137,14 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
     return [p for p in PROMPTS if needle in p["category"].lower()]
 
 
+# OS-neutral aliases for the two briefs whose legacy ids say "windows"
+# although they cover Windows and Mac; legacy ids keep working.
+PROMPT_ALIASES = {"doctor-sistema": "doctor-windows",
+                  "instalar-do-zero": "instalar-windows"}
+
+
 def get_prompt(prompt_id: str) -> dict[str, str]:
+    prompt_id = PROMPT_ALIASES.get(prompt_id, prompt_id)
     for prompt in PROMPTS:
         if prompt["id"] == prompt_id:
             return prompt

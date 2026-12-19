@@ -21,9 +21,9 @@ _EXE = (
     r"|'[^']*reelforge(?:\.exe)?'"
     r"|(?:[^\s\"']*[\\/])?reelforge(?:\.exe)?)")
 _PYTHON = (
-    r"(?:\"[^\"]*(?:python3(?:\.\d+)?|py)(?:\.exe)?\""
-    r"|'[^']*(?:python3(?:\.\d+)?|py)(?:\.exe)?'"
-    r"|(?:[^\s\"']*[\\/])?(?:python3(?:\.\d+)?|py)(?:\.exe)?)")
+    r"(?:\"[^\"]*(?:python3?(?:\.\d+)?|py)(?:\.exe)?\""
+    r"|'[^']*(?:python3?(?:\.\d+)?|py)(?:\.exe)?'"
+    r"|(?:[^\s\"']*[\\/])?(?:python3?(?:\.\d+)?|py)(?:\.exe)?)")
 RENDER = re.compile(
     _POSITION + _EXE + r"\s+" + _SUBCOMMAND
     + r"|" + _POSITION + _PYTHON
@@ -76,7 +76,7 @@ def _split_segments(command: str) -> list:
 
 _QUOTED = re.compile(r'"([^"]*)"|\'([^\']*)\'')
 _EXE_TAIL = re.compile(
-    r"(?:^|[\\/])(?:reelforge|python3(?:\.\d+)?|py)(?:\.exe)?$",
+    r"(?:^|[\\/])(?:reelforge|python3?(?:\.\d+)?|py)(?:\.exe)?$",
     re.IGNORECASE)
 
 
@@ -113,6 +113,9 @@ def main() -> int:
         data = json.load(sys.stdin)
     except (ValueError, OSError):
         return 0
+    response = data.get("tool_response") or {}
+    if isinstance(response, dict) and response.get("is_error"):
+        return 0  # failed render: no QA reminder for output that is not there
     command = str((data.get("tool_input") or {}).get("command", ""))
     # Per segment: a --dry-run/--help render must not mask a real render
     # later in the same compound command (and vice versa).

@@ -1,6 +1,7 @@
 # Architecture
 
-ReelForge is deliberately small: a dependency-free Python package that
+ReelForge is deliberately small: a zero-dependency-core Python package
+(optional `[transcribe]`/`[tracking]` extras) that
 turns word timings into an edit, and FFmpeg that turns the edit into a
 video. An AI agent (Claude Code Desktop or Codex Desktop, Windows or
 Mac) is the operator; files are the

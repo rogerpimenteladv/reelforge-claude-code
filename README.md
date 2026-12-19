@@ -55,7 +55,7 @@ Desktop — `AGENTS.md` carries the same 3 modes and rules and
 `.codex/config.toml` registers the ReelForge MCP server. **Your own
 project (global):** `pip install reelforge-claude-code` provides the
 engine, then register the MCP server globally with
-`codex mcp add reelforge -- reelforge mcp` and copy **both**
+`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
 `AGENTS.md` **and** `CLAUDE.md` from the repo clone into your project
 (`AGENTS.md` points to `CLAUDE.md` for the full editing rules), so the
 3 modes and rules travel with it. Either way there are no ReelForge slash commands in Codex:
@@ -318,10 +318,10 @@ tests/                Unit tests (python -m unittest discover -s tests)
 
 ## Honest status
 
-ReelForge is at **v6.4.24 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.25 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (384 unit tests; CI also runs a
+render, verify — works and is tested (439 unit tests; CI also runs a
 basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
 FFmpeg render smoke test — plan, captions, render, probe — on Ubuntu
 only. Broader render paths such as a tracked auto-reframe crop and a
@@ -330,7 +330,7 @@ ducked music/SFX mix were verified in manual render smokes recorded on
 are covered by unit tests of their command construction, not by an
 automated end-to-end render in CI). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, QA and render
-pipeline are what ReelForge guarantees; consent is procedural (the
+pipeline are what ReelForge provides — QA evidence, not a guaranteed pass; consent is procedural (the
 voice plan flags `requires_consent_manifest`, but the CLI does not
 verify that a consent manifest exists). See the
 [honest comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) against HyperFrames,

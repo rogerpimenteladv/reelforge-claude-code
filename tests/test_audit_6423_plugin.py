@@ -42,7 +42,7 @@ class TestPowerShellParity6423(unittest.TestCase):
         # Unrestricted Grep reads .env/credentials, bypassing scoped Read.
         for path in (ROOT / ".claude/agents").glob("*.md"):
             self.assertNotIn("Grep", tool_entries(path), str(path))
-            self.assertIn("Glob", tool_entries(path), str(path))
+            self.assertIn("Glob(input/**)", tool_entries(path), str(path))
 
     def test_agents_have_tools_their_body_promises(self):
         orch = tool_entries(ROOT / ".claude/agents/orchestrator.md")
@@ -63,8 +63,8 @@ class TestPowerShellParity6423(unittest.TestCase):
 class TestInstallers6423(unittest.TestCase):
     def test_macos_mcp_absolute_and_reopen_not_promised(self):
         sh = read("install.sh")
-        self.assertIn("claude mcp add reelforge -- $EXPECTED mcp", sh)
-        self.assertIn("codex mcp add reelforge -- $EXPECTED mcp", sh)
+        self.assertIn('claude mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
+        self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
         self.assertIn("reopening alone does", sh)
         self.assertIn("does not read ~/.zprofile", sh)
         self.assertNotIn("will not find it\n\"$\n", sh)

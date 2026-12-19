@@ -382,7 +382,16 @@ class AtomicWriteTests(unittest.TestCase):
                 atomic_write_text("new", target)
             self.assertGreaterEqual(fsync.call_count, 1)
             fresh = Path(tmp) / "fresh.txt"
-            atomic_write_text("x", fresh)
+            if os.name != "nt":
+                # Fresh-file mode follows the umask (0644 at umask 022,
+                # tighter under 077): pin it so the assert is portable.
+                old_umask = os.umask(0o022)
+                try:
+                    atomic_write_text("x", fresh)
+                finally:
+                    os.umask(old_umask)
+            else:
+                atomic_write_text("x", fresh)
             if os.name == "nt":
                 # Windows has no POSIX mode bits (st_mode reports 0o666);
                 # mode preservation is a POSIX guarantee. Content + fsync

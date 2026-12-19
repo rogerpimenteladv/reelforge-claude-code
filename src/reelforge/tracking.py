@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import shutil
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,44 @@ def _safe(path: str | Path) -> str:
     return "./" + text if text.startswith("-") else text
 
 
-def _validate_detection(row: Any, index: int = 0) -> dict[str, float]:
+MAX_DETECTION_T = 7 * 24 * 3600  # 7 days, matching other timeline caps
+MAX_FRAME_DIM = 16384
+
+
+def _check_duration(duration: Any) -> float | None:
+    if duration is None:
+        return None
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
+            or not math.isfinite(duration) \
+            or not 0 < duration <= MAX_DETECTION_T:
+        raise ValueError(
+            f"source duration must be finite within (0, 7d]: {duration!r}")
+    return float(duration)
+
+
+def _display_dimensions(source_width: int, source_height: int,
+                        rotation: Any = None) -> tuple[int, int]:
+    """Swap width/height for 90/270 rotation metadata when present.
+
+    Probe output may carry ``rotation`` (display matrix); detections
+    and crops live in display space, so a portrait phone video stored
+    as 1920x1080+rot90 must crop against 1080x1920. Absent/invalid
+    rotation keeps the stored dimensions (invalid raises only when a
+    non-numeric value was actually supplied).
+    """
+    if rotation is None:
+        return source_width, source_height
+    if isinstance(rotation, bool) \
+            or not isinstance(rotation, (int, float)) \
+            or not math.isfinite(rotation):
+        raise ValueError(f"rotation must be a finite number: {rotation!r}")
+    if int(round(rotation)) % 360 in (90, 270):
+        return source_height, source_width
+    return source_width, source_height
+
+
+def _validate_detection(row: Any, index: int = 0, *,
+                        duration: float | None = None) -> dict[str, float]:
     if not isinstance(row, dict):
         raise ValueError(f"detection #{index} is not an object: {row!r}")
     det = {}
@@ -35,19 +73,43 @@ def _validate_detection(row: Any, index: int = 0) -> dict[str, float]:
         if not math.isfinite(value):
             raise ValueError(f"detection #{index} {key} must be finite: {value!r}")
         det[key] = float(value)
-    if det["t"] < 0 or det["w"] <= 0 or det["h"] <= 0:
+    # Absolute caps: a forged t=1e12 or w=1e9 must not reach crop math
+    # or FFmpeg expressions even when no source duration is known.
+    if not 0 <= det["t"] <= MAX_DETECTION_T \
+            or not -MAX_FRAME_DIM <= det["x"] <= 2 * MAX_FRAME_DIM \
+            or not -MAX_FRAME_DIM <= det["y"] <= 2 * MAX_FRAME_DIM \
+            or not 0 < det["w"] <= MAX_FRAME_DIM \
+            or not 0 < det["h"] <= MAX_FRAME_DIM:
         raise ValueError(
-            f"detection #{index} must satisfy t >= 0, w > 0, h > 0: {row!r}")
+            f"detection #{index} out of range (t 0-7d, x/y within "
+            f"frame bounds, w/h 1-{MAX_FRAME_DIM}): {row!r}")
+    duration = _check_duration(duration)
+    if duration is not None and det["t"] > duration:
+        raise ValueError(
+            f"detection #{index} at {det['t']}s is beyond the source "
+            f"duration {duration}s")
     return det
 
 
-def load_detections(path: str | Path) -> list[dict[str, float]]:
+def load_detections(path: str | Path, *,
+                    duration: float | None = None) -> list[dict[str, float]]:
     from .core import validate_local_path
     validate_local_path(path, label="detections file")
+    duration = _check_duration(duration)
+    cap = 64 * 1024 * 1024
+    # Regular file + bounded read: a fifo/device would block forever,
+    # and stat-then-read races a file growing past the cap.
+    info = Path(path).stat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"detections path is not a regular file: {path}")
+    if info.st_size > cap:
+        raise ValueError(f"detections file too large (>64 MiB): {path}")
+    with open(path, "rb") as handle:
+        raw = handle.read(cap + 1)
+    if len(raw) > cap:
+        raise ValueError(f"detections file too large (>64 MiB): {path}")
     try:
-        if Path(path).stat().st_size > 64 * 1024 * 1024:
-            raise ValueError(f"detections file too large (>64 MiB): {path}")
-        text = Path(path).read_text(encoding="utf-8-sig")
+        text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"detections file is not valid UTF-8: {path} ({error})") from error
     try:
@@ -60,11 +122,16 @@ def load_detections(path: str | Path) -> list[dict[str, float]]:
         raise ValueError(
             f"detections JSON is nested too deeply: {path}") from error
     rows = data.get("detections", data) if isinstance(data, dict) else data
+    if duration is None and isinstance(data, dict):
+        # Source duration recorded beside the detections bounds t.
+        duration = _check_duration(
+            data.get("duration", data.get("source_duration")))
     if isinstance(rows, list) and len(rows) > 200_000:
         raise ValueError(f"too many detections: {len(rows)} (cap 200000)")
     if not isinstance(rows, list):
         raise ValueError("detections must be a JSON list of {t, x, y, w, h}")
-    detections = [_validate_detection(row, i) for i, row in enumerate(rows)]
+    detections = [_validate_detection(row, i, duration=duration)
+                  for i, row in enumerate(rows)]
     detections.sort(key=lambda d: d["t"])
     if not detections:
         raise ValueError("no face detections in file")
@@ -72,7 +139,8 @@ def load_detections(path: str | Path) -> list[dict[str, float]]:
 
 
 def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
-                deadband_px: float = 6.0) -> list[dict[str, float]]:
+                deadband_px: float = 6.0,
+                duration: float | None = None) -> list[dict[str, float]]:
     """Exponential smoothing + deadband so the crop never jitters."""
     if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) \
             or not math.isfinite(alpha) or not 0 < alpha <= 1:
@@ -87,8 +155,9 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
         raise ValueError(f"too many detections: {len(detections)} (cap 200000)")
     smoothed: list[dict[str, float]] = []
     cx = cy = None
+    duration = _check_duration(duration)
     for index, det in enumerate(detections):
-        det = _validate_detection(det, index)
+        det = _validate_detection(det, index, duration=duration)
         center_x, center_y = det["x"] + det["w"] / 2, det["y"] + det["h"] / 2
         if cx is None:
             cx, cy = center_x, center_y
@@ -106,7 +175,8 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
 
 def crop_path(detections: list[dict[str, float]], *, source_width: int,
               source_height: int, preset: str = "reels",
-              headroom: float = 0.38) -> dict[str, Any]:
+              headroom: float = 0.38, duration: float | None = None,
+              rotation: float | None = None) -> dict[str, Any]:
     """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
@@ -118,6 +188,10 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     if isinstance(headroom, bool) or not isinstance(headroom, (int, float)) \
             or not math.isfinite(headroom) or not 0 <= headroom <= 1:
         raise ValueError(f"headroom must be finite within 0-1: {headroom!r}")
+    # Display-space dimensions: rot90/270 swaps stored width/height.
+    source_width, source_height = _display_dimensions(
+        source_width, source_height, rotation)
+    duration = _check_duration(duration)
     target_w, target_h = PRESETS[preset]
     aspect = target_w / target_h
     if source_width < 2 or source_height < 2:
@@ -133,9 +207,11 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     crop_h = min(crop_h, source_height - source_height % 2 or 2)
     if not detections:
         raise ValueError("crop_path needs at least one detection")
-    ordered = sorted(detections, key=lambda d: _validate_detection(d)["t"])
+    ordered = sorted(
+        detections,
+        key=lambda d: _validate_detection(d, duration=duration)["t"])
     keyframes = []
-    for point in smooth_path(ordered):
+    for point in smooth_path(ordered, duration=duration):
         x = min(max(int(point["cx"] - crop_w / 2), 0), source_width - crop_w)
         y = min(max(int(point["cy"] - crop_h * headroom), 0), source_height - crop_h)
         keyframes.append({"t": point["t"], "x": x, "y": y,
@@ -231,8 +307,9 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     if has_audio:
         graph += (";[0:a]aresample=48000,"
                   "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
-    from .core import filter_complex_args
-    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(source),
+    from .core import filter_complex_args, local_input_args
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
+               *local_input_args(), "-i", _safe(source),
                *filter_complex_args(graph), "-map", "[vout]"]
     if has_audio:
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
@@ -242,14 +319,18 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
 
 
 def callout_anchor(detection: dict[str, float], *, source_width: int,
-                   source_height: int) -> dict[str, float]:
+                   source_height: int,
+                   rotation: float | None = None,
+                   duration: float | None = None) -> dict[str, float]:
     """Normalized callout position beside the face (never over eyes/mouth)."""
     for name, value in (("source_width", source_width),
                         ("source_height", source_height)):
         if isinstance(value, bool) or not isinstance(value, int) \
                 or not 2 <= value <= 16384:
             raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
-    detection = _validate_detection(detection)
+    source_width, source_height = _display_dimensions(
+        source_width, source_height, rotation)
+    detection = _validate_detection(detection, duration=duration)
     x = (detection["x"] + detection["w"]) / source_width
     y = (detection["y"] + detection["h"] * 0.4) / source_height
     return {"x": round(min(max(x + 0.06, 0.08), 0.92), 3),

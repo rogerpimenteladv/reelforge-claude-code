@@ -185,7 +185,31 @@ if (-not $hasReelforge) {
     Write-Host "[missing] reelforge in .venv ($venvReelforge not present or not runnable)" -ForegroundColor Yellow
 }
 if (-not $Install) {
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge) {
+    # Not false-green: the .venv CLI must match this clone's version and
+    # pass doctor (encoders/filters), not merely exist and run --version.
+    $versionOk = $false; $doctorOk = $false
+    if ($hasReelforge) {
+        $pyproject = Join-Path $RepoRoot "pyproject.toml"
+        $cloneVersion = $null
+        if (Test-Path $pyproject) {
+            $m = Select-String -Path $pyproject -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            if ($m) { $cloneVersion = $m.Matches[0].Groups[1].Value }
+        }
+        $versionOk = ($cloneVersion -and "$rfVersion".Trim() -eq $cloneVersion)
+        if (-not $versionOk) {
+            Write-Host "[stale]   reelforge $("$rfVersion".Trim()) in .venv != clone version $cloneVersion; run again with -Install." -ForegroundColor Yellow
+        }
+        $prevEAP = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            & $venvReelforge doctor
+            $doctorOk = ($LASTEXITCODE -eq 0)
+        } catch { } finally { $ErrorActionPreference = $prevEAP }
+        if (-not $doctorOk) {
+            Write-Host "[broken]  reelforge doctor failed; see its output above." -ForegroundColor Yellow
+        }
+    }
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk) {
         Write-Host "`nEverything ReelForge needs is installed."
         exit 0
     }

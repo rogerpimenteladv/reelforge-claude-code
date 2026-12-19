@@ -64,14 +64,14 @@ built-in do Claude Code). No Codex Desktop (Windows ou Mac), duas
 rotas: clone o repositório e abra — `AGENTS.md` carrega os 3 modos e
 as regras e `.codex/config.toml` registra o MCP; ou, no seu próprio
 projeto, registre o servidor MCP globalmente com
-`codex mcp add reelforge -- reelforge mcp` e copie **os dois**,
+`codex mcp add reelforge -- /caminho/absoluto/reelforge mcp` (caminho absoluto: apps GUI podem não herdar o PATH do shell) e copie **os dois**,
 `AGENTS.md` **e** `CLAUDE.md`, do clone para o projeto (o `AGENTS.md`
 aponta para o `CLAUDE.md` com as regras completas de edição) (comandos/skills/agentes/hook são do plugin do
 Claude Code, não do Codex; no Codex escolha o modo no chat). Já tem
 Python/FFmpeg? `pip install reelforge-claude-code` instala o motor e
 o MCP (9 ferramentas); para transcrição local,
 `pip install "reelforge-claude-code[transcribe]"`. Precisa de Python
-3.11+ e FFmpeg/FFprobe no PATH (Windows: winget; Mac: brew).
+3.11+ e FFmpeg/FFprobe no PATH (Windows: winget; Mac: brew). Depois reabra o app e rode `/reelforge-claude-code:doctor` para confirmar Python/FFmpeg/PATH (no Codex, peça `reelforge doctor` no chat).
 
 ## Motor cinema — 52 templates, 28 demos ao vivo
 
@@ -315,7 +315,7 @@ tests/                Testes unitários (python -m unittest discover -s tests)
 
 ## Status honesto
 
-O ReelForge está na **v6.4.24**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 384 testes passando.
+O ReelForge está na **v6.4.25**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 439 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,
@@ -329,7 +329,7 @@ ASS empilhadas, PiP de B-roll e render de capa são cobertos por testes
 unitários da construção dos comandos, não por render ponta a ponta
 automatizado no CI). Fidelidade de
 voz depende do modelo/amostra e 3D fotorreal de ativos/HDRI/GPU; o
-ReelForge garante workflow, QA e pipeline de render; o
+ReelForge entrega workflow, loop de QA e pipeline de render — evidência de QA, não passe garantido; o
 consentimento é procedimental (o plano de voz marca
 `requires_consent_manifest`, mas a CLI não verifica se o manifesto
 existe).

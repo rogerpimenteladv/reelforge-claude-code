@@ -22,7 +22,7 @@ class TestPlugin6420(unittest.TestCase):
 
     def test_installers_do_not_persist_venv_path(self):
         self.assertIn("VIRTUAL_ENV", read("install.ps1"))
-        self.assertIn('[ -z "$VIRTUAL_ENV" ]', read("install.sh"))
+        self.assertIn('[ -z "$IN_VENV" ]', read("install.sh"))
 
     def test_install_ps1_empty_user_path_no_leading_semicolon(self):
         ps = read("install.ps1")

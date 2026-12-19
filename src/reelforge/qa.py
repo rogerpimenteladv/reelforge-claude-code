@@ -150,10 +150,20 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
             f"{len(frames)} frames for {len(edl.get('segments', []))} segments")
     cards = []
     for segment, frame in zip(edl.get("segments", []), frames):
-        # URL-quote the path (spaces, #, ? in folder names) before the
-        # HTML attribute escape: html.escape alone leaves '#' starting
-        # a fragment and the frame silently 404s in the browser.
-        src = html.escape(quote(str(frame), safe="/"), quote=True)
+        # Frames are local relative paths only: a scheme (https:, data:,
+        # file:), a protocol-relative //host, or backslashes would turn
+        # the approval sheet into an external/tracking load.
+        if not frame.strip() or "\\" in frame or frame.startswith("//") \
+                or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", frame) \
+                or any(ord(c) < 0x20 for c in frame):
+            raise ValueError(
+                f"approval frame must be a local relative path: {frame!r}")
+        # URL-quote per path segment (spaces, #, ? in folder names)
+        # before the HTML attribute escape: html.escape alone leaves
+        # '#' starting a fragment and the frame silently 404s.
+        src = html.escape(
+            "/".join(quote(segment_part, safe="")
+                     for segment_part in frame.split("/")), quote=True)
         cards.append(
             f'<figure><img src="{src}" alt="">'
             f"<figcaption>#{html.escape(str(segment.get('index', '')))} · source "

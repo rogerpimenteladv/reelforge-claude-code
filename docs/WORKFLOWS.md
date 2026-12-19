@@ -28,7 +28,7 @@ PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|
   and rules) + MCP via `.codex/config.toml`; it does not load the
   Claude plugin's commands/skills/agents/hook. In your own project,
   register the MCP server globally with
-  `codex mcp add reelforge -- reelforge mcp` and copy **both**
+  `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
   `AGENTS.md` **and** `CLAUDE.md` into the project root (`AGENTS.md`
   points to `CLAUDE.md` for the full editing rules).
 - Companion connectors: ecosystem catalog (13 repos) offered at first

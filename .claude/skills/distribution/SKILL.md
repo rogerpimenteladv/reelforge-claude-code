@@ -1,7 +1,7 @@
 ---
 name: distribution
 allowed-tools: Bash(reelforge cover:*), PowerShell(reelforge cover:*), Bash(reelforge seo:*), PowerShell(reelforge seo:*), Bash(reelforge export:*), PowerShell(reelforge export:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
-description: Distribution pack: cover typography, SEO keywords, caption with exactly 5 hashtags, chapters and pinned comment. Use after the final render.
+description: 'Distribution pack: cover typography, SEO keywords, caption with exactly 5 hashtags, chapters and pinned comment. Use after the final render.'
 ---
 
 # Distribution

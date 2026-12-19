@@ -11,6 +11,7 @@ same library on every machine, searchable from CLI and dashboard.
 from __future__ import annotations
 
 import html
+import re
 
 import hashlib
 import json
@@ -145,7 +146,14 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
     title = html.escape(str(scene["title"]))
     palette = html.escape(str(scene["palette"]))
     camera = html.escape(str(scene["camera"]))
-    seed = int(str(scene["seed"]), 16)
+    # Seed is interpolated into JS as a number: only 1-16 hex digits
+    # (library seeds are 8). int(...,16) alone accepts "-1", "+1",
+    # " 1 " and arbitrarily huge values that break the LCG/page.
+    if not isinstance(scene["seed"], str) \
+            or not re.fullmatch(r"[0-9a-fA-F]{1,16}", scene["seed"]):
+        raise ValueError(
+            f"scene seed must be 1-16 hex digits: {scene['seed']!r}")
+    seed = int(scene["seed"], 16)
     duration = float(scene["duration"])
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">

@@ -33,8 +33,8 @@ reviewable JSON + zero dependencies in the core (optional extras:
 - **Desktop-first:** Claude Code + Codex, Windows/Mac setup, PATH guidance,
   CI on `windows-latest`, `macos-latest` and `ubuntu-latest`, paths with spaces/accents treated as normal.
 - **Portuguese-first prompt bank, dashboard and PT README; technical
-  docs in English** — prompt bank (100 briefs + 768 scenes), with
-  English alongside; most competitors are English- or Chinese-first.
+  docs in English** — prompt bank (100 briefs + 768 scenes) PT-first,
+  README in EN and PT-BR; most competitors are English- or Chinese-first.
 - **Privacy:** local transcription option, no uploads by ReelForge by
   default (media only leaves the machine through ReelForge if you
   explicitly choose an optional cloud provider or open a generated
@@ -58,7 +58,7 @@ The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
 one tested feature at a time.
 
 
-## Studio update (v1.0, 2026-12-16; current v6.4.24)
+## Studio update (v1.0, 2026-12-16; current v6.4.25)
 
 ReelForge ships a studio storyboard planner, kinetic typography, ASS
 motion graphics, a license-aware B-roll engine, a consent-first

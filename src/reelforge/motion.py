@@ -133,6 +133,10 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
         raise ValueError(f"decimals must be an integer 0-4: {decimals!r}")
     if not label.strip():
         raise ValueError("counter label must not be empty")
+    if len(label) > 80 or len(prefix) > 16 or len(suffix) > 16:
+        raise ValueError(
+            "counter label/prefix/suffix too long for the card "
+            "(80/16/16 chars)")
     cx, cy = width // 2, int(height * 0.30)
     steps = 30
     lines = [_header(width, height, "ReelForge counter")]
@@ -156,6 +160,8 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     _require_text(title, "chart title")
     if not title.strip():
         raise ValueError("chart title must not be empty")
+    if len(title) > 60:
+        raise ValueError("chart title too long for the plate (60 chars)")
     if not isinstance(items, (list, tuple)):
         raise ValueError(f"bar chart items must be a list: {items!r}")
     if not items:
@@ -207,6 +213,8 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     _require_text(text, "callout text")
     if not text.strip():
         raise ValueError("callout text must not be empty")
+    if len(text) > 80:
+        raise ValueError("callout text too long for the label (80 chars)")
     _timing(start, duration, width, height)
     if isinstance(x, bool) or isinstance(y, bool) \
             or not isinstance(x, (int, float)) \

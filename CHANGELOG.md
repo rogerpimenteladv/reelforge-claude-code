@@ -1,5 +1,38 @@
 # Changelog
 
+## 6.4.25
+
+- Audit loop (6 parallel fronts incl. CI; CI #62 green 7/7 and
+  publication clean at 6.4.24 — GitHub main = release = PyPI; the
+  other four fronts found 44 issues). Code: playlist/container
+  inputs (HLS/ffconcat disguised as .mp4) now blocked by a
+  protocol+format whitelist on every user `-i`, predictable
+  filter-script symlink write (random placeholder + mkstemp O_EXCL +
+  cleanup), PowerShell `&` for spaced executables, Windows invalid
+  chars/ADS/drive-relative names, atomic-media symlink race (private
+  0700 staging dir) and umask-respecting text writes, approval sheet
+  512-frame cap with staging (no half-new frames, stale frames
+  removed), caption clamp at cut edges, SRT markup/bidi escaping,
+  doctor Python/AAC/filter capabilities + broken faster-whisper
+  import, transcribe model allowlist + streaming caps, plan/render/
+  mix/tracking validation (video required, duration agreement,
+  caption file type, SFX target distinct from inputs, rotation-aware
+  crop, future detections), bounded regular-file JSON reads, retakes
+  linear sweep, WAV QA caps/block stats, voice plan setup commands,
+  b-roll scan symlink/caps + slot validation, cinema player plan
+  validation, MCP version negotiation + BrokenPipe, approval frame
+  URL rejection, scene seed and motion text caps. Dashboard v48:
+  scene-card plain click, B-roll×fit and mix-without-studio builder
+  warnings, scene search over displayed fields, pipeline/transcribe
+  claim qualifiers. Docs: benchmark star-refresh scope (doc +
+  generator), English-always and guarantee claims removed, PT doctor
+  step, dependency-free qualifiers, studio approval/QA steps, prompt
+  OS-neutral aliases, absolute-path Codex MCP everywhere. Plugin:
+  invalid YAML frontmatter quoted (11 files), install.sh venv-by-
+  prefix detection + ffmpeg-by-execution + quoted MCP paths, hook
+  `python -m reelforge` + failed-render silence, Setup check-mode
+  version+doctor, scoped Glob in agents. 439 tests.
+
 ## 6.4.24
 
 - CI fix for 6.4.23 (CI #61 red on all matrices): the new guard tests

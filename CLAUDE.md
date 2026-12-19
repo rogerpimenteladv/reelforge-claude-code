@@ -6,7 +6,8 @@ anything.
 
 ## What this project is
 
-- A dependency-free Python CLI (`src/reelforge/`) plus FFmpeg/FFprobe.
+- A zero-dependency-core Python CLI (`src/reelforge/`; optional
+  `[transcribe]`/`[tracking]` extras) plus FFmpeg/FFprobe.
 - Every edit decision is a file: transcript JSON → EDL JSON → ASS
   captions → FFmpeg filter graph → MP4. Nothing is hidden in a GUI.
 - The user edits by describing the outcome in Claude Code Desktop;
@@ -46,7 +47,9 @@ anything.
 
 ## Development rules
 
-- Python 3.11+, standard library only in `src/reelforge/`.
+- Python 3.11+, standard library only in the core of `src/reelforge/`;
+  optional extras (`[transcribe]`, `[tracking]`) stay isolated behind
+  lazy imports.
 - New behavior needs a test in `tests/`; run the suite with
   `python -m unittest discover -s tests` (a bare test run without
   `discover` finds no tests).

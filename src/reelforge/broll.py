@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import shutil
+import stat
 import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
@@ -18,6 +20,8 @@ from typing import Any, Iterable
 from .core import PRESETS, Word, group_words
 
 MEDIA_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".png", ".jpg", ".jpeg", ".webp"}
+MAX_CATALOG_ASSETS = 100_000
+MAX_SCAN_VISITED = 250_000
 STOPWORDS = {
     "a", "o", "e", "de", "do", "da", "em", "no", "na", "que", "para", "com",
     "um", "uma", "você", "voce", "se", "por", "ao", "os", "as", "the", "and",
@@ -48,24 +52,62 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
     if not root.is_dir():
         raise ValueError(f"b-roll folder is not a directory: {root}")
     assets: list[dict[str, Any]] = []
-    for path in sorted(root.rglob("*")):
-        if len(assets) > 100_000:
-            raise ValueError("b-roll catalog too large (cap 100000 assets)")
-        if path.suffix.lower() not in MEDIA_SUFFIXES or not path.is_file():
-            continue
+    # Iterative walk with a visited-entries cap: sorted(rglob("*"))
+    # materialized the whole tree (a hostile/huge folder hangs or OOMs
+    # before any cap fires) and followed symlinked assets/sidecars out
+    # of the catalog root. Symlinks are skipped, never cataloged.
+    max_visited = MAX_SCAN_VISITED
+    visited = 0
+    pending = [root]
+    media_paths: list[Path] = []
+    while pending:
+        folder = pending.pop()
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    visited += 1
+                    if visited > max_visited:
+                        raise ValueError(
+                            "b-roll folder too large to scan "
+                            f"(cap {max_visited} entries visited); "
+                            "point --folder at a smaller catalog")
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(Path(entry.path))
+                    elif entry.is_file(follow_symlinks=False) \
+                            and Path(entry.name).suffix.lower() \
+                            in MEDIA_SUFFIXES:
+                        if len(media_paths) >= MAX_CATALOG_ASSETS:
+                            raise ValueError(
+                                "b-roll catalog too large "
+                                f"(cap {MAX_CATALOG_ASSETS} assets)")
+                        media_paths.append(Path(entry.path))
+        except OSError:
+            if folder == root:
+                raise
+            continue  # unreadable subfolder: skip, keep cataloging
+    for path in sorted(media_paths):
         meta: dict[str, Any] = {}
         sidecar = path.with_suffix(path.suffix + ".json")
-        if sidecar.exists():
+        if os.path.lexists(sidecar):
             try:
-                if sidecar.stat().st_size > 1024 * 1024:
+                # Regular file only, never a link/fifo/device, and a
+                # bounded read (stat-then-read races a growing file).
+                info = sidecar.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    raise ValueError("sidecar is not a regular file")
+                with open(sidecar, "rb") as handle:
+                    raw_sidecar = handle.read(1024 * 1024 + 1)
+                if len(raw_sidecar) > 1024 * 1024:
                     raise ValueError("sidecar too large (>1 MiB)")
-                meta = json.loads(sidecar.read_text(encoding="utf-8-sig"))
+                meta = json.loads(raw_sidecar.decode("utf-8-sig"))
                 if not isinstance(meta, dict):
                     raise ValueError("sidecar is not a JSON object")
                 if not isinstance(meta.get("tags", []), list) \
                         or len(meta.get("tags", [])) > 1000:
                     raise ValueError("sidecar tags must be a list of strings")
-            except (ValueError, OSError, RecursionError):
+            except (ValueError, OSError, RecursionError, UnicodeDecodeError):
                 meta = {"sidecar_error": str(sidecar)}
         title = str(meta.get("title") or path.stem.replace("-", " ").replace("_", " "))
         tags = [str(t) for t in meta.get("tags", [])]
@@ -170,7 +212,8 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
 
 def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Path, *,
                         preset: str = "reels", fps: int = 30,
-                        mode: str | None = None) -> list[str]:
+                        mode: str | None = None,
+                        base_duration: float | None = None) -> list[str]:
     """FFmpeg command compositing planned B-roll over an edited base video.
 
     ``pip`` keeps the speaker full-frame with a rounded-corner-look inset;
@@ -190,6 +233,19 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     if not isinstance(plan, dict) or not isinstance(plan.get("slots", []), list):
         raise ValueError("b-roll plan must be an object with a slots list")
     width, height = PRESETS[preset]
+    # Base duration, when known (explicit arg wins over plan metadata),
+    # bounds every slot: an overlay past the end of the base video is a
+    # plan/video mismatch, not a render.
+    if base_duration is None:
+        base_duration = plan.get("base_duration", plan.get("duration"))
+    if base_duration is not None and (
+            isinstance(base_duration, bool)
+            or not isinstance(base_duration, (int, float))
+            or not math.isfinite(base_duration)
+            or not 0 < base_duration <= 7 * 24 * 3600):
+        raise ValueError(
+            f"b-roll base duration must be finite within (0, 7d]: "
+            f"{base_duration!r}")
     if len(plan.get("slots", [])) > 512:
         raise ValueError(
             f"b-roll plan has too many slots: {len(plan['slots'])} (cap 512)")
@@ -209,9 +265,20 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             raise ValueError(f"b-roll slot lacks numeric start/end: {raw_slot!r}") from error
         if isinstance(raw_slot["start"], bool) or isinstance(raw_slot["end"], bool) \
                 or not (math.isfinite(start) and math.isfinite(end)) \
-                or start < 0 or end <= start or end - start > 3600:
+                or start < 0 or start > 7 * 24 * 3600 \
+                or end <= start or end - start > 3600:
             raise ValueError(
-                f"b-roll slot must satisfy 0 <= start < end (finite, <=1h): {raw_slot!r}")
+                "b-roll slot must satisfy 0 <= start <= 7d < end "
+                f"(finite, <=1h long): {raw_slot!r}")
+        if base_duration is not None and end > float(base_duration) + 0.05:
+            raise ValueError(
+                f"b-roll slot ends at {end}s, beyond the base duration "
+                f"{base_duration}s; the plan does not match this video")
+        if slots and start < slots[-1]["end"]:
+            raise ValueError(
+                "b-roll slots must be chronological and non-overlapping: "
+                f"slot at {start}s overlaps the previous slot ending "
+                f"at {slots[-1]['end']}s")
         slot = {**raw_slot, "start": start, "end": end}
         slot_mode = mode or slot.get("mode", plan.get("mode", "pip"))
         if slot_mode not in {"pip", "fullscreen", "split"}:
@@ -219,9 +286,12 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 f"unknown b-roll mode {slot_mode!r}; use pip, fullscreen or split")
         slots.append(slot)
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    command = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-i", _safe(base)]
+    from .core import local_input_args
+    command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
+               *local_input_args(), "-i", _safe(base)]
     for slot in slots:
         slot_len = f"{slot['end'] - slot['start']:.3f}"
+        command += local_input_args()
         if Path(slot["asset"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
             command += ["-loop", "1", "-t", slot_len]
         else:

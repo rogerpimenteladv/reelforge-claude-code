@@ -1,6 +1,6 @@
 # ReelForge benchmark — feature checklist vs. adoption
 
-Checked 2026-12-16; star counts refreshed 2026-12-18 to match the ecosystem catalog snapshot. Feature cells = shipped + verifiable in the public repo/README on the check date; competitor unknowns count as missing and may understate them. Stars/adoption reported separately and never blended into the feature score. ReelForge leads this specific 20-item talking-head checklist; it does not lead adoption, community or ecosystem, and no blended 'best in the world' claim is made.
+Checked 2026-12-16; star counts for HyperFrames, video-shotcraft and OpenMotion refreshed 2026-12-18 to match the ecosystem catalog snapshot (the other counts remain the 2026-12-16 approximations). Feature cells = shipped + verifiable in the public repo/README on the check date; competitor unknowns count as missing and may understate them. Stars/adoption reported separately and never blended into the feature score. ReelForge leads this specific 20-item talking-head checklist; it does not lead adoption, community or ecosystem, and no blended 'best in the world' claim is made.
 
 | Project | Checklist | Prompt/scene library | Stars (adoption) |
 | --- | ---: | ---: | ---: |

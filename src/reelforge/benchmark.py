@@ -119,8 +119,10 @@ def benchmark_markdown() -> str:
     lines = [
         "# ReelForge benchmark — feature checklist vs. adoption",
         "",
-        f"Checked {report['checked']}; star counts refreshed 2026-12-18 "
-        f"to match the ecosystem catalog snapshot. {report['method']}",
+        f"Checked {report['checked']}; star counts for HyperFrames, "
+        "video-shotcraft and OpenMotion refreshed 2026-12-18 to match "
+        "the ecosystem catalog snapshot (the other counts remain the "
+        f"2026-12-16 approximations). {report['method']}",
         "",
         "| Project | Checklist | Prompt/scene library | Stars (adoption) |",
         "| --- | ---: | ---: | ---: |",

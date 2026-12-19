@@ -132,21 +132,29 @@ class FilterScriptTests(unittest.TestCase):
         self.assertNotIn("-filter_complex", cmd)
         self.assertLess(len(" ".join(cmd)), 32767)
         script = Path(cmd[cmd.index("-filter_complex_script") + 1])
-        # Dry-run/builder só nomeia o arquivo; a execução cria.
-        if script.exists():
-            script.unlink()
-        cmd = ffmpeg_tools.build_render_command(
-            "in.mp4", "out.mp4", segments=segments)
+        # Dry-run/builder só nomeia um placeholder aleatório; a execução
+        # materializa via mkstemp (O_EXCL, sem seguir symlink plantado),
+        # reescreve o argumento e apaga o arquivo depois do render.
         self.assertFalse(script.exists())
+        cmd2 = ffmpeg_tools.build_render_command(
+            "in.mp4", "out.mp4", segments=segments)
+        script2 = Path(cmd2[cmd2.index("-filter_complex_script") + 1])
+        self.assertNotEqual(script, script2)  # nome imprevisível
         # CI unit jobs have no FFmpeg: stub the PATH check too, the
         # point is script materialization, not a real render.
+        seen = {}
+        def fake_run(command, **kwargs):
+            real = Path(command[command.index("-filter_complex_script") + 1])
+            seen["path"] = real
+            seen["graph"] = real.read_text(encoding="utf-8")
         with mock.patch.object(ffmpeg_tools, "require_tool",
                                return_value="ffmpeg"), \
-                mock.patch.object(ffmpeg_tools.subprocess, "run") as run:
+                mock.patch.object(ffmpeg_tools.subprocess, "run",
+                                  side_effect=fake_run) as run:
             ffmpeg_tools.run_render(cmd)
-        self.assertTrue(script.is_file())
-        self.assertIn("concat=n=500", script.read_text(encoding="utf-8"))
         run.assert_called_once()
+        self.assertIn("concat=n=500", seen["graph"])
+        self.assertFalse(seen["path"].exists())  # apagado após o render
 
     def test_long_broll_and_mix_graphs_use_script(self):
         plan = {"slots": [{"asset": f"b{i}.mp4", "start": i * 3.0,
