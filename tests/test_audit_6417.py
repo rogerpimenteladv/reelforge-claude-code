@@ -72,7 +72,7 @@ class CodeAudit6417(unittest.TestCase):
     def test_dash_output_is_safe(self):
         self.assertEqual(build_render_command("v.mp4", "-dash.mp4")[-1], "./-dash.mp4")
         self.assertEqual(build_mix_command("v.mp4", "-o.mp4")[-1], "./-o.mp4")
-        self.assertEqual(build_broll_command("b.mp4", {"slots": []}, "-o.mp4")[-1], "./-o.mp4")
+        self.assertEqual(build_broll_command("b.mp4", {"slots": [{"start": 0, "end": 2, "asset": "a.mp4"}]}, "-o.mp4")[-1], "./-o.mp4")
 
     def test_powershell_quoting_neutralizes_subexpression(self):
         import os
@@ -109,7 +109,7 @@ class CodeAudit6417(unittest.TestCase):
 
     def test_slugify_ptbr_and_broll_base_normalized(self):
         self.assertEqual(slugify("Vídeo Ação Jurídica"), "video-acao-juridica")
-        cmd = build_broll_command("b.mp4", {"slots": []}, "o.mp4", preset="reels")
+        cmd = build_broll_command("b.mp4", {"slots": [{"start": 0, "end": 2, "asset": "a.mp4"}]}, "o.mp4", preset="reels")
         self.assertIn("scale=1080:1920", cmd[cmd.index("-filter_complex") + 1])
 
 

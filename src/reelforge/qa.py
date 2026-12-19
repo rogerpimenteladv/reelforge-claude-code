@@ -37,6 +37,11 @@ def self_check(*, edl: dict[str, Any] | None = None,
     checks = []
 
     def add(name, ok, detail):
+        # Detail is evidence, not a dump: a forged analysis hook of
+        # megabytes must not echo whole into the QA report/JSON.
+        detail = str(detail)
+        if len(detail) > 500:
+            detail = detail[:500].rstrip() + " …[truncated]"
         checks.append({"check": name, "pass": bool(ok), "detail": detail})
 
     if edl is not None:

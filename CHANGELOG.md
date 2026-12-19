@@ -1,5 +1,36 @@
 # Changelog
 
+## 6.4.35
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.34 — main =
+  release = PyPI = Pages, verified live; docs clean; CI #71 red, same
+  known cause: hardened local workflows cannot be pushed through the
+  GitHub integration (no workflows permission) while guard tests
+  require them on the remote; Publish #39 green; dependabot #6/#7/#8
+  open). Code 9: short audio no longer fails/discards renders (apad +
+  atrim duration matching in render/tracking/mix/broll; verify only
+  rejects audio longer than video), broll render refuses zero matched
+  assets and warns on partial matches, Windows command-line ceiling
+  (~30k) in every builder, hook_first_3s/QA detail capped, voice
+  provider_plan NFC/NFD + hardlink collision, motion geometry fits
+  small canvases (lower-third scales, callout label clamped), tracking
+  detect --dry-run validates the source, preview time capped at 7
+  days, forged boolean flags and cue_sheet types rejected. Dashboard
+  4: SEO chapters text matches 6.4.34 behaviour (first at 00:00,
+  omitted when not YouTube-valid), builder agent prompt truly mirrors
+  the command blocks (retakes before captions/studio, clean EDL for
+  captions/studio/kinetic/broll/approval/QA/SEO, --studio in QA/mix),
+  QA card no longer claims licence/AI-label/safe-zone/probe checks,
+  MCP card sentence fixed. Plugin 7: install.sh profile order (brew
+  shellenv before scripts export, wrong order repaired), pip
+  unpinned-latest fallback only when OUR pin is missing (not a
+  dependency without a wheel), PIP_TARGET/PIP_PREFIX/PIP_ROOT
+  neutralized in all three installers, QA hook fires after
+  then/do/else/{/! and --dry-run is a token not a substring,
+  render-example always synthesizes fresh in work/ and warns before
+  overwriting output, duplicate Git INCOMPLETE item removed, onboard
+  drops unused Edit(work/**) pre-approval. Guards
+  tests/test_audit_6435_{code,dashboard,plugin}.py; 884 tests.
 ## 6.4.34
 
 - Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.33

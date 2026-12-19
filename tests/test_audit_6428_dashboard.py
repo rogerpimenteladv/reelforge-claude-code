@@ -68,7 +68,7 @@ class Dashboard6428(unittest.TestCase):
         self.assertEqual(DASH.count(PROV), 7)
 
     def test_codex_own_project_route(self):
-        self.assertIn("sem copiar comando no clone; no seu próprio projeto, copie "
+        self.assertIn("sem copiar nada no clone; no seu próprio projeto, copie "
                       "<code>AGENTS.md</code> + <code>CLAUDE.md</code>", DASH)
         self.assertIn("No seu próprio projeto (sem abrir o clone)", DASH)
         self.assertEqual(

@@ -36,7 +36,7 @@ class Audit6430Dashboard(unittest.TestCase):
 
     def test_claim_qualifiers(self):
         self.assertIn("catálogo de 2026-12-18", HTML)
-        self.assertIn("palavra após os 20s", HTML)  # v6.4.32
+        self.assertIn("o primeiro em 00:00", HTML)  # v6.4.35 supersedes v6.4.32
         self.assertIn("se o pipx já estiver instalado", HTML)
 
 

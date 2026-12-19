@@ -376,6 +376,8 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                                  preset: str = "reels", fps: int = 30,
                                   has_audio: bool = True,
                                  duration: float | None = None) -> list[str]:
+    if not isinstance(has_audio, bool):
+        raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
@@ -395,13 +397,14 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
             or not _finite(duration) or not 0 < duration <= 7 * 24 * 3600):
         raise ValueError(f"tracking duration must be finite within (0, 7d]: {duration!r}")
     if has_audio:
-        # loudnorm pads ~0.1s: trim back to the picture duration, as
-        # render/mix already do, or audio outlives video.
-        trim = (f",atrim=0:{float(duration):.3f},asetpts=PTS-STARTPTS"
-                if duration else "")
+        # apad+atrim match audio to the picture: a short track is
+        # padded, loudnorm/overlong audio is trimmed back.
+        trim = (f",apad,atrim=0:{float(duration):.3f},"
+                "asetpts=PTS-STARTPTS" if duration else "")
         graph += (";[0:a]aresample=48000,"
                   f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000{trim}[aout]")
-    from .core import filter_complex_args, local_input_args
+    from .core import (check_command_length, filter_complex_args,
+                       local_input_args)
     # Validate paths BEFORE registering a filter script: a refusal
     # after registration would leak the registry entry/graph.
     safe_source, safe_output = _safe(source), _safe(output)
@@ -412,7 +415,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-movflags", "+faststart", safe_output]
-    return command
+    return check_command_length(command, label="tracking command")
 
 
 def callout_anchor(detection: dict[str, float], *, source_width: int,

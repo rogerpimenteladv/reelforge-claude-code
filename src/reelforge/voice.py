@@ -17,6 +17,7 @@ import re
 import shlex
 import stat
 import sys
+import unicodedata
 import wave
 from array import array
 from collections import Counter
@@ -322,6 +323,10 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # Join uses stream copy of WAV chunks: a .mp3/.m4a target would hold
     # WAV data under the wrong extension.
     validate_output_extension(output, {".wav"}, label="voice output")
+    if len(sample) > 29_000 or len(output) > 29_000:
+        raise ValueError(
+            "voice plan command exceeds the Windows command-line "
+            "limit (~32767 chars); shorten sample/output paths")
     if not isinstance(language, str) or not re.fullmatch(
             r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", language or ""):
         raise ValueError(
@@ -340,20 +345,44 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # chunks: an output that IS one of those chunks (or the list file,
     # or the sample) would be overwritten/truncated by its own join.
     # normcase: NTFS/APFS are case-insensitive, so Voice.WAV vs
-    # voice.wav is the same file even before it exists.
-    _out = os.path.normcase(str(Path(output).resolve())).casefold()
-    _reserved = {os.path.normcase(
-        str(Path(f"work/voice-{c['index']:03d}.wav").resolve())).casefold()
-        for c in chunks}
-    _reserved.add(os.path.normcase(
-        str(Path("work/voice-list.txt").resolve())).casefold())
-    _reserved.add(os.path.normcase(
-        str(Path(sample).resolve())).casefold())
+    # voice.wav is the same file even before it exists. NFC too:
+    # APFS/NTFS treat NFC "é" and NFD "e+combining acute" as the
+    # same name, so an NFD-spelled output would overwrite an NFC
+    # sample (and vice versa) while string-compare saw no clash.
+    def _key(path: str) -> str:
+        return unicodedata.normalize(
+            "NFC", os.path.normcase(
+                str(Path(path).resolve()))).casefold()
+
+    _out = _key(output)
+    _reserved_paths = [f"work/voice-{c['index']:03d}.wav"
+                       for c in chunks]
+    _reserved_paths += ["work/voice-list.txt", sample]
+    _reserved = {_key(path) for path in _reserved_paths}
     if _out in _reserved:
         raise ValueError(
             f"voice output {output!r} collides with a synthesis chunk, "
             "the join list or the sample; choose another output path")
-    sample_exists = Path(sample).is_file()
+    # Hardlink alias: a different name for the SAME inode as the
+    # sample/chunk/list passes every string compare, then the join
+    # truncates the sample through its alias. samefile is the only
+    # check that sees it (both must exist).
+    if Path(output).exists():
+        for _path in _reserved_paths:
+            try:
+                _same = Path(_path).exists() and os.path.samefile(
+                    output, _path)
+            except OSError:
+                _same = False
+            if _same:
+                raise ValueError(
+                    f"voice output {output!r} is the same file "
+                    f"(hardlink) as {_path!r}; choose another "
+                    "output path")
+    try:
+        sample_exists = Path(sample).is_file()
+    except OSError:
+        sample_exists = False
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,
         "output": output, "chunks": chunks,
@@ -451,6 +480,15 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "Run setup_commands first (creates work/ and the output folder "
         "and writes work/voice-list.txt), then commands, then "
         "join_command.")
+    # Paste-commands obey the same Windows ceiling as argv builders:
+    # a 31k-char sample/output path must fail at plan time, not when
+    # pasted into PowerShell on Windows.
+    for _cmd in [*plan.get("commands", []), plan["join_command"],
+                 *windows_setup, *posix_setup]:
+        if len(_cmd) > 30_000:
+            raise ValueError(
+                "voice plan command exceeds the Windows command-line "
+                "limit (~32767 chars); shorten sample/output paths")
     return plan
 
 

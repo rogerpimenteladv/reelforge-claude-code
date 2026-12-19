@@ -222,8 +222,9 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                 self.assertIn(f'"{var}"', text, rel)
             self.assertEqual(
                 text.count(
-                    '@("PIP_REQUIRE_VIRTUALENV", "PIP_USER", '
-                    '"PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")'),
+                    '@("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", '
+                    '"PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", '
+                    '"PYTHONHOME", "PYTHONPATH")'),
                 2, rel)
         ps = read("install.ps1")
         # Cleared before the first Python probe, not just before pip.
@@ -261,8 +262,10 @@ class PipFallbackOnlyVersionMissingTest(unittest.TestCase):
     def test_install_sh_classification(self):
         sh = read("install.sh")
         self.assertIn("pip_version_missing()", sh)
-        self.assertIn('"No matching distribution found"', sh)
-        self.assertIn('"Could not find a version that satisfies"', sh)
+        self.assertIn('"No matching distribution found for '
+                      'reelforge-claude-code"', sh)
+        self.assertIn('"Could not find a version that satisfies the '
+                      'requirement reelforge-claude-code"', sh)
         # Latest is tried only inside a version-missing branch.
         self.assertRegex(
             sh, r"elif pip_version_missing; then\s*\n"
@@ -282,8 +285,14 @@ class PipFallbackOnlyVersionMissingTest(unittest.TestCase):
         start = sh.index("pip_version_missing() {")
         fn = sh[start:sh.index("\n}\n", start) + 3]
         for output, want in (
-                ("ERROR: No matching distribution found for x==1", 0),
-                ("ERROR: Could not find a version that satisfies x", 0),
+                ("ERROR: No matching distribution found for "
+                 "reelforge-claude-code[transcribe]==6.4.35", 0),
+                ("ERROR: Could not find a version that satisfies the "
+                 "requirement reelforge-claude-code==6.4.35", 0),
+                # A dependency without a wheel names the dependency:
+                # NOT a missing pin, no unpinned-latest fallback.
+                ("ERROR: No matching distribution found for "
+                 "faster-whisper==1.0", 1),
                 ("ERROR: 401 Unauthorized", 1),
                 ("ERROR: Failed to establish a new connection", 1)):
             out = subprocess.run(
@@ -297,7 +306,8 @@ class PipFallbackOnlyVersionMissingTest(unittest.TestCase):
         self.assertIn("function Invoke-PipInstall($spec)", ps)
         self.assertIn("2>&1", ps)
         self.assertIn("function Test-PipVersionMissing($result)", ps)
-        self.assertIn('"No matching distribution found"', ps)
+        self.assertIn('"No matching distribution found for '
+                      'reelforge-claude-code', ps)
         self.assertRegex(
             ps, r"elseif \(Test-PipVersionMissing \$pipResult\) \{")
         self.assertRegex(

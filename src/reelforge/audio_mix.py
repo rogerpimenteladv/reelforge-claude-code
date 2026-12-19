@@ -50,8 +50,11 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
     validate_output_extension(output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
                               label="sfx output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    return [ffmpeg, "-nostdin", "-hide_banner", "-y", "-f", "lavfi", "-i", SFX_RECIPES[kind],
-            "-ar", "48000", _safe(output)]
+    from .core import check_command_length
+    return check_command_length(
+        [ffmpeg, "-nostdin", "-hide_banner", "-y", "-f", "lavfi", "-i",
+         SFX_RECIPES[kind], "-ar", "48000", _safe(output)],
+        label="synth-sfx command")
 
 
 def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -71,7 +74,17 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(scene, dict) or "start" not in scene or "index" not in scene:
             raise ValueError(f"studio scene lacks start/index: {scene!r}")
         _number("scene start", scene["start"], 0, 7 * 24 * 3600)
-        label = str(scene.get("sfx", "")).lower()
+        if isinstance(scene["index"], bool) \
+                or not isinstance(scene["index"], int) \
+                or scene["index"] < 0:
+            raise ValueError(
+                f"studio scene index must be an integer >= 0: "
+                f"{scene['index']!r}")
+        if "sfx" in scene and scene["sfx"] is not None \
+                and not isinstance(scene["sfx"], str):
+            raise ValueError(
+                f"studio scene sfx must be a string: {scene['sfx']!r}")
+        label = str(scene.get("sfx") or "").lower()
         for needle, kind in mapping:
             if needle in label:
                 cues.append({"at": scene["start"], "kind": kind,
@@ -90,6 +103,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                       has_audio: bool = True,
                       duration: float | None = None) -> list[str]:
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
+    if not isinstance(has_audio, bool):
+        raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="mix output")
@@ -184,7 +199,9 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     # video duration so the mix never outlives the picture.
     loud = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
     if duration is not None:
-        loud += f",atrim=0:{duration:.3f},asetpts=PTS-STARTPTS"
+        # apad first: voice/music ending before the picture must
+        # still produce audio matched to the video duration.
+        loud += f",apad,atrim=0:{duration:.3f},asetpts=PTS-STARTPTS"
     if len(mix_labels) == 1:
         parts.append(f"{mix_labels[0]}{loud}[aout]")
     else:
@@ -197,7 +214,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     if not has_audio:
         # Looping music must never outlive the (silent) base video.
         command += ["-shortest"] if duration is None else ["-t", f"{duration:.3f}"]
-    from .core import discard_filter_scripts, filter_complex_args
+    from .core import check_command_length, filter_complex_args
     # Validate the output BEFORE registering a filter script, and
     # unregister it if the length check refuses the command: a
     # refused build must not leak registry entries/graphs.
@@ -205,10 +222,4 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     command += [*filter_complex_args(graph), "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", safe_output]
-    if sum(len(arg) + 3 for arg in command) > 30000:
-        discard_filter_scripts(command)
-        raise ValueError(
-            "mix command exceeds the Windows command-line limit "
-            "(~32767 chars) with this many cues/paths; reduce cues "
-            "or split the mix")
-    return command
+    return check_command_length(command, label="mix command")

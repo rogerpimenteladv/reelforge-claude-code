@@ -60,7 +60,7 @@ class NostdinTests(unittest.TestCase):
             ffmpeg_tools.preview_command("in.mp4", "f.png", at_seconds=1),
             audio_mix.synth_sfx_command("pop", "pop.wav"),
             audio_mix.build_mix_command("v.mp4", "o.mp4", music="m.mp3"),
-            broll.build_broll_command("base.mp4", {"slots": []}, "o.mp4"),
+            broll.build_broll_command("base.mp4", {"slots": [{"start": 0, "end": 2, "asset": "a.mp4"}]}, "o.mp4"),
             tracking.build_tracked_render_command(
                 "in.mp4", "o.mp4",
                 tracking.crop_path(

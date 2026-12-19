@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.34</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.35</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -152,14 +152,15 @@ class Audit6431Dashboard(unittest.TestCase):
     def test_builder_prompt_conditional_clauses(self):
         # tracking: render source + clean EDL for captions/QA/SEO
         self.assertIn('if(track)exec.push("com tracking, o render usa '
-                      'work/source.mp4 como fonte e captions/QA/SEO usam '
+                      'work/source.mp4 como fonte e '
+                      'captions/studio/kinetic/broll/approval/QA/SEO usam '
                       'work/edl-clean.json', HTML)
         # QA: --caption-size from the style map (hoisted to build scope)
         self.assertEqual(HTML.count("const CAPSIZE={"), 1)
         self.assertLess(HTML.index("const CAPSIZE={"),
                         HTML.index('$("#agentPrompt")'))
         self.assertIn("if(qa)exec.push(`passe --caption-size "
-                      "${CAPSIZE[st]||64} no reelforge qa", HTML)
+                      "${CAPSIZE[st]||64}${studio?", HTML)
         # kinetic: explicit --style impact, matching the command block
         self.assertIn('exec.push("gere kinetic typography com '
                       '--style impact (work/kinetic.ass', HTML)
@@ -257,8 +258,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.34</b>', HTML)  # bumped by orchestrator each round
-        self.assertIn('(repo 6.4.34)', HTML)
+        self.assertIn('<b>6.4.35</b>', HTML)  # bumped by orchestrator each round
+        self.assertIn('(repo 6.4.35)', HTML)
 
 
 if __name__ == "__main__":

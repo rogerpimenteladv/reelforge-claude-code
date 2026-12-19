@@ -39,6 +39,7 @@ from .core import (
     finite_float,
     local_input_args,
     read_bounded_text,
+    require_regular_file,
     validate_local_path,
     validate_output_extension,
     validate_windows_output_path,
@@ -222,9 +223,13 @@ def _verify_video_output(output: object) -> dict:
     info = probe(output)
     audio_dur = info.get("audio_duration")
     if info.get("has_audio") and audio_dur:
-        # Loudnorm padding must not leave audio outliving the picture.
-        if abs(finite_float(audio_dur, field="audio_duration")
-               - _video_duration(info)) > 0.25:
+        # Loudnorm padding must not leave audio outliving the
+        # picture. Audio SHORTER than video is not a failure: a
+        # source whose track ends early (or a silent tail) is a
+        # playable render — builders apad+atrim to match durations,
+        # and verify must never discard a good output for it.
+        if finite_float(audio_dur, field="audio_duration") \
+                - _video_duration(info) > 0.25:
             raise ValueError(
                 f"render audio ({audio_dur}s) and video "
                 f"({_video_duration(info)}s) durations diverge: {output}")
@@ -782,8 +787,9 @@ def cmd_preview(args: argparse.Namespace) -> int:
     times = []
     for raw in raw_times:
         at = _parse_finite(raw, field="preview time")
-        if at < 0:
-            raise ValueError(f"preview time must be >= 0: {raw!r}")
+        if at < 0 or at > 7 * 24 * 3600:
+            raise ValueError(
+                f"preview time must be within 0-7d: {raw!r}")
         if duration and at >= duration:
             raise ValueError(f"preview time {at}s is beyond the video duration {duration}s")
         times.append(at)
@@ -1141,10 +1147,18 @@ def cmd_broll(args: argparse.Namespace) -> int:
                     f"b-roll slot ends at {slot['end']}s, beyond the base "
                     f"duration {base_duration}s; the plan does not "
                     "match this video")
+    _slots = plan.get("slots", [])
+    _unmatched = sum(1 for slot in _slots if not slot.get("asset"))
+    if _unmatched and len(_slots) > _unmatched:
+        print(f"warning: {_unmatched} of {len(_slots)} b-roll slots "
+              "have no asset and will render without B-roll",
+              file=sys.stderr)
     command = broll_mod.build_broll_command(
         args.base, plan, args.output, preset=args.preset, mode=args.mode,
         base_duration=(_video_duration(base_info) or None)
-        if base_info is not None else None)
+        if base_info is not None else None,
+        has_audio=(bool(base_info.get("has_audio"))
+                   if base_info is not None else None))
     if args.dry_run:
         print(_quote_cmd(command))
         return 0
@@ -1277,6 +1291,11 @@ def cmd_tracking(args: argparse.Namespace) -> int:
                        "-o work/detections.json")
         _check_distinct(args.source, args.output)
         if args.dry_run:
+            # Dry-run is not a false-success: a URL/protocol source
+            # or a missing/non-regular file must fail here, before
+            # the reassuring print (same checks detect_faces_opencv
+            # runs first on the real path).
+            require_regular_file(args.source, label="tracking source")
             print(f"dry-run: would detect faces in {args.source} "
                   f"(local OpenCV Haar, boxes only) -> "
                   f"{args.output or 'stdout'}")

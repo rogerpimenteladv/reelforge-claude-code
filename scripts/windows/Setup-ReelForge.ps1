@@ -135,7 +135,7 @@ function Get-PythonVersion($exe) {
 # restore them exactly (unset stays unset) (throw paths included, via the finally below).
 function Clear-InstallerPipEnv {
     $saved = @{}
-    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -147,7 +147,7 @@ function Clear-InstallerPipEnv {
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {

@@ -17,7 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .core import (PRESETS, Segment, cleanup_filter_scripts,
+from .core import (PRESETS, Segment, check_command_length,
+                   cleanup_filter_scripts,
                    filter_complex_args, finite_float, local_input_args,
                    materialize_filter_scripts, validate_local_path,
                    validate_output_extension, validate_windows_output_path)
@@ -281,6 +282,11 @@ def build_filter_graph(
     grade_filter: str = "",
 ) -> str:
     """Build the complete filter_complex graph for one render."""
+    for _flag, _value in (("progress_bar", progress_bar),
+                          ("has_audio", has_audio),
+                          ("loudnorm", loudnorm)):
+        if not isinstance(_value, bool):
+            raise ValueError(f"{_flag} must be a boolean: {_value!r}")
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if not isinstance(fit, str) or fit not in {"cover", "contain", "blur"}:
@@ -456,12 +462,15 @@ def build_filter_graph(
     if has_audio:
         audio_chain = f"{audio_in}aresample=48000"
         if loudnorm:
-            # loudnorm upsamples to 192 kHz and pads: resample back and
-            # trim to the edited duration or the audio outlives the video.
+            # loudnorm upsamples to 192 kHz and pads: resample back.
             audio_chain += ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
-            if edited_duration:
-                audio_chain += (f",atrim=0:{edited_duration:.3f},"
-                                "asetpts=PTS-STARTPTS")
+        if edited_duration:
+            # Match durations exactly: apad fills a source whose
+            # audio track ends before the picture (short-audio
+            # renders used to fail post-render verify and discard
+            # the output), atrim cuts loudnorm/overlong audio.
+            audio_chain += (f",apad,atrim=0:{edited_duration:.3f},"
+                            "asetpts=PTS-STARTPTS")
         audio_chain += "[aout]"
         parts.append(audio_chain)
     return ";".join(parts)
@@ -531,7 +540,7 @@ def build_render_command(
         "+faststart",
         safe_output,
     ]
-    return command
+    return check_command_length(command, label="render command")
 
 
 def _with_nostdin(command: list[str]) -> list[str]:
@@ -657,6 +666,7 @@ def run_render(command: list[str], output: str | Path | None = None,
             "run_render only runs FFmpeg commands; refusing "
             f"{command[0] if command else command!r}")
     require_tool("ffmpeg")
+    check_command_length(command, label="ffmpeg command")
     if output is None:
         cmd = materialize_filter_scripts(_with_nostdin(command))
         try:
@@ -681,7 +691,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     validate_local_path(source, label="extract-audio source")
     validate_output_extension(output, {".wav"}, label="extract-audio output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    return [
+    command = [
         ffmpeg,
         "-nostdin",
         "-hide_banner",
@@ -696,6 +706,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
         "16000",
         _safe_output_path(output),
     ]
+    return check_command_length(command, label="extract-audio command")
 
 
 def preview_command(
@@ -716,9 +727,12 @@ def preview_command(
     if isinstance(at_seconds, bool) \
             or not isinstance(at_seconds, (int, float)):
         raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
+    if not isinstance(safe_zones, bool):
+        raise ValueError(f"safe_zones must be a boolean: {safe_zones!r}")
     at_seconds = finite_float(at_seconds, field="preview time")
-    if at_seconds < 0:
-        raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
+    if at_seconds < 0 or at_seconds > 7 * 24 * 3600:
+        raise ValueError(
+            f"preview time must be finite within 0-7d: {at_seconds!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
         ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
@@ -734,4 +748,4 @@ def preview_command(
             "drawbox=x=0:y=ih*0.78:w=iw:h=4:color=yellow@0.9:t=fill",
         ]
     command.append(_safe_output_path(output))
-    return command
+    return check_command_length(command, label="preview command")

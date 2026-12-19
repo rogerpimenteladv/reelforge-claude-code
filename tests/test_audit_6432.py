@@ -122,7 +122,7 @@ class SurfaceGuards(unittest.TestCase):
     def test_dashboard_fixes(self):
         html = read("docs/index.html")
         self.assertIn("detect/plan geram JSON revisável", html)
-        self.assertIn("palavra após os 20s", html)
+        self.assertIn("o primeiro em 00:00", html)
         self.assertIn("catálogo de 2026-12-18", html)
         self.assertIn("copyFeedback", html)
 

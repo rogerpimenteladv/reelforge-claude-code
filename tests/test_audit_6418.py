@@ -201,10 +201,11 @@ class DryRunAndFlagsTests(unittest.TestCase):
 
     def test_tracking_detect_dry_run_executes_nothing(self):
         out = self.tmp / "d.json"
+        (self.tmp / "in.mp4").write_bytes(b"\x00" * 16)
         with mock.patch.object(cli.tracking_mod, "detect_faces_opencv",
                                side_effect=AssertionError("executed!")):
             code, stdout, _ = run_main(
-                ["tracking", "detect", "--source", "in.mp4",
+                ["tracking", "detect", "--source", str(self.tmp / "in.mp4"),
                  "-o", str(out), "--dry-run"])
         self.assertEqual(code, 0); self.assertFalse(out.exists())
         self.assertIn("dry-run", stdout)

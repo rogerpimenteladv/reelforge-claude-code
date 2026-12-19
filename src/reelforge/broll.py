@@ -17,6 +17,7 @@ import shutil
 import stat
 import sys
 import unicodedata
+import warnings
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -427,13 +428,16 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
 def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Path, *,
                         preset: str = "reels", fps: int = 30,
                         mode: str | None = None,
-                        base_duration: float | None = None) -> list[str]:
+                        base_duration: float | None = None,
+                        has_audio: bool | None = None) -> list[str]:
     """FFmpeg command compositing planned B-roll over an edited base video.
 
     ``pip`` keeps the speaker full-frame with a rounded-corner-look inset;
     ``fullscreen`` covers the frame during the slot; ``split`` stacks B-roll
     on top and speaker below. Audio always comes from the base.
     """
+    if has_audio is not None and not isinstance(has_audio, bool):
+        raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
     if mode is not None and (not isinstance(mode, str)
                              or mode not in {"pip", "fullscreen", "split"}):
         raise ValueError("mode must be pip, fullscreen or split")
@@ -505,6 +509,20 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             raise ValueError(
                 f"unknown b-roll mode {slot_mode!r}; use pip, fullscreen or split")
         slots.append(slot)
+    total_slots = len(plan.get("slots", []))
+    unmatched = total_slots - len(slots)
+    if not slots:
+        # False success: compositing nothing and calling it a
+        # B-roll render hides a plan/catalog mismatch.
+        raise ValueError(
+            f"b-roll render has no slot with an asset "
+            f"({unmatched} of {total_slots} slots unmatched); "
+            "add assets to the catalog/plan or re-run broll plan")
+    if unmatched:
+        warnings.warn(
+            f"{unmatched} of {total_slots} b-roll slots have no "
+            "asset and will render without B-roll",
+            UserWarning, stacklevel=2)
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     from .core import local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
@@ -564,20 +582,24 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             )
             current = nxt
         graph = ";".join(parts)
-    from .core import discard_filter_scripts, filter_complex_args
+    # Audio matched to picture: when the base is known to have
+    # audio and its duration, apad+atrim pads a short track to the
+    # video duration (and trims an overlong one). Unknown/silent
+    # bases keep the optional 0:a? map so they still render.
+    audio_map = "0:a?"
+    if has_audio and base_duration is not None:
+        graph += (f";[0:a]aresample=48000,apad,"
+                  f"atrim=0:{float(base_duration):.3f},"
+                  "asetpts=PTS-STARTPTS[aout]")
+        audio_map = "[aout]"
+    from .core import check_command_length, filter_complex_args
     # Validate the output BEFORE registering a filter script, and
     # unregister it if the length check refuses the command: a
     # refused build must not leak registry entries/graphs.
     safe_output = _safe(output)
     command += [
-        *filter_complex_args(graph), "-map", "[vout]", "-map", "0:a?",
+        *filter_complex_args(graph), "-map", "[vout]", "-map", audio_map,
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", safe_output,
     ]
-    if sum(len(arg) + 3 for arg in command) > 30000:
-        discard_filter_scripts(command)
-        raise ValueError(
-            "b-roll command exceeds the Windows command-line limit "
-            "(~32767 chars) with this many slots/paths; split the "
-            "plan or reduce slots")
-    return command
+    return check_command_length(command, label="b-roll command")

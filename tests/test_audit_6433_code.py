@@ -82,7 +82,7 @@ class LongWordFitTest(unittest.TestCase):
                              1080 - 80 + 1)
         dialogue = next(line for line in callout_ass("A" * 40).splitlines()
                         if "A" * 40 in line)
-        self.assertLess(_fs_of(dialogue), 38)
+        self.assertLessEqual(_fs_of(dialogue), 38)  # v6.4.35: centre clamped, 38 fits
 
 
 class FilterScriptLeakTest(unittest.TestCase):

@@ -189,7 +189,7 @@ class MixAndBrollTests(unittest.TestCase):
 class LoudnormDurationTests(unittest.TestCase):
     def test_loudnorm_resampled_and_trimmed_everywhere(self):
         graph = ffmpeg_tools.build_filter_graph(edited_duration=12.0)
-        self.assertIn("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+        self.assertIn("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad,"
                       "atrim=0:12.000", graph)
         command = audio_mix.build_mix_command("v.mp4", "o.mp4",
                                               music="m.mp3", duration=9)

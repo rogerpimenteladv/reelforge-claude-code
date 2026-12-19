@@ -106,6 +106,12 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     if len(name) > 60 or len(role) > 80:
         raise ValueError("lower-third name/role too long for the plate (60/80 chars)")
     x = int(width * 0.08)
+    # Plate scales with canvas width: fixed 720px ran off-canvas
+    # on small widths (360px canvas: x=28 + 720 > 360).
+    plate_w = max(80, min(720, width - x - int(width * 0.04)))
+    slant = min(30, plate_w // 10)
+    slide = plate_w + 20
+    text_avail = max(40, plate_w - 80)
     # Plate is 150px tall: at 0.68h it ends at 0.68h+150, inside
     # the bottom-22% platform UI zone on square/youtube heights
     # (1080: ends 884 > 842 = 0.78h). Anchor so the plate bottom
@@ -115,21 +121,21 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     lines = [_header(width, height, "ReelForge lower third")]
     # Gold rule + dark plate as vector drawings, moved with \move.
     plate = (r"{\an7\p1\c" + DARK + r"\bord0\shad0"
-             rf"\move({x-700},{y},{x},{y},0,450)}}"
-             r"m 0 0 l 720 0 l 690 150 l 0 150")
+             rf"\move({x-slide},{y},{x},{y},0,450)}}"
+             rf"m 0 0 l {plate_w} 0 l {plate_w-slant} 150 l 0 150")
     rule = (r"{\an7\p1\c" + GOLD + r"\bord0\shad0"
-            rf"\move({x-700},{y},{x},{y},0,450)}}"
+            rf"\move({x-slide},{y},{x},{y},0,450)}}"
             r"m 0 0 l 14 0 l 14 150 l 0 150")
     lines.append(_event(1, start, end, "Motion", plate))
     lines.append(_event(2, start, end, "Motion", rule))
-    name_fs = _fit_fs(name, 64, 640)
+    name_fs = _fit_fs(name, 64, text_avail)
     lines.append(_event(3, start, end, "Motion",
-                        rf"{{\an7\move({x-660},{y+18},{x+40},{y+18},0,450)\fad(250,250)\fs{name_fs}}}"
+                        rf"{{\an7\move({x+40-slide},{y+18},{x+40},{y+18},0,450)\fad(250,250)\fs{name_fs}}}"
                         + _esc(name.upper())))
     if role:
-        role_fs = _fit_fs(role, 38, 640, factor=0.55)
+        role_fs = _fit_fs(role, 38, text_avail, factor=0.55)
         lines.append(_event(3, start, end, "MotionSmall",
-                            rf"{{\an7\move({x-660},{y+92},{x+40},{y+92},0,520)\fad(350,250)\c{GOLD}\fs{role_fs}}}"
+                            rf"{{\an7\move({x+40-slide},{y+92},{x+40},{y+92},0,520)\fad(350,250)\c{GOLD}\fs{role_fs}}}"
                             + _esc(role)))
     return "\n".join(lines) + "\n"
 
@@ -256,14 +262,22 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     from .core import _wrap_ass_lines
     callout_text = _wrap_ass_lines(
         text.upper(), max_chars=28, max_lines=3, label="callout text")
-    # A single long word survives wrapping whole; shrink so the
-    # longest line fits between the label centre and the nearer edge.
-    longest = max(len(line) for line in text.upper().split())
-    longest = max(longest, min(len(text), 28))
-    avail = max(1.0, 2 * min(cx, width - cx) - 40)
+    # Longest wrapped line drives the fit; shrink to usable width,
+    # then CLAMP the label centre inside the canvas: at x=0/1 or y
+    # near the bottom a label centred on the anchor rendered half
+    # off-canvas / inside the platform UI zone.
+    longest = max(len(line) for line in callout_text.split("\\N"))
+    avail = max(40.0, width - 40)
     callout_fs = _fit_fs("x" * longest, 38, avail, factor=0.55)
+    label_w = longest * 0.55 * callout_fs
+    label_x = int(min(max(cx, label_w / 2 + 10),
+                      max(label_w / 2 + 10, width - label_w / 2 - 10)))
+    label_y = cy + 130
+    if label_y > height * 0.78:
+        label_y = cy - 130
+    label_y = int(min(max(label_y, 40), max(40, height - 40)))
     lines.append(_event(4, start, start + duration, "MotionSmall",
-                        rf"{{\an5\pos({cx},{cy + 130})\fad(250,250)\bord3\fs{callout_fs}}}" + callout_text))
+                        rf"{{\an5\pos({label_x},{label_y})\fad(250,250)\bord3\fs{callout_fs}}}" + callout_text))
     return "\n".join(lines) + "\n"
 
 

@@ -245,13 +245,18 @@ def render_command(plan: dict, output) -> list[str]:
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="cinema output")
-    from .core import filter_complex_args
-    return [shutil.which("ffmpeg") or "ffmpeg",
-            "-nostdin", "-hide_banner", "-y",
-            *filter_complex_args(ffmpeg_filtergraph(plan)),
-            "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-            "-r", "30",
-            ("./" + output if output.startswith("-") else output)]
+    from .core import check_command_length, filter_complex_args
+    # Validate output path before registering a filter script.
+    from .core import validate_local_path
+    validate_local_path(output, label="cinema output")
+    return check_command_length(
+        [shutil.which("ffmpeg") or "ffmpeg",
+         "-nostdin", "-hide_banner", "-y",
+         *filter_complex_args(ffmpeg_filtergraph(plan)),
+         "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+         "-r", "30",
+         ("./" + output if output.startswith("-") else output)],
+        label="cinema command")
 
 def _validate_player_plan(plan: dict) -> dict:
     """Validate a (possibly forged) plan as strictly as the FFmpeg path.

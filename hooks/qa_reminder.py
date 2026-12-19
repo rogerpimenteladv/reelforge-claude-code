@@ -30,7 +30,8 @@ _PREFIX = (
     r"|exec(?:\s+(?:-[cl]|--|-a\s+\S+))*\s+"
     r"|nice(?:\s+(?:-n\s+-?\d+|--adjustment=-?\d+|-\d+))?\s+"
     r"|env(?:\s+(?:-i|-u\s+\S+|--ignore-environment|--))*\s+)")
-_POSITION = (r"(?:^|[;&|\n(])\s*(?:[&|]\s*)?"
+_POSITION = (r"(?:^|[;&|\n({])\s*(?:[&|]\s*)?"
+             r"(?:(?:then|do|else|!)\s+)?"
              r"(?:" + _ASSIGN + r"|" + _PREFIX + r")*")
 _SUBCOMMAND = r"(?:render|batch|(?:broll|mix|tracking|cinema)\s+render)\b"
 _EXE = (
@@ -146,9 +147,16 @@ def main() -> int:
     segments = _split_segments(command)
     def _flags(seg):
         return re.sub(r'"[^"]*"|\'[^\']*\'', "", seg)  # ignore quoted text
+    # Token match, not substring: --output x--dry-run.mp4 or a trailing
+    # "# --dry-run" comment must not mask a real render. Nested
+    # wrappers (bash -c '...', uv run ...) stay a documented residue:
+    # the quoted inner command is masked like any quoted mention.
+    def _suppressed(seg):
+        code = re.split(r"\s#", _flags(seg), maxsplit=1)[0]
+        return bool(re.search(r"(?:^|\s)(?:--dry-run|--help|-h)(?:\s|=|$)",
+                              code))
     real = [seg for seg in segments
-            if RENDER.search(_mask_quoted(seg)) and "--dry-run" not in _flags(seg)
-            and "--help" not in _flags(seg) and " -h" not in _flags(seg)]
+            if RENDER.search(_mask_quoted(seg)) and not _suppressed(seg)]
     if not real:
         return 0
     cwd = str(data.get("cwd") or os.getcwd())

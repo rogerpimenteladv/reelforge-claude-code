@@ -326,6 +326,30 @@ def discard_filter_scripts(command: list[str]) -> None:
             _FILTER_SCRIPTS.pop(str(command[index + 1]), None)
 
 
+WINDOWS_CMDLINE_LIMIT = 30_000  # headroom under CreateProcess 32767
+
+
+def check_command_length(command: list[str], *,
+                         label: str = "command") -> list[str]:
+    """Refuse a command that cannot start on Windows (~32767 chars).
+
+    Every FFmpeg builder runs this on its final argv: long paths,
+    many inputs/cues/slots or an inline graph otherwise build fine
+    on Mac/Linux and die at CreateProcess on Windows. A refused
+    command unregisters any pending filter script it referenced
+    (discard_filter_scripts) so refusals never leak registry
+    entries/graphs toward MAX_PENDING_FILTER_SCRIPTS.
+    """
+    total = sum(len(str(arg)) + 3 for arg in command)
+    if total > WINDOWS_CMDLINE_LIMIT:
+        discard_filter_scripts(command)
+        raise ValueError(
+            f"{label} exceeds the Windows command-line limit "
+            f"(~32767 chars, built {total}); shorten paths or "
+            "split the work into fewer inputs/segments")
+    return command
+
+
 def materialize_filter_scripts(command: list[str]) -> list[str]:
     """Write any registered filter-script files a command references.
 
@@ -754,6 +778,8 @@ def build_edl(
     punch_in: bool = False,
 ) -> dict[str, Any]:
     """Build a JSON edit decision list (EDL) an agent can review."""
+    if not isinstance(punch_in, bool):
+        raise ValueError(f"punch_in must be a boolean: {punch_in!r}")
     if not isinstance(source, str):
         raise ValueError(f"EDL source must be a string: {source!r}")
     if source:
@@ -1156,6 +1182,8 @@ def to_ass(
     **grouping: Any,
 ) -> str:
     """Render word-highlighted ASS captions sized for the target canvas."""
+    if not isinstance(highlight, bool):
+        raise ValueError(f"highlight must be a boolean: {highlight!r}")
     _check_canvas(width, height)
     if not isinstance(style, str) or style not in _ASS_STYLES:
         raise ValueError(f"unknown caption style {style!r}; choose from {sorted(_ASS_STYLES)}")
@@ -1339,6 +1367,14 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         if token in FILLER_WORDS:
             fillers[token] = fillers.get(token, 0) + 1
     segments = plan_keep_segments(words, max_gap=max_gap, duration=duration)
+    # Hook is a preview, not a transcript dump: forged/dense timings
+    # (thousands of words starting <3s, each up to 1000 chars) made
+    # an unbounded string that QA/JSON then echoed whole. Cap at
+    # ~30 words / 500 chars with an explicit truncation marker.
+    _hook_words = [w.text for w in ordered if w.start < 3.0]
+    hook = " ".join(_hook_words[:30])
+    if len(_hook_words) > 30 or len(hook) > 500:
+        hook = hook[:500].rstrip() + " …[truncated]"
     return {
         "words": len(words),
         "duration": round(duration, 3),
@@ -1346,7 +1382,7 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         "words_per_minute": round(len(words) / duration * 60, 1) if duration else 0,
         # ordered, not input order: an unsorted transcript must not
         # scramble the hook the QA check reads.
-        "hook_first_3s": " ".join(w.text for w in ordered if w.start < 3.0),
+        "hook_first_3s": hook,
         "pauses_over_threshold": len(pauses),
         "longest_pauses": sorted(pauses, key=lambda p: -p["duration"])[:5],
         "filler_words": fillers,
