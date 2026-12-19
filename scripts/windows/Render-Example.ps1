@@ -54,10 +54,13 @@ try {
     # A stale .venv must not smoke-test old code as if it were this clone.
     $cloneVersion = $null
     foreach ($line in Get-Content "pyproject.toml") {
-        if ($line -match '^version = "(.+)"') { $cloneVersion = $Matches[1]; break }
+        if ($line -match '^version\s*=\s*"([^"]+)"') { $cloneVersion = $Matches[1]; break }
+    }
+    if (-not $cloneVersion) {
+        throw "render-example: could not parse version from pyproject.toml; refusing to smoke-test without the version-skew guard."
     }
     $rfVersion = ("$(& $reelforge --version)").Trim()
-    if ($cloneVersion -and $rfVersion -ne $cloneVersion) {
+    if ($rfVersion -ne $cloneVersion) {
         throw "reelforge version skew: '$reelforge' reports $rfVersion but this clone is $cloneVersion. Reinstall into the venv (Setup-ReelForge.ps1 -Install) so the smoke tests this code."
     }
     New-Item -ItemType Directory -Force input, work, output | Out-Null

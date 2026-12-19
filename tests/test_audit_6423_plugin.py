@@ -113,7 +113,7 @@ class TestInstallers6423(unittest.TestCase):
         self.assertLess(sh.index("DOCTOR_EXIT=$?"),
                         sh.rindex("/plugin marketplace add"))
         self.assertLess(sh.rindex("/plugin marketplace add"),
-                        sh.index("INCOMPLETE INSTALL"))
+                        sh.rindex("INCOMPLETE INSTALL"))  # 6.4.34 pip_fail helper mentions it earlier
         ps = read("install.ps1")
         self.assertIn("$doctorExit = $LASTEXITCODE", ps)
         self.assertNotIn('Assert-LastExit "reelforge doctor"', ps)

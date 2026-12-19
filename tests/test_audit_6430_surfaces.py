@@ -89,9 +89,12 @@ class PluginTest(unittest.TestCase):
     def test_install_ps1_restores_error_action_preference(self):
         text = _read("install.ps1")
         self.assertIn("$__reelforgePrevEAP = $ErrorActionPreference", text)
-        self.assertRegex(text, r"(?m)^try \{\n\$ErrorActionPreference = \"Stop\"")
+        # 6.4.34: body inside an invoked scriptblock; EAP restored in
+        # its finally, scriptblock variable removed after invocation.
+        self.assertIn('$ErrorActionPreference = "Stop"', text)
+        self.assertIn("$ErrorActionPreference = $__reelforgePrevEAP", text)
         self.assertTrue(text.rstrip().endswith(
-            "} finally {\n    $ErrorActionPreference = $__reelforgePrevEAP\n}"))
+            "Remove-Variable __reelforgeInstaller -ErrorAction SilentlyContinue\n}"))
 
     def test_hook_reads_utf8_stdin_buffer(self):
         text = _read("hooks/qa_reminder.py")
@@ -121,7 +124,8 @@ class PluginTest(unittest.TestCase):
         text = _read("install.ps1")
         self.assertIn("$cleanEntry = $entry.Trim().Trim('\"')", text)
         self.assertIn("ExpandEnvironmentVariables($cleanEntry)", text)
-        self.assertIn("(& $norm $cleanEntry)", text)
+        # 6.4.34: shadow comparison uses the EXPANDED entry.
+        self.assertIn("(& $norm $expandedEntry)", text)
 
     def test_render_examples_probe_version(self):
         ps = _read("scripts/windows/Render-Example.ps1")

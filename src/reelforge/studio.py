@@ -10,7 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .core import MAX_WORDS, PRESETS, Word, analyze_transcript, group_words
+from .core import (PRESETS, Word, _collect_words, analyze_transcript,
+                   group_words)
 
 NUMBER_RE = re.compile(r"(R\$\s*)?\d+([.,]\d+)?\s*(%|mil|milhões|milhoes|dias|anos|vezes|x)?", re.I)
 RISK_WORDS = {"risco", "perigo", "golpe", "erro", "multa", "dívida", "divida",
@@ -55,10 +56,9 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
             f"{str(title)[:80]!r}")
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+    words = _collect_words(words)
     if not words:
         raise ValueError("studio plan needs a non-empty transcript")
-    if len(words) > MAX_WORDS:
-        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     if len(phrases) > 10_000:
         raise ValueError(f"too many studio scenes: {len(phrases)} (cap 10000)")

@@ -12,7 +12,7 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
    --purpose "conteúdo educativo" --sample input/voz.wav -o work/consent.json`
    Never clone a third party without documented authorization.
 2. **Sample QA.** `reelforge voice qa --sample input/voz.wav` — 16-bit PCM WAV,
-   minimum 6s to pass QA (record 30–120s of clean speech — that range is the recommendation, not a gate), no clipping, low silence ratio.
+   minimum 6s to pass QA (record 30–120s of clean speech — that range is the recommendation, not a gate), sample rate at least 16 kHz, no clipping, low silence ratio, and RMS at least 0.03 (below that QA fails with "signal too quiet; move closer to the microphone").
 3. **Plan.** `reelforge voice plan --provider xtts --sample input/voz.wav
    --script work/roteiro.txt -o work/voice-plan.json` gives exact commands
    per chunk; ElevenLabs gives API payloads (key only in

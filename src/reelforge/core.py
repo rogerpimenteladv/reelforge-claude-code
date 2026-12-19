@@ -461,6 +461,34 @@ class Segment:
         return max(0.0, self.end - self.start)
 
 
+def _collect_words(words: object, *, field: str = "words") -> list[Word]:
+    """Materialize a words argument with a type guard naming the field.
+
+    Public APIs promising ``list[Word]`` used to leak AttributeError /
+    TypeError from deep inside (``seo_pack(["oi"])`` -> ``'str' object
+    has no attribute 'text'``; a generator died on ``len()``). Accept
+    any iterable of Word (generators included), refuse None/str/dict/
+    non-iterables and non-Word items up front, cap while collecting
+    so a hostile iterable cannot stream forever.
+    """
+    if words is None or isinstance(words, (str, bytes, dict)) \
+            or not hasattr(words, "__iter__"):
+        raise TypeError(
+            f"{field} must be a list/iterable of Word objects, "
+            f"got {type(words).__name__}: {_short_repr(words)}")
+    collected: list[Word] = []
+    for index, item in enumerate(words):  # type: ignore[union-attr]
+        if not isinstance(item, Word):
+            raise TypeError(
+                f"{field}[{index}] must be a Word object, "
+                f"got {type(item).__name__}: {_short_repr(item)}")
+        collected.append(item)
+        if len(collected) > MAX_WORDS:
+            raise ValueError(
+                f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+    return collected
+
+
 def load_words(path: str | Path) -> list[Word]:
     """Load word timings from common transcript shapes.
 
@@ -730,6 +758,10 @@ def build_edl(
         raise ValueError(f"EDL source must be a string: {source!r}")
     if source:
         validate_local_path(source, label="EDL source")
+    # Materialize first: plan_keep_segments consumes an iterator, and
+    # the source_duration max() below then died on the empty stream
+    # with a cryptic "max() arg is an empty sequence".
+    words = _collect_words(words)
     segments = plan_keep_segments(
         words, max_gap=max_gap, padding=padding, duration=duration
     )
@@ -853,6 +885,7 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
                 f"and {current.start}-{current.end}s); overlapping "
                 "cuts make caption remapping ambiguous")
     ends = [seg.end for seg in ordered]
+    starts = [seg.start for seg in ordered]
     offsets: list[float] = []
     running = 0.0
     for seg in ordered:
@@ -869,21 +902,45 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
         # and ends inside a removed pause is still heard (partly), so
         # it keeps its caption clipped to the segment instead of
         # vanishing; same for a word starting inside the pause.
-        # First segment ending after the word starts is the only
-        # one that can overlap it (non-overlapping, sorted).
+        # A word crossing into the NEXT kept segment (adjacent cuts
+        # [0,5],[5,10], or across a removed pause) keeps every piece:
+        # pieces are contiguous on the edited timeline (the pause is
+        # gone), so they fuse into one caption instead of truncating
+        # at the first segment's end.
         first = bisect.bisect_right(ends, word.start)
-        candidates = range(first, min(first + 1, len(ordered)))
-        for index in candidates:
-            segment = ordered[index]
-            if word.end > segment.start and word.start < segment.end:
+        last = bisect.bisect_left(starts, word.end) - 1
+        if last < first or first >= len(ordered):
+            continue
+        pieces: list[tuple[float, float]] = []
+        if last - first > 16:
+            # A word spanning thousands of segments: the fused piece
+            # is first-piece-start .. last-piece-end by construction;
+            # iterating every segment per word would be quadratic.
+            head, tail = ordered[first], ordered[last]
+            pieces.append((
+                offsets[first] + max(0.0, word.start - head.start),
+                offsets[last] + min(tail.duration,
+                                    word.end - tail.start)))
+        else:
+            for index in range(first, last + 1):
+                segment = ordered[index]
+                if word.end <= segment.start or word.start >= segment.end:
+                    continue
                 offset = offsets[index]
                 start = offset + max(0.0, word.start - segment.start)
                 end = offset + min(segment.duration,
                                    word.end - segment.start)
-                if end > start:
-                    remapped.append(Word(word.text, round(start, 3),
-                                         round(end, 3)))
-                break
+                if end <= start:
+                    continue
+                if pieces and start <= pieces[-1][1] + 1e-9:
+                    pieces[-1] = (pieces[-1][0],
+                                  max(pieces[-1][1], end))
+                else:
+                    pieces.append((start, end))
+        for start, end in pieces:
+            if end > start:
+                remapped.append(Word(word.text, round(start, 3),
+                                     round(end, 3)))
     return remapped
 
 def group_words(
@@ -1237,10 +1294,9 @@ FILLER_WORDS = {
 
 def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str, Any]:
     """Editorial analytics an agent can act on before cutting anything."""
+    words = _collect_words(words)
     if not words:
         raise ValueError("cannot analyze an empty transcript")
-    if len(words) > MAX_WORDS:
-        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
     if isinstance(max_gap, bool) or not isinstance(max_gap, (int, float)):
         raise ValueError("max_gap must be a number, not bool")
     duration = max(word.end for word in words)
@@ -1301,9 +1357,14 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
 
 
 def _wrap_ass_lines(text: str, *, max_chars: int, max_lines: int,
-                    label: str) -> str:
+                    label: str, base_fs: int | None = None,
+                    avail_px: float | None = None) -> str:
     """Word-wrap one ASS text field (WrapStyle 2 never wraps, so a
-    long multi-word line would render off both canvas edges)."""
+    long multi-word line would render off both canvas edges).
+
+    With ``base_fs``/``avail_px``, each line also shrinks via a
+    per-line ``\\fs`` tag: the char cap alone does not fit the canvas
+    (38 chars at fs44 models 1036px > 960px usable on 1080 wide)."""
     lines, current = [], ""
     for word in strip_c0(text).split():
         if len(current) + len(word) + 1 > max_chars and current:
@@ -1318,7 +1379,15 @@ def _wrap_ass_lines(text: str, *, max_chars: int, max_lines: int,
             f"{label} wraps to {len(lines)} lines (max {max_lines} "
             "fit the canvas); shorten it instead of rendering "
             "off-canvas text")
-    return "\\N".join(_escape_ass(line) for line in lines)
+    rendered = []
+    for line in lines:
+        prefix = ""
+        if base_fs is not None and avail_px is not None:
+            fs = _fit_fs(line, base_fs, avail_px)
+            if fs < base_fs:
+                prefix = f"{{\\fs{fs}}}"
+        rendered.append(prefix + _escape_ass(line))
+    return "\\N".join(rendered)
 
 
 def to_title_ass(
@@ -1371,7 +1440,13 @@ def to_title_ass(
         raise ValueError(
             f"title wraps to {len(lines_wrapped)} lines (max 6 fit the "
             "canvas); shorten it instead of rendering off-canvas text")
-    title_text = "\\N".join(_escape_ass(line) for line in lines_wrapped)
+    # Per-line shrink: a full 20-char line at the style fs84 models
+    # 20*0.62*84 = 1042px, wider than the 960px the 60px margins
+    # leave on a 1080 canvas (WrapStyle 2 never wraps it back).
+    title_text = "\\N".join(
+        (f"{{\\fs{_fit_fs(line, 84, width - 120)}}}"
+         if _fit_fs(line, 84, width - 120) < 84 else "")
+        + _escape_ass(line) for line in lines_wrapped)
     # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
     # at 1920 tall (scaled with the canvas), never inside the UI band.
     brand_margin_v = max(int(height * 0.22) + 1, int(460 * height / 1920))
@@ -1406,13 +1481,15 @@ def to_title_ass(
             f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
             "Subtitle,,0,0,0,," + _wrap_ass_lines(
                 subtitle, max_chars=38, max_lines=4,
-                label="title subtitle")
+                label="title subtitle", base_fs=44,
+                avail_px=width - 120)
         )
     if brand:
         lines.append(
             f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
             "Brand,,0,0,0,," + _wrap_ass_lines(
                 brand.upper(), max_chars=44, max_lines=2,
-                label="title brand")
+                label="title brand", base_fs=36,
+                avail_px=width - 120)
         )
     return "\n".join(lines) + "\n"

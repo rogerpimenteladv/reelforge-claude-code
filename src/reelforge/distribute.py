@@ -6,7 +6,8 @@ import re
 from collections import Counter
 from typing import Any
 
-from .core import MAX_WORDS, _escape_ass, _wrap_ass_lines, strip_c0
+from .core import (_collect_words, _escape_ass, _fit_fs,
+                   _wrap_ass_lines, strip_c0)
 
 STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
            "para com por pelo pela se ao aos à às é são foi ser você "
@@ -37,7 +38,10 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
             "cannot wrap inside the canvas; shorten it")
     lines, current = [], ""
     for word in words:
-        if len(current) + len(word) > 14 and current:
+        # +1 for the joining space: without it two words totalling
+        # 14 chars produced a 15-char line (15*0.62*118 = 1098px,
+        # off the 960px the 60px margins leave on 1080 wide).
+        if current and len(current) + 1 + len(word) > 14:
             lines.append(current)
             current = word
         else:
@@ -49,7 +53,12 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
             f"cover title wraps to {len(lines)} lines (max 4 fit the "
             "canvas); shorten it instead of silently dropping words: "
             + " ".join(lines[4:]))
-    body = "\\N".join(_escape_ass(line) for line in lines[:4])
+    # Even a legal 14-char line models 14*0.62*118 = 1024px > 960px:
+    # shrink each line with its own \fs tag to stay on canvas.
+    body = "\\N".join(
+        (f"{{\\fs{_fit_fs(line, 118, width - 120)}}}"
+         if _fit_fs(line, 118, width - 120) < 118 else "")
+        + _escape_ass(line) for line in lines[:4])
     return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -64,7 +73,7 @@ Style: Sub,Arial,52,&H00FFFFFF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:10.00,Cover,,0,0,0,,{{\\fad(120,0)}}{body}
-Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_chars=34, max_lines=3, label="cover subtitle")}
+Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_chars=34, max_lines=3, label="cover subtitle", base_fs=52, avail_px=width - 140)}
 """
 
 
@@ -83,10 +92,9 @@ def _sanitize_text(text: str, *, cap: int) -> str:
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     if not isinstance(niche, str):
         raise ValueError(f"seo niche must be a string: {niche!r}")
+    words = _collect_words(words)
     if not words:
         raise ValueError("SEO pack needs a non-empty transcript")
-    if len(words) > MAX_WORDS:
-        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
     text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÿ]+", " ",
                   " ".join(w.text for w in words))
     tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÿ]{4,}", text)]
@@ -109,14 +117,29 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
             hashtags.append(candidate)
         if len(hashtags) == 5:
             break
-    chapters, start = [], 0.0
+    # YouTube chapters are only honoured when the first starts at
+    # 00:00, there are at least 3, and each runs >= 10s; emitting a
+    # list that breaks those rules silently does nothing on upload.
+    # Build candidates (00:00 hook + ~20s cadence), drop a tail
+    # chapter shorter than 10s, and emit only a valid list.
+    chapters = [{"at": 0.0, "label": hook}]
+    start = 0.0
     for i, word in enumerate(words):
         if i and word.start - start >= 20:
+            label = _sanitize_text(
+                " ".join(w.text for w in words[i:i + 5]), cap=80)
             chapters.append({
                 "at": round(word.start, 1),
-                "label": _sanitize_text(
-                    " ".join(w.text for w in words[i:i + 5]), cap=80)})
+                "label": label or f"Parte {len(chapters) + 1}"})
             start = word.start
+    total_end = max(w.end for w in words)
+    while len(chapters) > 1 and total_end - chapters[-1]["at"] < 10:
+        chapters.pop()
+    chapters_valid = len(chapters) >= 3 and all(
+        b["at"] - a["at"] >= 10
+        for a, b in zip(chapters, chapters[1:]))
+    if not chapters_valid:
+        chapters = []
     return {
         "hook_first_line": hook,
         "seo_keywords": keywords,
@@ -130,5 +153,8 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
         "chapters": chapters,
         "niche": niche_clean,
         "note": "Keyword in the first caption line; send/save CTA; no "
-                "comment-to-receive automation required.",
+                "comment-to-receive automation required."
+                + ("" if chapters else
+                   " Chapters omitted: YouTube needs >=3 chapters "
+                   "starting at 00:00, each at least 10s."),
     }

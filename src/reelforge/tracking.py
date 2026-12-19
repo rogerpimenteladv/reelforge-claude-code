@@ -182,10 +182,19 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
             or not isinstance(deadband_px, (int, float)) \
             or not _finite(deadband_px) or deadband_px < 0:
         raise ValueError("deadband_px must be finite and >= 0")
+    if detections is None or isinstance(detections, (str, bytes, dict)) \
+            or not hasattr(detections, "__iter__"):
+        raise TypeError(
+            "detections must be a list/iterable of detection objects, "
+            f"got {type(detections).__name__}: {detections!r}"[:160])
+    collected = []
+    for det in detections:
+        collected.append(det)
+        if len(collected) > 200_000:
+            raise ValueError("too many detections: >200000 (cap 200000)")
+    detections = collected
     if not detections:
         raise ValueError("no face detections to smooth")
-    if len(detections) > 200_000:
-        raise ValueError(f"too many detections: {len(detections)} (cap 200000)")
     smoothed: list[dict[str, float]] = []
     cx = cy = None
     duration = _check_duration(duration)
@@ -332,8 +341,14 @@ def crop_expression(path: dict[str, Any]) -> str:
 
     # Duplicate timestamps: keep the last keyframe at that instant;
     # interpolating across a zero span extrapolated violently.
+    # Dedupe on the millisecond the expression actually prints
+    # (:.3f): keyframes 0.4ms apart (1.0002/1.0006) are distinct
+    # floats but formatted to a 0.000 span — division by zero in
+    # FFmpeg. Normalize t to the rounded value so spans and the
+    # printed timestamps always agree.
     deduped: list[dict] = []
     for frame in frames:
+        frame = {**frame, "t": round(frame["t"], 3)}
         if deduped and frame["t"] == deduped[-1]["t"]:
             deduped[-1] = frame
         else:

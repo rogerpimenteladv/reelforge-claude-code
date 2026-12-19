@@ -4,7 +4,27 @@
 # so it works on a fresh Mac with no camera footage. The output lands in
 # output/example-final.mp4.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+# Resolve a symlinked invocation (e.g. ~/bin/render-example -> clone)
+# before cd: dirname of the link would land outside the clone and the
+# version-skew guard below would silently read the wrong tree.
+SCRIPT_PATH="$0"
+case "$SCRIPT_PATH" in
+  */*) ;;
+  *) SCRIPT_PATH="$(command -v "$SCRIPT_PATH" 2>/dev/null || printf '%s' "$SCRIPT_PATH")" ;;
+esac
+while [ -L "$SCRIPT_PATH" ]; do
+  LINK_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+  LINK_TARGET="$(readlink "$SCRIPT_PATH")"
+  case "$LINK_TARGET" in
+    /*) SCRIPT_PATH="$LINK_TARGET" ;;
+    *) SCRIPT_PATH="$LINK_DIR/$LINK_TARGET" ;;
+  esac
+done
+cd "$(dirname "$SCRIPT_PATH")/../.."
+if [ ! -f pyproject.toml ] || [ ! -f examples/transcript.json ]; then
+  echo "render-example: pyproject.toml/examples not found under $(pwd) - run it from a ReelForge clone (scripts/macos/render-example.sh), not via a stray copy or broken symlink." >&2
+  exit 1
+fi
 
 if [ -x ".venv/bin/reelforge" ]; then
   REELFORGE=".venv/bin/reelforge"
@@ -16,9 +36,13 @@ fi
 { command -v ffprobe >/dev/null 2>&1 && ffprobe -version >/dev/null 2>&1; } || { echo "ffprobe not found or not runnable: run ./install.sh first, then reopen the terminal."; exit 1; }
 { command -v "$REELFORGE" >/dev/null 2>&1 || [ -x "$REELFORGE" ]; } && "$REELFORGE" --version >/dev/null 2>&1 || { echo "reelforge not found or not runnable ('$REELFORGE --version' failed): run ./install.sh first, then reopen the terminal."; exit 1; }
 # A stale .venv must not smoke-test old code as if it were this clone.
-CLONE_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+CLONE_VERSION=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' pyproject.toml | head -1)
+if [ -z "$CLONE_VERSION" ]; then
+  echo "render-example: could not parse version from pyproject.toml; refusing to smoke-test without the version-skew guard." >&2
+  exit 1
+fi
 RF_VERSION=$("$REELFORGE" --version)
-if [ -n "$CLONE_VERSION" ] && [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
+if [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
   echo "reelforge version skew: '$REELFORGE' reports $RF_VERSION but this clone is $CLONE_VERSION."
   echo "Reinstall into the venv (./install.sh or pip install -e .) so the smoke tests this code."
   exit 1

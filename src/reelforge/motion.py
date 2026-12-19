@@ -106,7 +106,11 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     if len(name) > 60 or len(role) > 80:
         raise ValueError("lower-third name/role too long for the plate (60/80 chars)")
     x = int(width * 0.08)
-    y = int(height * 0.68)
+    # Plate is 150px tall: at 0.68h it ends at 0.68h+150, inside
+    # the bottom-22% platform UI zone on square/youtube heights
+    # (1080: ends 884 > 842 = 0.78h). Anchor so the plate bottom
+    # never crosses 0.78h; tall canvases keep the 0.68h position.
+    y = max(0, int(min(height * 0.68, height * 0.78 - 150)))
     end = start + duration
     lines = [_header(width, height, "ReelForge lower third")]
     # Gold rule + dark plate as vector drawings, moved with \move.

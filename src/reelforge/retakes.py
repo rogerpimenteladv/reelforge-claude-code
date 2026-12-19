@@ -10,7 +10,7 @@ import re
 import unicodedata
 from typing import Any
 
-from .core import MAX_WORDS, Word, group_words, segments_from_edl
+from .core import Word, _collect_words, group_words, segments_from_edl
 
 
 def _finite(value) -> bool:
@@ -45,8 +45,7 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
             or not 0 <= window_seconds <= 3600:
         raise ValueError(
             f"window_seconds must be finite and within 0-3600: {window_seconds!r}")
-    if len(words) > MAX_WORDS:
-        raise ValueError(f"too many words: {len(words)} (cap {MAX_WORDS})")
+    words = _collect_words(words)
     phrases = group_words(words, max_words=14, max_chars=110, max_duration=7.0)
     if len(phrases) > 20_000:
         raise ValueError(f"too many phrases: {len(phrases)} (cap 20000)")

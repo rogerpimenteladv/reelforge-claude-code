@@ -352,16 +352,20 @@ def _check_edl_source(edl: dict, source: object, *,
     validate_local_path(raw, label="EDL source")
     if not source:
         return
+    # _fold_name (NFC + casefold), not bare .lower(): an EDL built
+    # for "Vídeo.mp4" (NFC) must match the NFD spelling macOS hands
+    # back, and "STRASSE.mp4" must match "straße.mp4" (ß casefolds
+    # to ss; lower() leaves it, refusing the same video).
     if transcript:
-        stem = Path(str(source)).stem.lower()
+        stem = _fold_name(Path(str(source)).stem)
         if stem in _GENERIC_TRANSCRIPT_STEMS:
             return
-        if Path(_basename(raw)).stem.lower() != stem:
+        if _fold_name(Path(_basename(raw)).stem) != stem:
             raise ValueError(
                 f"EDL was built for {_basename(raw)!r} but the transcript "
                 f"is {Path(str(source)).name!r}; the plan does not match "
                 "this video (rebuild it with `reelforge plan`)")
-    elif _basename(raw).lower() != _basename(source).lower():
+    elif _fold_name(_basename(raw)) != _fold_name(_basename(source)):
         raise ValueError(
             f"EDL was built for {_basename(raw)!r} but the source is "
             f"{_basename(source)!r}; the plan does not match this video "

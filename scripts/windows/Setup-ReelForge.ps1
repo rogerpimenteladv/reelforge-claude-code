@@ -126,7 +126,8 @@ function Get-PythonVersion($exe) {
     return $null
 }
 
-# PIP_REQUIRE_VIRTUALENV / PIP_USER / PYTHONNOUSERSITE inherited from
+# PIP_REQUIRE_VIRTUALENV / PIP_USER / PYTHONNOUSERSITE / PYTHONHOME /
+# PYTHONPATH inherited from
 # the user's environment silently break this install (pip refuses a
 # non-venv install, forces --user inside a venv, or disables the user
 # site pip is installing into) with no hint why. Save and clear them
@@ -134,7 +135,7 @@ function Get-PythonVersion($exe) {
 # restore them exactly (unset stays unset) (throw paths included, via the finally below).
 function Clear-InstallerPipEnv {
     $saved = @{}
-    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE")) {
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -146,7 +147,7 @@ function Clear-InstallerPipEnv {
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE")) {
+    foreach ($name in @("PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {
@@ -206,6 +207,27 @@ function Test-Tool {
     return $false
 }
 
+function Show-CustomPipIndexWarning {
+    # A custom pip index/config silently redirects where packages come
+    # from (a private mirror, or a stale/dead one): warn with the
+    # effective value -- credentials in the URL redacted -- but do not
+    # block: a deliberate corporate mirror is legitimate.
+    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE")) {
+        if (Test-Path "Env:$name") {
+            $value = (Get-Item "Env:$name").Value
+            if ($value) {
+                $shown = $value -replace '://[^/@]*@', '://***@'
+                Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
+                Write-Host "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
+            }
+        }
+    }
+}
+# Clear before the first Python probe (PYTHONHOME/PYTHONPATH break
+# the probes and `python -m venv`, not just pip); restored before the
+# check-mode exits below and in the install finally.
+$savedPipEnv = Clear-InstallerPipEnv
+Show-CustomPipIndexWarning
 Write-Host "ReelForge setup check" -ForegroundColor Cyan
 $hasPython = Test-Tool "python"
 $hasFfmpeg = Test-Tool "ffmpeg"
@@ -265,6 +287,7 @@ if (-not $Install) {
     }
     if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk) {
         Write-Host "`nEverything ReelForge needs is installed."
+        Restore-InstallerPipEnv $savedPipEnv
         exit 0
     }
     if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit) {
@@ -278,6 +301,7 @@ if (-not $Install) {
     } else {
         Write-Host "`nINCOMPLETE: something above is missing. Run again with -Install to install it via winget."
     }
+    Restore-InstallerPipEnv $savedPipEnv
     exit 2
 }
 
@@ -317,7 +341,7 @@ if (-not $hasFfmpeg -or -not $hasFfprobe) {
 }
 
 $doctorExit = 0
-$savedPipEnv = $null
+# ($savedPipEnv already holds the values cleared before the probes.)
 Push-Location $RepoRoot
 try {
     $venvOk = $false
@@ -371,7 +395,7 @@ try {
     }
     # Upgrade pip ONLY when absent or older than 23; ensurepip failure
     # is propagated, never swallowed.
-    $savedPipEnv = Clear-InstallerPipEnv
+    # (Pip env already cleared above, before the Python probes.)
     $prevEAP = $ErrorActionPreference
     try { $ErrorActionPreference = "Continue"; $pipOut = & ".venv\Scripts\python.exe" -m pip --version 2>$null; $pipExit = $LASTEXITCODE }
     catch { $pipExit = 1 } finally { $ErrorActionPreference = $prevEAP }
@@ -399,6 +423,8 @@ try {
     }
     Restore-InstallerPipEnv $savedPipEnv
     $savedPipEnv = $null
+    # Re-clear for the doctor probe; the finally restores at the end.
+    $savedPipEnv = Clear-InstallerPipEnv
     Write-Host "`nRunning reelforge doctor:"
     # Capture the doctor exit instead of throwing on it: the closing
     # instructions and the INCOMPLETE summary below must still print.

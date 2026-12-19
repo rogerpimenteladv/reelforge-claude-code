@@ -14,13 +14,30 @@ import sys
 # inside `echo reelforge render` or quoted text do not fire. Quoted
 # executable paths ("C:\\...\\reelforge.exe" render) and
 # `python -m reelforge render|batch` count.
+# Command-position prefixes that still execute what follows: env
+# assignments (quoted values included -- _mask_quoted blanks them to
+# FOO="" first), sudo with its options (only -u/-g/-h/-p/-C/-D/-T/-U
+# and the long forms consume an argument; a bare -E must not swallow
+# the executable), and time/command/exec/nice/env wrappers. `command
+# -v` is a lookup, not an execution, so it is not a prefix.
+_ASSIGN = r"[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|\S+)\s+"
+_PREFIX = (
+    r"(?:sudo(?:\s+(?:--(?:user|group|host|prompt|chdir|close-from"
+    r"|command-timeout)(?:=\S+|\s+\S+)|--\w+(?:=\S+)?"
+    r"|-[ugChpDTU](?:\s+\S+|\S+)|-[A-Za-z]+|--))*\s+"
+    r"|time(?:\s+(?:-p|--))?\s+"
+    r"|command(?:\s+(?:-p|--))?\s+"
+    r"|exec(?:\s+(?:-[cl]|--|-a\s+\S+))*\s+"
+    r"|nice(?:\s+(?:-n\s+-?\d+|--adjustment=-?\d+|-\d+))?\s+"
+    r"|env(?:\s+(?:-i|-u\s+\S+|--ignore-environment|--))*\s+)")
 _POSITION = (r"(?:^|[;&|\n(])\s*(?:[&|]\s*)?"
-             r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:sudo\s+)?")
+             r"(?:" + _ASSIGN + r"|" + _PREFIX + r")*")
 _SUBCOMMAND = r"(?:render|batch|(?:broll|mix|tracking|cinema)\s+render)\b"
 _EXE = (
     r"(?:\"[^\"]*reelforge(?:\.exe)?\""
     r"|'[^']*reelforge(?:\.exe)?'"
-    r"|(?:[^\s\"']*[\\/])?reelforge(?:\.exe)?)")
+    r"|(?:[^\s\"']*[\\/])?reelforge(?:\.exe)?"
+    r"|\$(?:rf|reelforge[A-Za-z0-9_]*|\{(?:rf|reelforge[^}]*)\}))")
 _PYTHON = (
     r"(?:\"[^\"]*(?:python3?(?:\.\d+)?|py)(?:\.exe)?\""
     r"|'[^']*(?:python3?(?:\.\d+)?|py)(?:\.exe)?'"

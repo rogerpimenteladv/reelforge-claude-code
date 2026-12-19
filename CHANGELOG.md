@@ -1,5 +1,44 @@
 # Changelog
 
+## 6.4.34
+
+- Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.33
+  — main = release = PyPI, verified live, About/topics Windows+Mac;
+  CI #70 red, same known cause: hardened local workflows cannot be
+  pushed through the GitHub integration (no workflows permission)
+  while guard tests require them on the remote; Publish #38 green on
+  the old workflow; dependabot PRs #6/#7/#8 open). Code 8: title/
+  cover/cinema text shrinks inside the canvas (cover wrap counts the
+  space, cinema drawtext fontsize scales, player fillText maxWidth),
+  tracking crop no longer divides by a printed 0.000 span (dedup by
+  rounded keyframe time), SEO chapters start at 00:00 and only emit
+  when YouTube-valid (>=3 chapters, >=10s apart), EDL source check
+  folds NFC/NFD + casefold, lower-third stays out of the bottom safe
+  zone in square/youtube, cinema plan rules describe the real
+  render/player honestly, remap_words keeps words crossing adjacent
+  segments, API type guards name the offending field (prompts,
+  retakes, broll, tracking, seo/studio/analyze/build_edl materialize
+  iterables with caps). Dashboard 5: builder warns before commands
+  that burn placeholders (pause label lists them), EN toggle covers
+  kicker/shortcuts/block labels, comparison qualifies CI status with
+  an Actions link, forced-colors title, chip groups labelled.
+  Docs 4: voice QA gates list >=16 kHz + RMS, assets/broll creation
+  in prerequisites, PT/EN README parity (top links + honest-status
+  counts), stale CI run range removed from both READMEs. Plugin 9:
+  install.sh Homebrew persistence keys on the exact shellenv line
+  (precedence, not presence/substring), install.ps1 runs inside an
+  invoked scriptblock (no leaked functions/variables under irm|iex),
+  least-privilege qa/doctor/onboard commands and analyst/QA agent
+  scope, PYTHONHOME/PYTHONPATH neutralized + custom pip index
+  surfaced in all installers, pip "latest" fallback only for a
+  missing pinned version (other failures keep the original error),
+  registry CreateSubKey/dispose/ExpandString + expanded Machine-PATH
+  shadow comparison, QA hook recognizes time/command/exec/nice/
+  sudo-with-options/quoted assignments/& $rf and validates the
+  Python candidate, render-example version parse fails loudly and
+  the macOS script resolves symlinks. Guards
+  tests/test_audit_6434_{code,dashboard,docs,plugin}.py; 852 tests.
+
 ## 6.4.33
 
 - Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.32

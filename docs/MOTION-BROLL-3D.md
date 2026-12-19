@@ -19,7 +19,10 @@ Stack layers with repeatable `--overlay-ass` on `reelforge render`.
 
 ## B-roll (JSON plan, license manifest, FFmpeg composite)
 
-Drop media in `assets/broll/`; add `<file>.json` sidecars with
+Prerequisite: `assets/broll/` does not ship with the repo — create it
+first (`mkdir -p assets/broll` on Mac/Linux, or
+`New-Item -ItemType Directory -Force assets/broll` in PowerShell).
+Then drop media in `assets/broll/`; add `<file>.json` sidecars with
 `title`, `tags`, `license`, `source`, `credit`. Then:
 
 ```text

@@ -40,9 +40,11 @@ class BrewPersistenceTest(unittest.TestCase):
         self.assertIn('BREW_BIN="$(dirname "$BREW")"', self.sh)
 
     def test_persist_decision_uses_inherited_path_not_session(self):
-        self.assertIn('case ":$INHERITED_PATH:" in', self.sh)
-        self.assertIn('*":$BREW_BIN:"*) ;;', self.sh)
+        # Superseded in 6.4.34: persistence keys on the exact shellenv
+        # line (precedence), not inherited-PATH presence.
+        self.assertNotIn('case ":$INHERITED_PATH:" in', self.sh)
         self.assertIn("BREW_PERSIST=1", self.sh)
+        self.assertIn("s == line", self.sh)
 
     def test_shellenv_line_written_to_same_profile_idempotently(self):
         # POSIX and fish forms of the persisted shellenv eval.
@@ -51,9 +53,10 @@ class BrewPersistenceTest(unittest.TestCase):
         self.assertIn('BREW_LINE="\'$BREW_ESCAPED\' shellenv | source"',
                       self.sh)
         # Appended to the same $PROFILE as the scripts dir, only when
-        # no non-comment profile line already names the prefix.
-        self.assertIn("index(s, bin)", self.sh)
-        self.assertIn('substr(s, 1, 1) != "#"', self.sh)
+        # the exact shellenv line is absent (6.4.34: substring or
+        # comment mentions no longer count as persisted).
+        self.assertNotIn("index(s, bin)", self.sh)
+        self.assertIn("s == line", self.sh)
         brew_append = self.sh.index("# Homebrew PATH (added by install.sh)")
         self.assertLess(self.sh.index('PROFILE="$HOME/.zprofile"'),
                         brew_append)
@@ -141,7 +144,8 @@ class PipEnvClearingTest(unittest.TestCase):
         invocations = [line for line in sh.splitlines()
                        if '"$PY" -m pip' in line
                        or '"$PY" -m ensurepip' in line]
-        self.assertGreaterEqual(len(invocations), 8)
+        # 6.4.34 consolidated pip calls into a helper (5 lines).
+        self.assertGreaterEqual(len(invocations), 5)
         for line in invocations:
             self.assertIn("env -u ", line, line)
             for var in PIP_ENV_VARS:
@@ -168,12 +172,11 @@ class PipEnvClearingTest(unittest.TestCase):
     def test_ps_clear_wraps_only_the_pip_section(self):
         text = read("install.ps1")
         clear = text.index("$__reelforgeSavedPipEnv = Clear-InstallerPipEnv")
-        first_pip = text.index("$pipMajor = Get-PipMajor\n"
-                               "if ($null -eq $pipMajor)")
+        # 6.4.34: body runs inside an invoked scriptblock (indented),
+        # and clearing starts before the first Python probe.
+        first_pip = text.index("$pipMajor = Get-PipMajor")
         last_pip = text.rindex("@pipArgs")
-        restore = text.index(
-            "Restore-InstallerPipEnv $__reelforgeSavedPipEnv\n"
-            "$__reelforgeSavedPipEnv = $null")
+        restore = text.rindex("Restore-InstallerPipEnv $__reelforgeSavedPipEnv")
         self.assertLess(clear, first_pip)
         self.assertLess(last_pip, restore)
 

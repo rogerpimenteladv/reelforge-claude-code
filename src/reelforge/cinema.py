@@ -130,9 +130,18 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
     return {"title": title, "engine": "reelforge-cinema", "fps": 30,
             "canvas": {"width": 1080, "height": 1920}, "duration": round(total, 3),
             "scenes": scenes,
-            "rules": ["original assets only", "easing on every move",
+            # Honest rules: per-scene easing/camera are plan metadata;
+            # the HTML player animates every scene with a fixed
+            # ease-out-cubic and the FFmpeg render is gradient +
+            # kinetic title + xfade — neither does the named easing,
+            # camera move, match cut or morph the templates describe.
+            "rules": ["original assets only",
+                      "per-scene easing/camera are plan metadata; the "
+                      "HTML player uses a fixed ease-out-cubic",
                       "one idea per scene", "text inside safe zones",
-                      "match cut or morph between scenes, never hard cut on a beat"]}
+                      "FFmpeg render: animated gradient + kinetic "
+                      "title per scene, 0.5s xfade between scenes "
+                      "(no match cut/morph)"]}
 
 _FONT_CANDIDATES = {
     "win32": [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\arial.ttf",
@@ -212,10 +221,14 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                 f"cinema scene #{i} title too long: "
                 f"{len(s['title'])} chars (cap 200)")
         c = s["palette"][1].lstrip("#")
+        # Fixed fontsize=92 ran a long title (cap 200 chars) off both
+        # edges: shrink by the 0.62 glyph model over the usable
+        # width (1080 canvas, 40px safe margin each side).
+        fontsize = max(8, min(92, int(1000 / (len(s["title"]) * 0.62))))
         parts.append(
             f"gradients=s=1080x1920:c0=0x{s['palette'][0].lstrip('#')}:c1=0x{c}:"
             f"c2=0x{s['palette'][2].lstrip('#')}:d={s['duration']}:r=30:speed=0.02,"
-            f"drawtext={fontfile}text='{_escape_drawtext(s['title'])}':fontsize=92:fontcolor=white:"
+            f"drawtext={fontfile}text='{_escape_drawtext(s['title'])}':fontsize={fontsize}:fontcolor=white:"
             f"x=(w-text_w)/2:y=h*0.42:borderw=3:bordercolor=black@0.6[v{i}]")
     if len(parts) == 1:
         return parts[0].replace("[v0]", "[out]")
@@ -349,5 +362,8 @@ def html_player(plan: dict) -> str:
             "c.fillStyle=g;c.fillRect(0,0,540,960);"
             "c.beginPath();c.arc(270,420,90+120*p,0,7);c.fillStyle='rgba(255,255,255,.28)';c.fill();"
             "c.fillStyle='#fff';c.textAlign='center';c.font='bold '+(34+26*p)+'px Arial';"
-            "c.fillText(s.title,270,470);c.font='17px Arial';c.fillText(s.template,270,520);"
+            # maxWidth 500 (540 canvas, 20px margins): a 200-char
+            # title at up to 60px otherwise paints off both edges.
+            "c.fillText(s.title,270,470,500);c.font='17px Arial';"
+            "c.fillText(s.template,270,520,500);"
             "requestAnimationFrame(frame)}requestAnimationFrame(frame);</script>")

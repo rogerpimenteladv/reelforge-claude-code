@@ -20,7 +20,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
 
-from .core import PRESETS, Word, group_words
+from .core import PRESETS, Word, _collect_words, group_words
 
 MEDIA_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_CATALOG_ASSETS = 100_000
@@ -56,6 +56,17 @@ def _finite(value: Any) -> bool:
         return math.isfinite(value)
     except (TypeError, OverflowError):
         return False
+
+
+def _check_catalog(catalog: Any) -> Any:
+    """Type guard naming the field: catalog=None used to leak a bare
+    ``'NoneType' object is not iterable`` from the matching loop."""
+    if catalog is None or isinstance(catalog, (str, bytes, dict)) \
+            or not hasattr(catalog, "__iter__"):
+        raise TypeError(
+            "catalog must be a list/iterable of catalog asset "
+            f"objects, got {type(catalog).__name__}: {catalog!r}"[:160])
+    return catalog
 
 
 def _validate_catalog_asset(asset: Any) -> Any:
@@ -263,6 +274,7 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
     if len(text) > 100_000:
         raise ValueError(
             f"match text too long: {len(text)} chars (cap 100000)")
+    _check_catalog(catalog)
     wanted = _tokens(text)
     scored = []
     # Same catalog cap as plan_broll, counted while iterating so a
@@ -307,10 +319,23 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
             or not isinstance(slot_duration, (int, float)) \
             or not _finite(slot_duration) or not 0 < slot_duration <= 3600:
         raise ValueError("slot_duration must be finite and within (0, 3600]")
+    _check_catalog(catalog)
+    words = _collect_words(words)
     if isinstance(catalog, list) and len(catalog) > MAX_CATALOG_ASSETS:
         raise ValueError(
             f"b-roll catalog too large: {len(catalog)} "
             f"(cap {MAX_CATALOG_ASSETS})")
+    # Materialize: the index below re-reads catalog[pos], so a
+    # generator catalog died with a cryptic TypeError mid-plan.
+    # Cap while collecting so it cannot stream forever either.
+    collected_catalog: list[dict[str, Any]] = []
+    for asset in catalog:
+        collected_catalog.append(asset)
+        if len(collected_catalog) > MAX_CATALOG_ASSETS:
+            raise ValueError(
+                f"b-roll catalog too large: >{MAX_CATALOG_ASSETS} "
+                f"(cap {MAX_CATALOG_ASSETS})")
+    catalog = collected_catalog
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     if len(phrases) > 10_000:
         raise ValueError(f"too many b-roll phrases: {len(phrases)} (cap 10000)")

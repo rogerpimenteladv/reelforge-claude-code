@@ -7,8 +7,8 @@ set -e
 BREW=""
 BREW_BIN=""
 # PATH as inherited, BEFORE find_brew prepends the brew prefix for
-# this session: persistence below must judge the profile against
-# what a NEW terminal would inherit, not this mutated session PATH.
+# this session (kept for diagnostics; brew persistence below keys on
+# the exact shellenv line, not on inherited-PATH presence).
 INHERITED_PATH="$PATH"
 find_brew() {
   # Validate by execution: a broken Intel brew left on PATH after an
@@ -53,7 +53,7 @@ if [ -n "$VIRTUAL_ENV" ]; then
   # venv, never in a Homebrew/system Python found on PATH.
   if [ -x "$VIRTUAL_ENV/bin/python" ]; then PY="$VIRTUAL_ENV/bin/python"
   elif [ -x "$VIRTUAL_ENV/bin/python3" ]; then PY="$VIRTUAL_ENV/bin/python3"; fi
-  if [ -z "$PY" ] || ! "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+  if [ -z "$PY" ] || ! env -u PYTHONHOME -u PYTHONPATH "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
     echo "ERROR: a virtualenv is active ($VIRTUAL_ENV) but its python is missing or older than 3.11."
     echo "Run 'deactivate' and rerun the installer for a permanent user install, or activate a Python 3.11+ venv."
     exit 1
@@ -65,7 +65,7 @@ if [ -n "$VIRTUAL_ENV" ]; then
 else
   # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default.
   for cand in python3.12 python3.11 python3; do
-    if command -v "$cand" >/dev/null && "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    if command -v "$cand" >/dev/null && env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
       PY="$cand"; break
     fi
   done
@@ -76,7 +76,7 @@ fi
 # persisted to the shell profile as a ghost entry.
 IN_VENV=""
 if [ -n "$VIRTUAL_ENV" ]; then IN_VENV=1
-elif [ -n "$PY" ] && "$PY" -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)' 2>/dev/null; then
+elif [ -n "$PY" ] && env -u PYTHONHOME -u PYTHONPATH "$PY" -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)' 2>/dev/null; then
   IN_VENV=1
   echo "WARNING: $PY is inside a virtualenv (VIRTUAL_ENV is not set). ReelForge"
   echo "will install into that venv and its bin/ will NOT be persisted to"
@@ -100,7 +100,7 @@ else
   find_brew
   PY="$("$BREW" --prefix python@3.12)/bin/python3.12"
   [ -x "$PY" ] || PY="$("$BREW" --prefix)/bin/python3"
-  if [ ! -x "$PY" ] || ! "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+  if [ ! -x "$PY" ] || ! env -u PYTHONHOME -u PYTHONPATH "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
     echo "ERROR: brew installed python@3.12 but $PY is missing or older than 3.11."
     echo "Fix Homebrew (brew doctor), or install Python 3.11+ manually, then rerun the installer."
     exit 1
@@ -169,10 +169,21 @@ if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages
 # Upgrade pip ONLY when it is absent or older than 23 (the flag above
 # needs pip >= 23.0; older pip rejects it). An ensurepip failure is
 # propagated, never swallowed into a later, confusing pip error.
-pip_major() { env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
+# A custom pip index/config silently redirects where packages come
+# from (a private mirror, or a stale/dead one): warn with the effective
+# value -- credentials in the URL redacted -- but do not block: a
+# deliberate corporate mirror is legitimate.
+for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE; do
+  eval "pip_val=\${$pip_var:-}"
+  if [ -n "$pip_val" ]; then
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^/@]*@#://***@#')"
+    echo "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun."
+  fi
+done
+pip_major() { env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip --version 2>/dev/null | sed -n 's/^pip \([0-9][0-9]*\)\..*/\1/p'; }
 PIP_MAJOR="$(pip_major)"
 if [ -z "$PIP_MAJOR" ]; then
-  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m ensurepip --upgrade || {
+  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m ensurepip --upgrade || {
     echo "ERROR: pip is missing and ensurepip failed for $PY."
     echo "Repair that Python (brew install python@3.12, or deactivate the venv) and rerun."
     exit 1
@@ -182,25 +193,60 @@ if [ -z "$PIP_MAJOR" ]; then
 fi
 if [ "$PIP_MAJOR" -lt 23 ]; then
   echo "pip $PIP_MAJOR is older than 23 - upgrading it first..."
-  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK pip 2>/dev/null \
-    || env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade pip \
+  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --upgrade $PIP_BREAK pip 2>/dev/null \
+    || env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --upgrade pip \
     || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
 fi
 # Prefer the [transcribe] extra, but never abort the core install if it
 # cannot build/install on this Python (e.g. no faster-whisper wheel yet
 # for a brand-new Python): fall back to the core package and say so.
-# Pin to this plugin's version so CLI and plugin cannot skew; fall
-# back to latest (with warning) if the pin is not on PyPI yet.
-if ! env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.33" \
-   && ! { echo "Pinned 6.4.33 not installable yet; trying latest [transcribe]..."; \
-          env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
+# Pin to this plugin's version so CLI and plugin cannot skew. The
+# "latest" fallback is ONLY for a pin that does not exist on the index
+# yet ("No matching distribution"): any other pip failure (network,
+# auth, a broken custom index, a build error) must surface as itself,
+# never be masked by silently installing a different version.
+PIP_OUT=""
+pip_install() {
+  # Capture output so the failure can be classified; echo it either
+  # way so the original pip error is never swallowed.
+  PIP_OUT="$(env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --upgrade $PIP_BREAK "$1" 2>&1)" && pip_status=0 || pip_status=$?
+  printf '%s\n' "$PIP_OUT"
+  return $pip_status
+}
+pip_version_missing() {
+  case "$PIP_OUT" in
+    *"No matching distribution found"*|*"Could not find a version that satisfies"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+pip_fail_incomplete() {
+  echo "ERROR: pip install failed (original pip error above); not falling back to a different version."
+  note_incomplete "pip install of $1 failed; fix the pip error above (index/network/auth) and rerun the installer."
+  echo ""
+  echo "INCOMPLETE INSTALL - these items still need attention:$INCOMPLETE"
+  exit 2
+}
+TRANSCRIBE_OK=""
+if pip_install "reelforge-claude-code[transcribe]==6.4.34"; then
+  TRANSCRIBE_OK=1
+elif pip_version_missing; then
+  echo "Pinned 6.4.34 not on the index yet; trying latest [transcribe]..."
+  if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
+fi
+if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.33\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.34\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.33" \
-    || env -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PYTHONNOUSERSITE "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
+  if pip_install "reelforge-claude-code==6.4.34"; then
+    :
+  elif pip_version_missing; then
+    echo "Pinned 6.4.34 not on the index yet; trying latest core package..."
+    pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
+  else
+    pip_fail_incomplete "reelforge-claude-code==6.4.34"
+  fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
 # PATH (user-site or the brew prefix). Persist it in the login shell's
@@ -209,9 +255,9 @@ fi
 # Locate the REAL executable: framework Python without write access
 # falls back to a user install (~/Library/Python/3.x/bin), which the
 # default scripts scheme does not report.
-SCRIPTS="$("$PY" -c '
+SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.33"
+PIN = "6.4.34"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -235,18 +281,15 @@ else:
     print(existing[0] if existing else cands[0])
 ')"
 # find_brew only put the Homebrew prefix on THIS session's PATH
-# (eval shellenv). If the inherited PATH did not already contain the
-# prefix bin, a new terminal would lose brew-installed ffmpeg/ffprobe
-# (and git/python), so persist the shellenv eval in the same profile
-# as the scripts dir below -- idempotently, or say so via
-# note_incomplete. Judged against INHERITED_PATH, never the mutated
-# session PATH.
+# (eval shellenv). Presence of the prefix bin on the inherited PATH
+# proves nothing about PRECEDENCE: a shadowing ffmpeg/git earlier on
+# PATH still wins in new terminals. So persist the shellenv eval in
+# the same profile as the scripts dir below whenever the exact line
+# is absent -- shellenv prepends, which fixes precedence -- or say so
+# via note_incomplete.
 BREW_PERSIST=""
 if [ -n "$BREW" ] && [ -n "$BREW_BIN" ]; then
-  case ":$INHERITED_PATH:" in
-    *":$BREW_BIN:"*) ;;
-    *) BREW_PERSIST=1 ;;
-  esac
+  BREW_PERSIST=1
 fi
 if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ]; }; }; then
   # $SHELL is the login shell even under curl|bash. Writing only
@@ -326,10 +369,12 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       echo "WARNING: unknown login shell '$LOGIN_SHELL'; Homebrew PATH was not persisted. Add this line to your shell profile manually:"
       echo "  $BREW_LINE"
       note_incomplete "Homebrew prefix $BREW_BIN was not persisted (unknown login shell $LOGIN_SHELL); add the shellenv line above manually or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
-    elif awk -v bin="$BREW_BIN" '{ s = $0; sub(/^[ \t]+/, "", s); if (substr(s, 1, 1) != "#" && index(s, bin)) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
-      : # Already persisted: a non-comment profile line (shellenv eval
-        # or PATH export, incl. the scripts line above when it IS the
-        # brew bin) already names the prefix. Idempotent: no duplicate.
+    elif awk -v line="$BREW_LINE" '{ s = $0; sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+      : # Already persisted: the EXACT shellenv line is in the profile.
+        # A mere substring mention of the prefix (a commented line, a
+        # PATH export appending it last, a longer path containing it)
+        # does not count -- it does not give shellenv precedence.
+        # Idempotent: no duplicate exact line.
     else
       mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
       if printf '\n# Homebrew PATH (added by install.sh)\n%s\n' "$BREW_LINE" >> "$PROFILE" 2>/dev/null; then
@@ -366,21 +411,21 @@ if [ "$RESOLVED" != "$EXPECTED" ]; then
   echo "(then reopen the app) and rerun the installer."
   exit 1
 fi
-INSTALLED_VERSION="$("$EXPECTED" --version)" || {
+INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || {
   echo "ERROR: $EXPECTED --version failed; the installed CLI does not run."
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.33" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.33 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.33; rerun the installer once 6.4.33 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.34" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.34 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.34; rerun the installer once 6.4.34 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.33)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.34)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
 DOCTOR_EXIT=0
-"$EXPECTED" doctor || DOCTOR_EXIT=$?
+env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" doctor || DOCTOR_EXIT=$?
 if [ "$DOCTOR_EXIT" -ne 0 ]; then
   echo "WARNING: reelforge doctor failed (exit $DOCTOR_EXIT); see its output above."
   note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - install a full build (brew install ffmpeg) and make sure it precedes the lean one on PATH; then rerun 'reelforge doctor'."

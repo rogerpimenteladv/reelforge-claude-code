@@ -36,8 +36,11 @@ PowerShell); `input/source.mp4` is the source video;
 `work/transcript.json` holds word-level timings for it (from
 `reelforge transcribe` with the `[transcribe]` extra, or any
 faster-whisper-shaped JSON); `work/edl.json` is the edit plan built
-from that transcript (`reelforge plan`); and `assets/broll/` holds
-licensed B-roll assets if you run the B-roll steps.
+from that transcript (`reelforge plan`); and, if you run the B-roll
+steps, `assets/broll/` exists and holds licensed B-roll assets — it
+does not ship with the repo, so create it first
+(`mkdir -p assets/broll` on Mac/Linux, or
+`New-Item -ItemType Directory -Force assets/broll` in PowerShell).
 
 Order matters: run `reelforge analyze` first so `work/analysis.json`
 exists before any render (the QA step below consumes it with

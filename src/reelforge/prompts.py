@@ -133,6 +133,10 @@ PROMPTS.extend(EXTRA_PROMPTS)
 def list_prompts(category: str | None = None) -> list[dict[str, str]]:
     # Copies, never the shared dicts: a caller mutating a returned
     # prompt must not rewrite the bank for every later caller.
+    if category is not None and not isinstance(category, str):
+        raise TypeError(
+            f"category must be a string or None, "
+            f"got {type(category).__name__}: {category!r}"[:160])
     if category is None:
         return [dict(p) for p in PROMPTS]
     needle = category.lower()
@@ -147,6 +151,10 @@ PROMPT_ALIASES = {"doctor-sistema": "doctor-windows",
 
 
 def get_prompt(prompt_id: str) -> dict[str, str]:
+    if not isinstance(prompt_id, str):
+        raise TypeError(
+            f"prompt_id must be a string, "
+            f"got {type(prompt_id).__name__}: {prompt_id!r}"[:160])
     prompt_id = PROMPT_ALIASES.get(prompt_id, prompt_id)
     for prompt in PROMPTS:
         if prompt["id"] == prompt_id:
@@ -157,6 +165,10 @@ def get_prompt(prompt_id: str) -> dict[str, str]:
 
 
 def search_prompts(term: str) -> list[dict[str, str]]:
+    if not isinstance(term, str):
+        raise TypeError(
+            f"term must be a string, "
+            f"got {type(term).__name__}: {term!r}"[:160])
     needle = term.lower()
     return [
         dict(p)

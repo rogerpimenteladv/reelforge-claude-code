@@ -108,7 +108,9 @@ class SurfaceGuards(unittest.TestCase):
         for text in (readme, pt):
             self.assertIn("Git", text)
             self.assertIn("where.exe reelforge", text)
-            self.assertIn("#64-#67", text)
+            self.assertNotIn("#64-#67", text)  # run range removed in 6.4.34 (goes stale)
+            self.assertTrue("currently red" in text
+                            or "atualmente vermelho" in text)
         self.assertIn("caption pack (the `reelforge seo` pack", readme)
         self.assertIn("install, then ecosystem, then the 3 modes",
                       read("AGENTS.md"))
