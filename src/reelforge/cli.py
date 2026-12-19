@@ -1182,6 +1182,10 @@ def cmd_voice(args: argparse.Namespace) -> int:
     _check_distinct(args.output, args.voice_output)
     _check_distinct(args.sample, args.voice_output)
     _check_distinct(args.script, args.voice_output)
+    if args.script and args.text:
+        raise ValueError(
+            "voice plan takes --text OR --script, not both "
+            "(one would be silently ignored)")
     script = (read_bounded_text(args.script, label="voice script",
                                  cap=8 * 1024 * 1024)
               if args.script else args.text)

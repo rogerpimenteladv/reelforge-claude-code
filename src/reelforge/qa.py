@@ -17,7 +17,8 @@ from typing import Any
 from xml.sax.saxutils import escape as _xml_escape_raw
 
 _QUOTE = {'"': "&quot;"}
-_XML_INVALID = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd]")
+_XML_INVALID = re.compile(
+    r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 def xml_escape(text, entities=None):
@@ -162,8 +163,10 @@ def _with_timeline(edl):
 
 def approval_sheet_html(edl: dict[str, Any], frames: list[str],
                         title: str = "Approval sheet") -> str:
-    if not isinstance(title, str):
-        raise ValueError(f"approval title must be a string: {title!r}")
+    if not isinstance(title, str) or len(title) > 200:
+        raise ValueError(
+            f"approval title must be a string up to 200 chars: "
+            f"{str(title)[:80]!r}")
     if not isinstance(frames, list) or not all(
             isinstance(frame, str) for frame in frames):
         raise ValueError("approval frames must be a list of path strings")
@@ -215,7 +218,7 @@ def _tc(seconds: float, fps: int = 30) -> str:
 
 def _validated_source(edl: dict[str, Any]) -> str:
     raw = edl.get("source", "source.mp4")
-    if not isinstance(raw, str) or not raw.strip():
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > 4096:
         raise ValueError(f"EDL source must be a non-empty local path: {raw!r}")
     from .core import validate_local_path
     validate_local_path(raw, label="EDL source")
@@ -223,8 +226,10 @@ def _validated_source(edl: dict[str, Any]) -> str:
 
 
 def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
-    if not isinstance(title, str):
-        raise ValueError(f"export title must be a string: {title!r}")
+    if not isinstance(title, str) or len(title) > 200:
+        raise ValueError(
+            f"export title must be a string up to 200 chars: "
+            f"{str(title)[:80]!r}")
     edl = _with_timeline(edl)
     _validated_source(edl)
     # strip_c0 first (ESC/NUL/etc. smuggle terminal escapes and

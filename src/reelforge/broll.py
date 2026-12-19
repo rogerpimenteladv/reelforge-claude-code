@@ -441,7 +441,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 or not (_finite(start) and _finite(end)) \
                 or start < 0 or start > 7 * 24 * 3600 \
                 or end <= start or end - start > 3600 \
-                or round(end, 3) <= round(start, 3):
+                or round(end - start, 3) <= 0:
             raise ValueError(
                 "b-roll slot must satisfy 0 <= start <= 7d < end "
                 f"(finite, <=1h long): {raw_slot!r}")
@@ -526,4 +526,9 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", _safe(output),
     ]
+    if sum(len(arg) + 3 for arg in command) > 30000:
+        raise ValueError(
+            "b-roll command exceeds the Windows command-line limit "
+            "(~32767 chars) with this many slots/paths; split the "
+            "plan or reduce slots")
     return command

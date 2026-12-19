@@ -105,7 +105,7 @@ class Dashboard6422(unittest.TestCase):
         self.assertIn("checklist público de recursos (adoção à parte", DASH)
         self.assertIn("núcleo Python zero dependências (extras opcionais à parte)", DASH)
         self.assertNotIn("Cada camada é JSON/ASS", DASH)
-        self.assertIn("geram arquivos de vídeo (MP4), não JSON/ASS", DASH)
+        self.assertIn("os renders de cinema/tracking/mix geram MP4", DASH)  # v6.4.32
         self.assertNotIn("easing em todo movimento", DASH)
         self.assertIn("não aplica easing por movimento", DASH)
 

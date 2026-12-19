@@ -20,7 +20,7 @@ matrix -> fix list -> re-render. Loop until QA passes, max iterations
 diffed in Git. In Claude Code, the
 PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|mix|tracking|cinema render` in command position (not `--dry-run`/`--help`; preview/approval/extract-audio and renders via scripts/aliases do not trigger it).
 
-## Connectors / MCP / plugins
+## MCP / plugins
 - MCP server: 9 tools (`reelforge mcp`), Claude Code via `.mcp.json`,
   Codex via `.codex/config.toml`.
 - Plugin (Claude Code Desktop, Windows/Mac): marketplace.json +
@@ -32,8 +32,8 @@ PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|
   or the one-command installer — before registering the MCP server:
   the MCP registration and `reelforge doctor` both need the
   `reelforge` binary, which copying these files does not provide. Then register the MCP server globally with
-  `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and copy **both**
+  `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH; find it with `where.exe reelforge` on Windows or `command -v reelforge` on Mac — if neither prints a path, the script folder is not on PATH: use the one-command installer, which persists PATH, then reopen the app) and copy **both**
   `AGENTS.md` **and** `CLAUDE.md` into the project root (`AGENTS.md`
   points to `CLAUDE.md` for the full editing rules; download both from https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md and https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/CLAUDE.md if you have no clone).
-- Companion connectors: ecosystem catalog (13 repos) offered at first
+- Companion ecosystem: catalog (13 repos) offered at first
   run; AGPL/unclear-license tools external only.

@@ -1,5 +1,33 @@
 # Changelog
 
+## 6.4.32
+
+- Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.31
+  — main = release = PyPI, verified live; CI #67 red, same cause as
+  #64-#66: hardened local workflows still cannot be pushed through
+  the GitHub integration (no workflows permission) while their guard
+  tests are on main; Publish #36 green on the old workflow;
+  dependabot PRs #6/#7 open/red and merging them would not satisfy
+  the SHA-pin guards). Code 10: build_edl source_duration covers the
+  padded last segment (FCPXML round-trip), tracking crop holds the
+  first keyframe and dedupes timestamps, b-roll/mix refuse commands
+  over the Windows command-line limit, words_from_data never drops
+  speech silently (empty words no longer shadows segments), voice
+  plan rejects --text with --script, xml_escape keeps astral chars,
+  forged-field caps (EDL source/titles/scene fields), sub-ms
+  durations rejected, probe ASCII digits, mix cue kind validated
+  with path; ecosystem QA-loop iteration cap + 768 scenes. Docs 9:
+  Git prerequisite in pip/Codex-clone branches, Codex agents
+  qualifier, absolute-path discovery, honest-status CI-red note,
+  caption pack defined, AGENTS title order, libass font qualifier,
+  PT install comment, WORKFLOWS connectors renamed. Dashboard 4:
+  SEO chapters wording, section-04 JSON lead, ecosystem license
+  snapshot date, i18n copy-feedback. Plugin 6: reference-analyst no
+  longer preloads the render-granting skill, install.ps1 irm|iex
+  INCOMPLETE exit code, render-example.sh executable, install.sh
+  relative ZDOTDIR/XDG, Codex trusted-project note, dependabot pip.
+  Guards tests/test_audit_6432.py; 747 tests.
+
 ## 6.4.31
 
 - Audit loop (6 parallel fronts incl. CI; publication clean at 6.4.30 —

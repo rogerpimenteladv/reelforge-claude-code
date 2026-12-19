@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reelforge-claude-code"
-version = "6.4.31"
+version = "6.4.32"
 description = "Code-only video editing inside Claude Code Desktop and Codex Desktop (Windows and Mac): 3 onboarding modes, pause cuts, word-highlighted captions, QA loop and FFmpeg renders driven by reviewable JSON."
 readme = "README.md"
 requires-python = ">=3.11"

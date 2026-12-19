@@ -109,6 +109,12 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     for cue in cues or []:
         if not isinstance(cue, dict):
             raise ValueError(f"SFX cue is not an object: {cue!r}")
+        if "kind" in cue and cue.get("kind") is not None and (
+                not isinstance(cue.get("kind"), str)
+                or cue.get("kind") not in SFX_RECIPES):
+            raise ValueError(
+                f"SFX cue kind must be a known kind even with a path: "
+                f"{cue!r}; choose from {sorted(SFX_RECIPES)}")
         if not cue.get("path") and (not isinstance(cue.get("kind"), str)
                 or cue.get("kind") not in SFX_RECIPES):
             raise ValueError(
@@ -195,4 +201,9 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     command += [*filter_complex_args(graph), "-map", "0:v", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", _safe(output)]
+    if sum(len(arg) + 3 for arg in command) > 30000:
+        raise ValueError(
+            "mix command exceeds the Windows command-line limit "
+            "(~32767 chars) with this many cues/paths; reduce cues "
+            "or split the mix")
     return command

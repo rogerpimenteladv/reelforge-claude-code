@@ -29,7 +29,9 @@ Pick your branch first:
   `pip install` or `git clone` — the installer brings the prerequisites.
 - **Already have Python 3.11+ and FFmpeg**: use the `pip install`
   branch below (then add the Claude Code plugin, or the Codex route,
-  as described after it).
+  as described after it). The plugin marketplace and the Codex clone
+  route also need **Git** (they clone); without Git, run the
+  one-command installer first or install Git.
 
 ### Clean machine — one-command installer
 
@@ -71,7 +73,7 @@ one-command installer instead of `--break-system-packages`.
 
 ## Codex Desktop (Windows or Mac)
 
-Two routes — do not mix them. **Route A, repo clone:** clone the repo
+Two routes — do not mix them. **Route A, repo clone (needs Git):** clone the repo
 and open it in Codex Desktop — `AGENTS.md` carries the same 3 modes
 and rules and `.codex/config.toml` registers the ReelForge MCP
 server, so no global MCP registration and no file copies are needed.
@@ -84,7 +86,7 @@ inherits the updated PATH) and ask it to run `reelforge doctor`.
 the MCP server, 9 tools; for local transcription,
 `pip install "reelforge-claude-code[transcribe]"`), then
 register the MCP server globally with
-`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH) and put **both**
+`codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH; find it with `where.exe reelforge` on Windows or `command -v reelforge` on Mac — if neither prints a path, the script folder is not on PATH: use the one-command installer, which persists PATH, then reopen the app) and put **both**
 `AGENTS.md` **and** `CLAUDE.md` in your project root, downloaded
 straight from GitHub (no clone required):
 https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/AGENTS.md
@@ -101,7 +103,9 @@ Clean-machine installer first if Git/Python/FFmpeg are missing, then install ins
 repos (you choose, licenses checked) -> pick 1 of 3 modes -> send only
 what the mode asks -> the agent analyzes, builds to surpass (measured in the QA loop, never guaranteed), renders and QA-loops (until pass, max iterations reached, or the
 user stops) ->
-final video + caption pack. Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
+final video + caption pack (the `reelforge seo` pack — title,
+ description, hashtags, chapters — plus the remapped SRT from
+ `reelforge captions --format srt`). Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
 
 ## First interaction: choose 1 of 3 modes
 
@@ -111,8 +115,8 @@ in chat and describe it — `AGENTS.md` carries the same 3 modes/rules
 and `.codex/config.toml` registers the MCP server.
 
 1. **Reference + narration** — send reference video(s), narration text
-   and a voice sample (consent); agents build to surpass the references (superiority matrix measured in the QA loop, never guaranteed) and
-   clone the voice. Claude Code: `/reelforge-claude-code:onboard 1`
+   and a voice sample (consent); the agent builds to surpass the references (Claude Code subagents; in Codex, the same flow in chat via `AGENTS.md` + MCP; superiority matrix measured in the QA loop, never guaranteed) and
+   clones the voice. Claude Code: `/reelforge-claude-code:onboard 1`
 2. **Edit with reference** — send reference(s) + raw video. Claude Code: `/reelforge-claude-code:remake`
 3. **Edit from scratch** — raw video + style choice (24 styles, 52
    cinema templates, 768 scenes). Claude Code: `/reelforge-claude-code:edit-video`
@@ -389,10 +393,14 @@ tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s 
 
 ## Honest status
 
-ReelForge is at **v6.4.31 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
+ReelForge is at **v6.4.32 (3-mode onboarding, companion ecosystem, Claude Code + Codex Desktop)**. The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
-render, verify — works and is tested (733 unit tests; CI also runs a
+render, verify — works and is tested (747 unit tests. Note: the
+GitHub CI badge is currently red (runs #64-#67) not because the
+smokes fail, but because the guard tests require hardened workflow
+files that the publishing integration cannot push (no workflows
+permission); the render smoke job itself passes. CI also runs a
 basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
 FFmpeg render smoke test — plan, captions, render, probe — on
 Windows, macOS and Ubuntu. The one-command installers are only

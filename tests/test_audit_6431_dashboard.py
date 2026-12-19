@@ -1,4 +1,4 @@
-"""Guards for audit-loop v6.4.31 dashboard findings."""
+"""Guards for audit-loop v6.4.32 dashboard findings."""
 import unittest
 from pathlib import Path
 
@@ -34,7 +34,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('btn.textContent=btn.dataset.origLabel', HTML)
         self.assertIn('delete btn.dataset.copyBusy', HTML)
         # language toggle during feedback retargets the restored label
-        self.assertIn('el.dataset.copyBusy)el.dataset.origLabel=', HTML)
+        self.assertIn('el.dataset.copyBusy){el.dataset.origLabel=', HTML)  # v6.4.32
         # toast clears its previous timer
         self.assertIn('clearTimeout(toastTimer)', HTML)
         # style chips are real buttons, not span[role=button]
@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.31</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.32</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -257,8 +257,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.31</b>', HTML)
-        self.assertIn('(repo 6.4.31)', HTML)
+        self.assertIn('<b>6.4.32</b>', HTML)
+        self.assertIn('(repo 6.4.32)', HTML)
 
 
 if __name__ == "__main__":

@@ -141,7 +141,8 @@ def probe(path: str | Path) -> dict[str, Any]:
                 raise ValueError(
                     f"{field} must be a plausible dimension: {value!r}")
             return value if value > 0 else None
-        if isinstance(value, str) and value.strip().isdigit():
+        if isinstance(value, str) and value.strip().isascii() \
+                and value.strip().isdigit():
             digits = value.strip().lstrip("0") or "0"
             if len(digits) > 7:
                 raise ValueError(
@@ -293,6 +294,11 @@ def build_filter_graph(
                 f"edited_duration must be finite and > 0: {edited_duration!r}")
         edited_duration = finite_float(
             edited_duration, field="edited_duration")
+        if round(edited_duration, 3) <= 0:
+            raise ValueError(
+                f"edited_duration {edited_duration}s is below the "
+                "1ms timeline resolution; it would format as 0.000 "
+                "in the FFmpeg graph")
         if edited_duration <= 0:
             raise ValueError(
                 f"edited_duration must be finite and > 0: {edited_duration!r}")

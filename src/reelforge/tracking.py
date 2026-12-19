@@ -330,13 +330,27 @@ def crop_expression(path: dict[str, Any]) -> str:
         return (f"crop={crop['width']}:{crop['height']}:"
                 f"{frames[0]['x']}:{frames[0]['y']}")
 
+    # Duplicate timestamps: keep the last keyframe at that instant;
+    # interpolating across a zero span extrapolated violently.
+    deduped: list[dict] = []
+    for frame in frames:
+        if deduped and frame["t"] == deduped[-1]["t"]:
+            deduped[-1] = frame
+        else:
+            deduped.append(frame)
+    frames = deduped
+    if len(frames) == 1:
+        return (f"crop={crop['width']}:{crop['height']}:"
+                f"{frames[0]['x']}:{frames[0]['y']}")
+
     def axis(key: str) -> str:
         expr = str(frames[-1][key])
         for a, b in zip(reversed(frames[:-1]), reversed(frames[1:])):
-            span = max(b["t"] - a["t"], 0.001)
+            span = b["t"] - a["t"]
             lerp = f"({a[key]}+({b[key]}-{a[key]})*(t-{a['t']:.3f})/{span:.3f})"
             expr = f"if(lt(t,{b['t']:.3f}),{lerp},{expr})"
-        return expr
+        # Hold the first keyframe before it instead of extrapolating.
+        return f"if(lt(t,{frames[0]['t']:.3f}),{frames[0][key]},{expr})"
 
     w, h = path["crop"]["width"], path["crop"]["height"]
     return f"crop={w}:{h}:x='{axis('x')}':y='{axis('y')}'"

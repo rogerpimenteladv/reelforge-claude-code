@@ -3,7 +3,9 @@
 ## Motion + kinetic (ASS/libass, burned by FFmpeg)
 
 Vector drawing, clipping, movement, rotation, scale pops and fades —
-deterministic on Windows, Mac and Linux with zero extra installs.
+the ASS layer is deterministic on Windows, Mac and Linux with zero
+ extra installs; burned rendering depends on locally available fonts
+ (libass metrics/line breaks change without the same font).
 
 - `motion lower-third` — sliding name/role plate, safe-zone aware.
 - `motion counter` — eased count-up for money/percent/days.

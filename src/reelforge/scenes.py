@@ -143,6 +143,10 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
             or not isinstance(scene["duration"], (int, float)) \
             or not 0 < scene["duration"] <= 3600:
         raise ValueError(f"scene duration invalid: {scene['duration']!r}")
+    for key, cap in (("title", 200), ("palette", 100), ("camera", 100)):
+        if not isinstance(scene[key], str) or len(scene[key]) > cap:
+            raise ValueError(
+                f"scene {key} must be a string up to {cap} chars")
     title = html.escape(str(scene["title"]))
     palette = html.escape(str(scene["palette"]))
     camera = html.escape(str(scene["camera"]))

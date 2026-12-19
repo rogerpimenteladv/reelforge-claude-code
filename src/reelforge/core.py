@@ -249,7 +249,7 @@ def validate_windows_output_path(path: str | Path,
 # (32,767 chars) on long EDLs; beyond this size the graph goes to a
 # script file. The builder only names the file (dry-run shows the
 # path, creates nothing); run_render materializes it before FFmpeg.
-FILTER_SCRIPT_THRESHOLD = 24_000
+FILTER_SCRIPT_THRESHOLD = 3_000  # v6.4.32: inline graph + per-input args must fit the Windows 32767 cmdline
 # Pending (built, not yet cleaned up) filter scripts. The old code
 # silently clear()ed the registry at 64 entries, so the 65th large
 # graph destroyed the first 64 pending ones and their renders failed
@@ -486,7 +486,11 @@ def words_from_data(data: Any) -> list[Word]:
     if isinstance(data, list):
         extend_capped(data)
     elif isinstance(data, dict):
-        if isinstance(data.get("words"), list):
+        if "words" in data and data["words"] is not None \
+                and not isinstance(data["words"], list):
+            raise ValueError(
+                f"transcript words must be a list: {data['words']!r}")
+        if isinstance(data.get("words"), list) and data["words"]:
             extend_capped(data["words"])
         elif isinstance(data.get("segments"), list):
             if len(data["segments"]) > MAX_SEGMENTS:
@@ -535,6 +539,11 @@ def words_from_data(data: Any) -> list[Word]:
                 elif segment.get("text"):
                     extend_capped(_split_segment(
                         segment, budget=MAX_WORDS - len(raw)))
+                else:
+                    raise ValueError(
+                        f"transcript segment #{seg_index} has neither "
+                        "words nor text; refusing to drop speech "
+                        f"silently: {segment!r}")
     words: list[Word] = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
@@ -710,7 +719,8 @@ def build_edl(
             for i, seg in enumerate(segments)
         ]
     edited_duration = sum(segment.duration for segment in segments)
-    source_duration = duration if duration is not None else max(w.end for w in words)
+    source_duration = duration if duration is not None else max(
+        max(w.end for w in words), segments[-1].end)
     return {
         "version": 1,
         "source": source,

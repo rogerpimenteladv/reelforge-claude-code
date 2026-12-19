@@ -222,9 +222,9 @@ if ($pipMajor -lt 23) {
 }
 # Pin to this plugin's version so CLI and plugin cannot skew; if the
 # pin is not on PyPI yet, fall back to latest with a clear warning.
-& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.31"
+& $python @pipArgs "reelforge-claude-code[transcribe]==6.4.32"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pinned 6.4.31 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
+    Write-Host "Pinned 6.4.32 not installable yet; trying latest [transcribe]..." -ForegroundColor Yellow
     & $python @pipArgs "reelforge-claude-code[transcribe]"
 }
 if ($LASTEXITCODE -ne 0) {
@@ -232,7 +232,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
     Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
     $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-    & $python @pipArgs "reelforge-claude-code==6.4.31"
+    & $python @pipArgs "reelforge-claude-code==6.4.32"
     if ($LASTEXITCODE -ne 0) { & $python @pipArgs reelforge-claude-code }
     Assert-LastExit "pip install reelforge-claude-code (core fallback)"
 }
@@ -314,11 +314,11 @@ if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
 $installedVersion = (& $expectedExe --version)
 Assert-LastExit "reelforge --version"
 $installedVersion = "$installedVersion".Trim()
-if ($installedVersion -ne "6.4.31") {
-    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.31 (CLI/plugin skew)." -ForegroundColor Yellow
-    $incomplete += "CLI version $installedVersion != plugin pin 6.4.31; rerun the installer once 6.4.31 is on PyPI so CLI and plugin match."
+if ($installedVersion -ne "6.4.32") {
+    Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.32 (CLI/plugin skew)." -ForegroundColor Yellow
+    $incomplete += "CLI version $installedVersion != plugin pin 6.4.32; rerun the installer once 6.4.32 is on PyPI so CLI and plugin match."
 } else {
-    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.31)." -ForegroundColor Green
+    Write-Host "Verified: $expectedExe (reelforge --version = 6.4.32)." -ForegroundColor Green
 }
 # Capture the doctor exit instead of throwing on it: the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -335,7 +335,7 @@ Write-Host "(Plugin commands are namespaced: /reelforge-claude-code:doctor, /ree
 Write-Host "Codex Desktop (no plugin): in your own project, register the MCP server globally with:" -ForegroundColor Yellow
 Write-Host "  codex mcp add reelforge -- `"$expectedExe`" mcp" -ForegroundColor Yellow
 Write-Host "(Absolute path on purpose: the MCP server otherwise calls plain 'reelforge' from the app's PATH, which a GUI-launched app may not inherit from your shell.)" -ForegroundColor Yellow
-Write-Host "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)." -ForegroundColor Yellow
+Write-Host "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml registers it once the project is trusted in Codex)." -ForegroundColor Yellow
 Write-Host "Claude Code MCP (absolute path, global):  claude mcp add --scope user reelforge -- `"$expectedExe`" mcp" -ForegroundColor Yellow
 Write-Host "(--scope user = global; without it the registration is local to one project. Note: inside a repo clone, the project .mcp.json / .codex/config.toml (plain 'reelforge') shadows this global absolute-path registration.)" -ForegroundColor Yellow
 Write-Host "Note: the plugin ships its own .mcp.json server (plain 'reelforge'); dedup is by command, not name, so both can connect (9 tools twice). If /mcp shows duplicates, disable the plugin server there and keep this absolute-path registration." -ForegroundColor Yellow
@@ -348,6 +348,7 @@ if ($incomplete.Count -gt 0) {
     # user's session: `exit` would close their terminal before they
     # can read the summary above. Only exit when run as a file.
     if ($PSCommandPath) { exit 2 }
+    $global:LASTEXITCODE = 2
     return
 }
 } finally {

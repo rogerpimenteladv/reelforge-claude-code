@@ -49,8 +49,10 @@ def _phrase_job(text: str, index: int, start: float) -> dict[str, Any]:
 
 def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") -> dict[str, Any]:
     """Storyboard + cue sheet + QA checklist for one talking-head video."""
-    if not isinstance(title, str):
-        raise ValueError(f"studio title must be a string: {title!r}")
+    if not isinstance(title, str) or len(title) > 200:
+        raise ValueError(
+            f"studio title must be a string up to 200 chars: "
+            f"{str(title)[:80]!r}")
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if not words:

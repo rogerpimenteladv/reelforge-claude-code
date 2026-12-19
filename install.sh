@@ -180,15 +180,15 @@ fi
 # for a brand-new Python): fall back to the core package and say so.
 # Pin to this plugin's version so CLI and plugin cannot skew; fall
 # back to latest (with warning) if the pin is not on PyPI yet.
-if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.31" \
-   && ! { echo "Pinned 6.4.31 not installable yet; trying latest [transcribe]..."; \
+if ! "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]==6.4.32" \
+   && ! { echo "Pinned 6.4.32 not installable yet; trying latest [transcribe]..."; \
           "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code[transcribe]"; }; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.31\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.32\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.31" \
+  "$PY" -m pip install --upgrade $PIP_BREAK "reelforge-claude-code==6.4.32" \
     || "$PY" -m pip install --upgrade $PIP_BREAK reelforge-claude-code
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -200,7 +200,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$("$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.31"
+PIN = "6.4.32"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -229,7 +229,12 @@ if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$IN_VENV" ]; then
   # 'reelforge' unresolved in their new terminals.
   LOGIN_SHELL=$(basename "${SHELL:-zsh}")
   case "$LOGIN_SHELL" in
-    zsh) PROFILE="${ZDOTDIR:-$HOME}/.zprofile"; PROFILE_NAME="~/.zprofile" ;;
+    zsh)
+      case "${ZDOTDIR:-}" in
+        /*) PROFILE="$ZDOTDIR/.zprofile"; PROFILE_NAME="$ZDOTDIR/.zprofile" ;;
+        "") PROFILE="$HOME/.zprofile"; PROFILE_NAME="~/.zprofile" ;;
+        *) PROFILE="$HOME/$ZDOTDIR/.zprofile"; PROFILE_NAME="~/$ZDOTDIR/.zprofile" ;;
+      esac ;;
     bash)
       # bash reads the FIRST of .bash_profile/.bash_login/.profile;
       # writing .bash_profile when .bash_login exists persists
@@ -239,7 +244,12 @@ if [ -n "$SCRIPTS" ] && [ -n "$HOME" ] && [ -z "$IN_VENV" ]; then
       else
         PROFILE="$HOME/.bash_profile"; PROFILE_NAME="~/.bash_profile"
       fi ;;
-    fish) PROFILE="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"; PROFILE_NAME="~/.config/fish/config.fish" ;;
+    fish)
+      case "${XDG_CONFIG_HOME:-}" in
+        /*) PROFILE="$XDG_CONFIG_HOME/fish/config.fish" ;;
+        *) PROFILE="$HOME/.config/fish/config.fish" ;;
+      esac
+      PROFILE_NAME="~/.config/fish/config.fish" ;;
     *) PROFILE=""; PROFILE_NAME="" ;;
   esac
   if [ "$LOGIN_SHELL" = "fish" ]; then
@@ -295,11 +305,11 @@ INSTALLED_VERSION="$("$EXPECTED" --version)" || {
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.31" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.31 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.31; rerun the installer once 6.4.31 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.32" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.32 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.32; rerun the installer once 6.4.32 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.31)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.32)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -317,7 +327,7 @@ echo "Codex Desktop (no plugin): in your own project, register the MCP server gl
 echo "  codex mcp add reelforge -- \"$EXPECTED\" mcp"
 echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"
 echo "shell PATH or ~/.zprofile, so plain 'reelforge' may not resolve inside it.)"
-echo "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml already registers it)."
+echo "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml registers it once the project is trusted in Codex)."
 echo "Claude Code (MCP, absolute path): the plugin .mcp.json calls plain 'reelforge',"
 echo "which a Finder/launchd-launched app may not resolve (it does not read ~/.zprofile"
 echo "or inherit your shell PATH). Register the server with the absolute path instead:"

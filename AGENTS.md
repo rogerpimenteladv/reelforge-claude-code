@@ -18,7 +18,7 @@ HyperFrames, video-shotcraft) with license and role. Offer them at
 first run, after installing the engine (see Operating rules); install ONLY what the user approves. AGPL/unclear-license
 tools run externally; never copy their code into this MIT repo.
 
-## First interaction: ecosystem first, then offer the 3 modes
+## First interaction: install, then ecosystem, then the 3 modes
 
 Order (same as docs/FLOW.md): install first (engine + this file pair,
 see Operating rules below), then offer the 13 companion repositories
@@ -51,7 +51,7 @@ In your own project (not this clone), install the engine first — `pip install 
 or the one-command installer — before registering the MCP server:
 the MCP registration and `reelforge doctor` both need the
 `reelforge` binary, which copying these files does not provide. Then register the MCP server globally
-with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH; for Claude Code use `claude mcp add --scope user reelforge -- /absolute/path/reelforge mcp` - without `--scope user` it is local to one project, and inside a repo clone the project `.mcp.json`/`.codex/config.toml` plain-`reelforge` registration shadows the global one) and keep this file
+with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH; find it with `where.exe reelforge` on Windows or `command -v reelforge` on Mac — if neither prints a path, use the one-command installer, which persists PATH, then reopen the app; for Claude Code use `claude mcp add --scope user reelforge -- /absolute/path/reelforge mcp` - without `--scope user` it is local to one project, and inside a repo clone the project `.mcp.json`/`.codex/config.toml` plain-`reelforge` registration shadows the global one) and keep this file
 **and `CLAUDE.md`** in the project root (or use the absolute
 CLAUDE.md link at the top of this file); inside the clone, `.codex/config.toml` already
 registers it. Run `reelforge doctor` first and probe before promising

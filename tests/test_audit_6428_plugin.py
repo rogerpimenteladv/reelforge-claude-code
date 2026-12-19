@@ -44,8 +44,9 @@ class TestAgents6428(unittest.TestCase):
     def test_skill_preloads(self):
         self.assertIn("skills: reelforge-claude-code:voice-cloning",
                       read(".claude/agents/voice-clone.md"))
-        self.assertIn("skills: reelforge-claude-code:reference-superiority",
-                      read(".claude/agents/reference-analyst.md"))
+        # v6.4.32: reference-analyst must NOT preload it (render grants)
+        self.assertNotIn("skills: reelforge-claude-code:reference-superiority",
+                         read(".claude/agents/reference-analyst.md"))
         self.assertIn("skills: reelforge-claude-code:caption-qa",
                       read(".claude/agents/reelforge-qa.md"))
 

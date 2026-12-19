@@ -44,7 +44,7 @@ class Plugin6429(unittest.TestCase):
 
     def test_reference_analyst_scope(self):
         s = read(".claude/agents/reference-analyst.md")
-        self.assertIn("execute only its analysis steps", s)
+        self.assertIn("execute only analysis steps", s)  # v6.4.32
 
     def test_publish_workflow_hardening(self):
         s = read(".github/workflows/publish.yml")

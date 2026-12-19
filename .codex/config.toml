@@ -4,6 +4,9 @@
 # so if the server does not start, replace the command below with the
 # absolute path the installer printed, or register it globally with:
 # codex mcp add reelforge -- /absolute/path/reelforge mcp
+# NOTE: Codex only loads a project's .codex/config.toml when the
+# project is trusted; if the server does not appear, trust the
+# project in Codex or use the global registration above.
 [mcp_servers.reelforge]
 command = "reelforge"
 args = ["mcp"]

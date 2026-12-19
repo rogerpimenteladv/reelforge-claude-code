@@ -159,10 +159,10 @@ class FilterScriptTests(unittest.TestCase):
     def test_long_broll_and_mix_graphs_use_script(self):
         plan = {"slots": [{"asset": f"b{i}.mp4", "start": i * 3.0,
                            "end": i * 3.0 + 2.0, "mode": "pip"}
-                          for i in range(300)]}
+                          for i in range(60)]}  # v6.4.32: Windows cmdline cap
         cmd = broll.build_broll_command("base.mp4", plan, "out.mp4")
         self.assertIn("-filter_complex_script", cmd)
-        cues = [{"kind": "whoosh", "at": i * 1.0} for i in range(400)]
+        cues = [{"kind": "whoosh", "at": i * 1.0} for i in range(60)]  # v6.4.32: Windows cmdline cap
         cmd = audio_mix.build_mix_command("v.mp4", "out.mp4", cues=cues,
                                           duration=500)
         self.assertIn("-filter_complex_script", cmd)

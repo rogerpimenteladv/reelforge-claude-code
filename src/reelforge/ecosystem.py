@@ -30,16 +30,16 @@ MODES = {
              "voice sample to clone (with consent)"],
      "flow": ["analyze references shot by shot", "clone voice",
               "storyboard surpassing each reference technique",
-              "render motion + captions + mix", "QA loop until pass"]},
+              "render motion + captions + mix", "QA loop until pass, max iterations reached, or user stops"]},
  2: {"name": "edit-with-reference",
      "ask": ["reference videos (1 or more)", "raw video to edit"],
      "flow": ["analyze references", "probe + transcribe raw video",
               "plan cuts/captions/motion surpassing references",
-              "render", "QA loop until pass"]},
+              "render", "QA loop until pass, max iterations reached, or user stops"]},
  3: {"name": "edit-from-scratch",
-     "ask": ["raw video", "editing style choice (24 styles, 52 cinema templates)"],
+     "ask": ["raw video", "editing style choice (24 styles, 52 cinema templates, 768 scenes)"],
      "flow": ["probe + transcribe", "plan", "captions", "motion/cinema",
-              "mix", "render", "QA loop until pass"]},
+              "mix", "render", "QA loop until pass, max iterations reached, or user stops"]},
 }
 
 def catalog(mode: int | None = None) -> list[dict]:
@@ -67,4 +67,4 @@ def onboard_plan(mode: int) -> dict:
             "consent_required_before_install": True,
             "loop": "render -> QA (approval sheet, safe zones, caption sync, "
                     "loudness, reference-match) -> fix -> re-render, "
-                    "until QA passes or user stops"}
+                    "until QA passes, max iterations are reached, or user stops"}
