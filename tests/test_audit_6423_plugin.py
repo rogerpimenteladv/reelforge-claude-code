@@ -162,7 +162,7 @@ class TestHookStdinBuffer6423(unittest.TestCase):
     def test_stdin_buffered_for_fallback_interpreter(self):
         hooks = json.loads(read("hooks/hooks.json"))
         cmd = hooks["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
-        self.assertIn("IN=$(cat)", cmd)
+        self.assertIn("IN=$(head -c 1000001)", cmd)
         self.assertEqual(cmd.count("printf '%s' \"$IN\" |"), 2)
 
     @unittest.skipUnless(os.name == "posix", "shell hook simulation")

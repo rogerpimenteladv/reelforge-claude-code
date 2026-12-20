@@ -58,9 +58,12 @@ def _check_sar(sample_aspect_ratio: Any) -> float:
     if isinstance(sample_aspect_ratio, bool) \
             or not isinstance(sample_aspect_ratio, (int, float)) \
             or not _finite(sample_aspect_ratio) \
-            or not 0 < sample_aspect_ratio <= 16:
+            or not 1 / 16 <= sample_aspect_ratio <= 16:
+        # Floor matches the probe parser: a tiny SAR made
+        # scale=trunc(iw*sar/2)*2 collapse to scale=0 (FFmpeg
+        # reads 0 as "keep"), cropping the wrong region silently.
         raise ValueError(
-            "sample_aspect_ratio must be finite within (0, 16]: "
+            "sample_aspect_ratio must be finite within [1/16, 16]: "
             f"{sample_aspect_ratio!r}")
     return float(sample_aspect_ratio)
 
@@ -490,6 +493,22 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
             f"{path['preset']!r} but render preset is {preset!r}; "
             "re-plan with the render preset")
     width, height = PRESETS[preset]
+    # The preset-name guard above is not enough: a forged path with
+    # no preset (or a lying one) and a square crop was scaled to
+    # reels -- a silent stretch. The crop itself must match the
+    # render aspect (2px tolerance for even rounding).
+    _crop = path.get("crop") if isinstance(path, dict) else None
+    if isinstance(_crop, dict):
+        _cw, _ch = _crop.get("width"), _crop.get("height")
+        if isinstance(_cw, int) and not isinstance(_cw, bool) \
+                and isinstance(_ch, int) \
+                and not isinstance(_ch, bool) and _cw > 0 and _ch > 0 \
+                and abs(_cw - _ch * width / height) > 2:
+            raise ValueError(
+                f"tracking crop {_cw}x{_ch} does not match the "
+                f"{preset} aspect {width}x{height}; scaling it "
+                "would stretch the picture -- re-plan with "
+                "`reelforge tracking plan`")
     # SAR normalize must match the display space crop_path planned
     # in. FFmpeg autorotates before the graph and inverts SAR
     # (720x480 SAR 4:3 rot90 enters as 480x720 SAR 3/4, display

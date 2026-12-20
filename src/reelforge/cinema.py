@@ -229,6 +229,10 @@ def ffmpeg_filtergraph(plan: dict) -> str:
     # templates, so a 16-scene cap refused the documented command.
     # The len(TEMPLATES) cap above already bounds the graph.
     import re as _re
+    # A forged plan title/duration must not diverge from the player:
+    # validate them when present (scenes-only plans stay accepted).
+    if "title" in plan:
+        _require_title(plan.get("title"), "cinema plan title")
     fontfile = _drawtext_fontfile()
     parts = []
     expected_start = 0.0
@@ -259,14 +263,15 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                     or not _finite(start):
                 raise ValueError(
                     f"cinema scene #{i} start must be finite: {start!r}")
-            expected = 0.0 if i == 0 else expected_start
-            if abs(float(start) - expected) > 0.05:
+            if abs(float(start) - expected_start) > 0.05:
                 raise ValueError(
                     f"cinema scene #{i} starts at {float(start):.3f}s "
                     f"but the crossfade timeline expects "
-                    f"{expected:.3f}s; regenerate the plan")
-        expected_start = (float(s.get("start", expected_start if i else 0.0))
-                          + float(duration) - 0.5)
+                    f"{expected_start:.3f}s; regenerate the plan")
+        # Accumulate from durations only: deriving the next expected
+        # start from the actual start let +0.049s/scene drift pass
+        # forever (player and render diverged by seconds).
+        expected_start = expected_start + float(duration) - 0.5
         c = s["palette"][1].lstrip("#")
         # Fixed fontsize=92 ran a long title (cap 200 chars) off both
         # edges: shrink by the 0.62 glyph model over the usable
@@ -279,6 +284,12 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                 return 1.11
             if ch == "M":
                 return 1.0
+            if ch in ("m", "w", "@", "%", "&", "\u2014", "\u2026"):
+                # Same wide-glyph table as core._text_units: the
+                # 0.62 default put an m-title off both canvas edges.
+                return {"m": 0.89, "w": 0.78, "@": 0.98, "%": 0.89,
+                        "&": 0.72, "\u2014": 1.0,
+                        "\u2026": 0.89}[ch]
             if ch == " ":
                 return 0.32
             if _ud.east_asian_width(ch) in ("W", "F"):
@@ -293,6 +304,17 @@ def ffmpeg_filtergraph(plan: dict) -> str:
             f"c2=0x{s['palette'][2].lstrip('#')}:n=3:seed={42 + i}:d={s['duration']}:r=30:speed=0.02,"
             f"drawtext={fontfile}expansion=none:text='{_escape_drawtext(s['title'])}':fontsize={fontsize}:fontcolor=white:"
             f"x=(w-text_w)/2:y=h*0.42:borderw=3:bordercolor=black@0.6[v{i}]")
+    if "duration" in plan:
+        total = plan.get("duration")
+        computed_end = expected_start + 0.5
+        if isinstance(total, bool) \
+                or not isinstance(total, (int, float)) \
+                or not _finite(total) \
+                or abs(float(total) - computed_end) > 0.05:
+            raise ValueError(
+                f"cinema plan duration {total!r} disagrees with its "
+                f"scenes (last scene ends at {computed_end:.3f}s); "
+                "regenerate the plan")
     if len(parts) == 1:
         return parts[0].replace("[v0]", "[out]")
     graph = ";".join(parts)
@@ -347,7 +369,7 @@ def _validate_player_plan(plan: dict) -> dict:
             f"{total!r}")
     scenes = []
     previous_start = 0.0
-    previous_duration = 0.0
+    expected_start = 0.0
     computed_end = 0.0
     for i, scene in enumerate(plan["scenes"]):
         if not isinstance(scene, dict):
@@ -393,16 +415,18 @@ def _validate_player_plan(plan: dict) -> dict:
             # player (start-driven) and FFmpeg (duration-driven)
             # show different timelines -- a fully overlapped scene
             # never appeared in the player at all.
-            expected = previous_start + previous_duration - 0.5
-            if abs(float(start) - expected) > 0.05:
+            # Expected accumulates from durations only, or a
+            # +0.049s/scene drift passes every step and the player
+            # timeline walks away from the FFmpeg render.
+            if abs(float(start) - expected_start) > 0.05:
                 raise ValueError(
                     f"cinema scene #{i} starts at {float(start):.3f}s "
                     f"but the crossfade timeline expects "
-                    f"{expected:.3f}s (gap/overlap beyond the 0.5s "
-                    "crossfade); regenerate the plan")
+                    f"{expected_start:.3f}s (gap/overlap beyond the "
+                    "0.5s crossfade); regenerate the plan")
         previous_start = float(start)
-        previous_duration = float(duration)
-        computed_end = float(start) + float(duration)
+        computed_end = expected_start + float(duration)
+        expected_start = computed_end - 0.5
         scenes.append({"template": template, "title": scene_title,
                        "start": float(start), "duration": float(duration),
                        "palette": list(palette)})

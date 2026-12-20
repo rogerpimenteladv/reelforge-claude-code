@@ -233,7 +233,10 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                     '"PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", '
                     '"PYTHONSAFEPATH", "PYTHONINSPECT", '
                     '"PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", '
-                    '"PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", '
+                    '"PYTHONOPTIMIZE", "PYTHONDEBUG", '
+                    '"PYTHONHASHSEED", "PYTHONIOENCODING", '
+                    '"PYTHONUTF8", "PYTHONMALLOC", '
+                    '"PYTHONWARNINGS", "PY_PYTHON", '
                     '"PY_PYTHON3")'),
                 2, rel)
         ps = read("install.ps1")

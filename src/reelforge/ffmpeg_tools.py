@@ -66,8 +66,15 @@ def probe(path: str | Path) -> dict[str, Any]:
     # Existing non-regular inputs (FIFO/device) block ffprobe; a missing
     # path still gets ffprobe's own error (and mocked unit tests).
     _existing = Path(str(path))
-    if _existing.exists() and not _existing.is_file():
-        raise ValueError(f"probe input must be a regular file: {path}")
+    try:
+        _is_existing = _existing.exists()
+    except OSError:
+        _is_existing = False
+    if _is_existing and not _existing.is_file():
+        from .core import _short_repr
+        raise ValueError(
+            f"probe input must be a regular file: "
+            f"{_short_repr(str(path))}")
     ffprobe = require_tool("ffprobe")
     result = subprocess.run(
         [
@@ -368,14 +375,14 @@ def build_filter_graph(
                 f"edited_duration must be finite and > 0: {edited_duration!r}")
         edited_duration = finite_float(
             edited_duration, field="edited_duration")
+        if edited_duration <= 0:
+            raise ValueError(
+                f"edited_duration must be finite and > 0: {edited_duration!r}")
         if round(edited_duration, 3) <= 0:
             raise ValueError(
                 f"edited_duration {edited_duration}s is below the "
                 "1ms timeline resolution; it would format as 0.000 "
                 "in the FFmpeg graph")
-        if edited_duration <= 0:
-            raise ValueError(
-                f"edited_duration must be finite and > 0: {edited_duration!r}")
     if not isinstance(grade_filter, str):
         raise ValueError(f"grade_filter must be a string: {grade_filter!r}")
     # Allowlist, not free text: grade_filter is interpolated raw into
@@ -394,18 +401,25 @@ def build_filter_graph(
         raise ValueError(f"too many ASS overlays: {len(overlays)} (cap 32)")
     for _overlay in overlays:
         validate_local_path(_overlay, label="overlay file")
-    if captions == "":
-        raise ValueError(
-            "captions must be a path or None (empty string would "
-            "silently omit captions); pass None to omit")
-    if captions:
+    if captions is not None:
+        # False/0/[]/b"" are not None: they silently omitted the
+        # captions instead of naming the type error.
+        if not isinstance(captions, (str, Path)) \
+                or not str(captions).strip() or str(captions) == ".":
+            raise ValueError(
+                "captions must be a path or None (an empty/falsy "
+                "value would silently omit captions); pass None "
+                f"to omit: {captions!r}")
         validate_local_path(captions, label="captions file")
     width, height = PRESETS[preset]
     if segments is not None:
-        if isinstance(segments, (str, bytes)) \
-                or not hasattr(segments, "__len__"):
+        if not isinstance(segments, (list, tuple)):
+            # set/dict have __len__ but no slicing: segments[1:]
+            # leaked a raw TypeError/KeyError downstream.
+            from .core import _short_repr
             raise ValueError(
-                f"segments must be a list of Segment: {segments!r}")
+                f"segments must be a list of Segment: "
+                f"{_short_repr(segments)}")
         for _i, _seg in enumerate(segments):
             if not isinstance(_seg, Segment):
                 raise ValueError(
@@ -674,7 +688,9 @@ def _with_nostdin(command: list[str]) -> list[str]:
     if not cmd:
         raise ValueError("empty FFmpeg command")
     exe = Path(cmd[0]).name.lower()
-    if exe in {"ffmpeg", "ffmpeg.exe"} and "-nostdin" not in cmd:
+    # Only argv[1] counts: a file literally named "-nostdin" later
+    # in the command suppressed the global flag.
+    if exe in {"ffmpeg", "ffmpeg.exe"} and cmd[1:2] != ["-nostdin"]:
         cmd.insert(1, "-nostdin")
     return cmd
 
@@ -716,7 +732,14 @@ def atomic_media_output(output: str | Path, verify=None):
     # Fail before the render, not after it (os.replace onto a
     # directory only fails once the whole encode is done).
     _refuse_non_regular()
-    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        from .core import _short_repr
+        raise ValueError(
+            f"media output {_short_repr(str(target))} parent "
+            f"directory cannot be created ({error.strerror or error}); "
+            "a path component is probably an existing file") from error
     # Render inside a private 0700 subdir of the target's parent: a
     # predictable temp sibling in a shared directory could be swapped
     # for a symlink between touch and FFmpeg -y, redirecting the write.
@@ -764,7 +787,12 @@ def atomic_media_output(output: str | Path, verify=None):
 def _retarget_output(command: list[str], output: Path, tmp: Path) -> list[str]:
     cmd = _with_nostdin(command)
     def _norm(value: str) -> str:
-        return os.path.normpath(value.replace("\\", "/"))
+        # Backslash is a separator only on Windows; on POSIX
+        # "a\\b.mp4" is one file whose name contains a backslash,
+        # and folding it retargeted a different file's write.
+        if os.name == "nt":
+            value = value.replace("\\", "/")
+        return os.path.normpath(value)
     wanted = _norm(str(output))
     for index in range(len(cmd) - 1, -1, -1):
         # dir//out.mp4 and dir/./out.mp4 are the same output the
@@ -807,6 +835,10 @@ def run_render(command: list[str], output: str | Path | None = None,
     then discards the temp output). The default is generous (6h,
     see DEFAULT_RENDER_TIMEOUT); pass None to wait indefinitely."""
     timeout = _check_render_timeout(timeout)
+    if verify is not None and output is None:
+        raise ValueError(
+            "run_render verify= needs output= (the atomic path it "
+            "verifies); without output the callback never ran")
     if not command or Path(str(command[0])).name.lower() \
             not in {"ffmpeg", "ffmpeg.exe"}:
         raise ValueError(

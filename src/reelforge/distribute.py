@@ -135,7 +135,7 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     # Chronological order is the transcript's meaning: hook, chapter
     # cadence and keyword text all assume it, so an out-of-order word
     # list must not produce a hook from the middle of the video.
-    words = sorted(_collect_words(words), key=lambda w: (w.start, w.end))
+    words = sorted(_collect_words(words), key=lambda w: w.start)
     if not words:
         raise ValueError("SEO pack needs a non-empty transcript")
     text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÿ]+", " ",
@@ -150,8 +150,11 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
             niche_words.append(w)
     keywords = (niche_words + keywords)[:12]
     hook = _sanitize_text(" ".join(w.text for w in words[:9]), cap=120)
-    if not hook:
-        raise ValueError("transcript hook is empty after sanitization")
+    if not hook or not has_visible_text(hook):
+        # A combining-mark-only hook is a non-empty string that
+        # renders blank; the fallback hashtags hid the emptiness.
+        raise ValueError(
+            "transcript hook has no visible text after sanitization")
     niche_clean = " ".join(dict.fromkeys(
         _sanitize_text(niche, cap=80).split()))
     niche_tag = "#" + re.sub(r"[^a-zà-ÿ0-9]", "", niche_clean.lower())

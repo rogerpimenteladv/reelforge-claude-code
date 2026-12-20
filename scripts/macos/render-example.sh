@@ -83,6 +83,12 @@ for smoke_out in work/example.mp4 work/example-edl.json work/example-captions.as
   if [ -L "$smoke_out" ]; then
     echo "WARNING: $smoke_out is a symlink; removing the link (not its target) before the smoke render."
     rm -f "$smoke_out"
+  elif [ -e "$smoke_out" ] && [ ! -f "$smoke_out" ]; then
+    # A directory (or fifo/socket) with the smoke output name:
+    # ffmpeg/render would die with a raw error. Name it and
+    # never delete the user's directory.
+    echo "render-example: '$smoke_out' exists but is not a regular file (directory or special file). Rename/remove it yourself, then rerun; nothing was overwritten." >&2
+    exit 1
   elif [ -f "$smoke_out" ]; then
     # Hardlink: ffmpeg -y truncates the shared inode (the user's
     # other name for the file). Smoke outputs are regenerated

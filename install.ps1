@@ -34,7 +34,14 @@ $__reelforgeInstaller = {
                 [System.Environment]::GetEnvironmentVariable("Path", "User"))) {
             foreach ($entry in ($chunk -split ";")) {
                 $e = $entry.Trim().TrimEnd("\")
-                if ($e -and -not $seen.ContainsKey($e.ToLower())) {
+                # Drop relative entries (".", "tools\bin", "\bin",
+                # bare "C:"): they resolve against the installer cwd,
+                # so a planted python.exe/git.exe there would run
+                # before validation (parity with install.sh).
+                # %VAR% is expanded only for this check; the original
+                # entry is kept. Fully qualified = drive or UNC.
+                $expanded = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"'))
+                if ($e -and $expanded -match '^([A-Za-z]:[\\/]|\\\\)' -and -not $seen.ContainsKey($e.ToLower())) {
                     $seen[$e.ToLower()] = $true; $parts += $entry.Trim()
                 }
             }
@@ -57,7 +64,7 @@ $__reelforgeInstaller = {
         # module in the cwd cannot hijack probes/pip/reelforge)
         # and restored to its saved value afterwards.
         $saved = @{}
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
             if (Test-Path "Env:$name") {
                 $saved[$name] = (Get-Item "Env:$name").Value
                 Remove-Item "Env:$name"
@@ -70,7 +77,7 @@ $__reelforgeInstaller = {
     }
     function Restore-InstallerPipEnv($saved) {
         if (-not $saved) { return }
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
             if ($null -eq $saved[$name]) {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
             } else {
@@ -83,7 +90,7 @@ $__reelforgeInstaller = {
         # from (a private mirror, or a stale/dead one): warn with the
         # effective value -- credentials in the URL redacted -- but do not
         # block: a deliberate corporate mirror is legitimate.
-        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
+        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
@@ -412,6 +419,10 @@ $__reelforgeInstaller = {
             foreach ($entry in ($chunk -split ";")) {
                 $e = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).Trim()
                 if (-not $e) { continue }
+                # A relative persisted entry would resolve against
+                # THIS installer cwd, not a new process cwd: skip it
+                # instead of reporting a false persisted/shadow hit.
+                if ($e -notmatch '^([A-Za-z]:[\\/]|\\\\)') { continue }
                 foreach ($ext in $exts) {
                     $candidate = Join-Path $e ($name + $ext.ToLower())
                     if (Test-Path -LiteralPath $candidate) { return $candidate }
@@ -593,11 +604,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.47"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.48"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.47 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.48 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -617,9 +628,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.47"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.48"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.47 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.48 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -773,11 +784,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.47") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.47 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.47; rerun the installer once 6.4.47 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.48") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.48 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.48; rerun the installer once 6.4.48 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.47)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.48)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

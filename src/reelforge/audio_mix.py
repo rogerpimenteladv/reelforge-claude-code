@@ -35,7 +35,10 @@ def _number(name: str, value: Any, low: float, high: float) -> float:
 
 
 SFX_RECIPES = {
-    "whoosh": "anoisesrc=d=0.45:c=pink:a=0.5,bandpass=f=900:w=1400,afade=t=in:d=0.12,afade=t=out:st=0.25:d=0.2",
+    # width_type=o w=2 (2 octaves): the Hz width w=1400 at f=900
+    # crushed pink noise to -63dB mean -- the studio opening SFX
+    # was inaudible under the voice (measured; now ~-31/-16dB).
+    "whoosh": "anoisesrc=d=0.45:c=pink:a=0.5,bandpass=f=900:width_type=o:w=2,afade=t=in:d=0.12,afade=t=out:st=0.25:d=0.2",
     "pop": "sine=frequency=520:d=0.09,afade=t=out:st=0.03:d=0.06",
     "hit": "sine=frequency=64:d=0.5,afade=t=out:st=0.08:d=0.42,volume=1.6",
     "tick": "sine=frequency=1400:d=0.035,afade=t=out:st=0.01:d=0.025",
@@ -121,10 +124,14 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
     if not isinstance(has_audio, bool):
         raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
-    if music == "":
+    if music is not None and (not isinstance(music, (str, Path))
+                              or not str(music).strip()
+                              or str(music) == "."):
+        # False/0/[] silently omitted music; Path("") became "."
+        # and entered the command as a directory input.
         raise ValueError(
-            "music must be a path or None (empty string would "
-            "silently omit music); pass None to omit")
+            "music must be a path or None (an empty/falsy value "
+            f"would silently omit music); pass None to omit: {music!r}")
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="mix output")

@@ -34,7 +34,7 @@ unset _clean_path _old_ifs _p
 # PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
 # deliberate corporate mirror/proxy is legitimate and may be the
 # only route to an index.
-for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE; do
+for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
     echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
@@ -49,11 +49,16 @@ done
 # PYTHONINSPECT would drop probes into a REPL and hang the
 # installer; PYTHONVERBOSE/PROFILEIMPORTTIME pollute probe output;
 # PIP_EXISTS_ACTION=ignore keeps stale files under a pip "success".
+# Invalid PYTHONHASHSEED/PYTHONIOENCODING/PYTHONUTF8/PYTHONMALLOC
+# kill every Python at startup (probes would report "no Python"
+# even after a fresh install); PYTHONWARNINGS=error turns
+# pip/dependency warnings into install errors.
 unset PYTHONUSERBASE PIP_CONSTRAINT PIP_BUILD_CONSTRAINT \
   PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY \
   PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION \
   PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME \
-  PYTHONOPTIMIZE PYTHONDEBUG PY_PYTHON PY_PYTHON3 \
+  PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING \
+  PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 \
   PIP_EXISTS_ACTION PIP_NO_COMPILE
 # Canonicalize a relative executable path to absolute BEFORE it is
 # persisted (profile shellenv line, MCP registration): a relative
@@ -478,10 +483,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.47"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.48"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.47 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.48 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -500,15 +505,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.47'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.48'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.47"; then
+  if pip_install "reelforge-claude-code==6.4.48"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.47 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.48 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.47"
+    pip_fail_incomplete "reelforge-claude-code==6.4.48"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -520,7 +525,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.47"
+PIN = "6.4.48"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -882,11 +887,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.47" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.47 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.47; rerun the installer once 6.4.47 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.48" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.48 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.48; rerun the installer once 6.4.48 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.47)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.48)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

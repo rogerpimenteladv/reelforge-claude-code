@@ -21,6 +21,9 @@ still prompts for the user's consent.
 4. `reelforge cinema player --templates a,b,c --title "X" -o work/cinema.html` for a
    playable preview; `reelforge cinema render --templates a,b,c --title "X" -o output/cinema.mp4`
    for the MP4. Verify with `reelforge probe`.
-5. Rules: original assets only, easing on every movement, text in safe
-   zones, match cut or morph between scenes. Never import third-party
-   footage and present it as ReelForge output.
+5. Rules: original assets only, text in safe zones. Honest limits:
+   per-scene easing/camera are plan metadata — the HTML player uses a
+   fixed ease-out-cubic and the FFmpeg render is gradient + kinetic
+   title with a 0.5s xfade between scenes (no match cut/morph). Never
+   promise a transition the MP4 does not contain, and never import
+   third-party footage and present it as ReelForge output.

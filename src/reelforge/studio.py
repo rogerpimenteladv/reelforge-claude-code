@@ -13,7 +13,12 @@ from typing import Any
 from .core import (PRESETS, Word, _collect_words, analyze_transcript,
                    group_words)
 
-NUMBER_RE = re.compile(r"(R\$\s*)?\d+([.,]\d+)?\s*(%|mil|milhões|milhoes|dias|anos|vezes|x)?", re.I)
+# Brazilian grouping first: "R$ 1.234,56" / "1.234.567" must match
+# whole -- a single [.,] group truncated the counter card to
+# "R$ 1.234", breaking the plan's own number QA.
+NUMBER_RE = re.compile(
+    r"(R\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)"
+    r"\s*(%|mil|milhões|milhoes|dias|anos|vezes|x)?", re.I)
 RISK_WORDS = {"risco", "perigo", "golpe", "erro", "multa", "dívida", "divida",
               "processo", "bloqueio", "perder", "perde", "cuidado", "nunca"}
 PROOF_WORDS = {"prova", "resultado", "antes", "depois", "número", "numero",
@@ -38,7 +43,7 @@ def _phrase_job(text: str, index: int, start: float) -> dict[str, Any]:
         return {"job": "cta", "visual": "lower-third + progress dots",
                 "sfx": "soft pop", "music": "resolve / loop point"}
     if number and (tokens & PROOF_WORDS or "%" in text or "R$" in text):
-        return {"job": "proof-number", "visual": f"counter card: {number.group(0)}",
+        return {"job": "proof-number", "visual": f"counter card: {number.group(0).strip()}",
                 "sfx": "tick count-up", "music": "duck -3 dB"}
     if tokens & RISK_WORDS:
         return {"job": "risk", "visual": "callout ring + red/gold kinetic word",
@@ -67,6 +72,11 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
     words = _collect_words(words)
     if not words:
         raise ValueError("studio plan needs a non-empty transcript")
+    from .core import has_visible_text
+    if not any(has_visible_text(w.text) for w in words):
+        raise ValueError(
+            "studio plan needs a transcript with visible text; "
+            "whitespace/invisible-only words plan blank scenes")
     phrases = group_words(words, max_words=9, max_chars=64, max_duration=4.5)
     if len(phrases) > 10_000:
         raise ValueError(f"too many studio scenes: {len(phrases)} (cap 10000)")

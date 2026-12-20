@@ -23,8 +23,11 @@ INVISIBLE = ["\u2066", "\u2069", "\u206a", "\u061c", "\u00ad",
 class InvisibleTextTest(unittest.TestCase):
     def test_strip_c0_covers_format_bidi_tag(self):
         for char in INVISIBLE:
-            if char == "\u0301":
-                continue  # combining mark: visible-check, not strip
+            if char in ("\u0301", "\ufe0f"):
+                # combining mark / variation selector next to a
+                # visible base: preserved since 6.4.48 (composed
+                # emoji); standalone still strips and refuses.
+                continue
             self.assertEqual(strip_c0(f"a{char}b"), "ab", repr(char))
 
     def test_invisible_only_titles_refused(self):

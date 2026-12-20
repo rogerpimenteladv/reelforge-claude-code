@@ -38,9 +38,9 @@ MAX_SEGMENTS = 100_000
 _PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 _C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
                     r"\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
-                    r"\u200b-\u200f\u2028\u2029\u202a-\u202e"
+                    r"\u200b\u2028\u2029\u202a-\u202e"
                     r"\u2060-\u2064\u2066-\u206f"
-                    r"\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0"
+                    r"\u2800\u3164\ufeff\uffa0"
                     r"\U000e0001\U000e0020-\U000e007f]")
 _UMASK_LOCK = threading.Lock()
 _WINDOWS_RESERVED = (
@@ -79,13 +79,41 @@ def finite_float(value: object, *, field: str = "value") -> float:
     return number
 
 
+# Joiners/marks with legitimate typographic use: ZWNJ/ZWJ (Persian/
+# Arabic orthography, Indic conjuncts, composed emoji), LRM/RLM and
+# variation selectors (heart/keycap/rainbow-flag sequences). Removing
+# them corrupted real captions; keeping them unconditionally would let
+# an invisible-only title pass. Keep one only next to a visible base.
+_JOINERS = frozenset(
+    "\u200c\u200d\u200e\u200f" + "".join(
+        chr(c) for c in range(0xFE00, 0xFE10)))
+
+
 def strip_c0(text: str) -> str:
     """Drop C0/DEL control chars (keep tab/CR/LF for the caller to map).
 
     A raw control char inside ASS/SRT/motion text can corrupt the event
     line or smuggle terminal escapes into logs; captions never need it.
+    Joiners/variation selectors survive only adjacent to a visible
+    glyph, so composed emoji and RTL/Indic text stay intact while a
+    joiner-only string still strips to empty.
     """
-    return _C0_RE.sub("", str(text))
+    cleaned = _C0_RE.sub("", str(text))
+    if not any(char in _JOINERS for char in cleaned):
+        return cleaned
+
+    def _visible(char: str) -> bool:
+        return unicodedata.category(char)[0] not in "MCZ"
+
+    kept = []
+    for index, char in enumerate(cleaned):
+        if char in _JOINERS:
+            neighbours = cleaned[max(0, index - 1):index] + \
+                cleaned[index + 1:index + 2]
+            if not any(_visible(n) for n in neighbours):
+                continue
+        kept.append(char)
+    return "".join(kept)
 
 
 def has_visible_text(text: object) -> bool:
@@ -119,7 +147,8 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     A single-letter Windows drive (``C:\\...``) is not a protocol.
     """
     if not isinstance(path, (str, Path)):
-        raise ValueError(f"{label} must be a path string: {path!r}")
+        raise ValueError(
+            f"{label} must be a path string: {_short_repr(path)}")
     text = str(path)
     if not text.strip():
         raise ValueError(f"{label} must not be empty")
@@ -131,27 +160,38 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
         # UnicodeEncodeError instead of a named ValueError.
         raise ValueError(
             f"{label} must be encodable text (no lone surrogates): "
-            f"{text!r}") from error
+            f"{_short_repr(text)}") from error
+    # A component over the filesystem limit can never exist here;
+    # refuse by name instead of leaking a raw ENAMETOOLONG (with
+    # the whole 300-char name echoed) from exists()/resolve().
+    # Windows counts UTF-16 units, POSIX filesystems UTF-8 bytes.
+    for _component in re.split(r"[/\\]+", text):
+        if len(_component.encode("utf-16-le")) // 2 > 255 and \
+                len(_component.encode("utf-8")) > 255:
+            raise ValueError(
+                f"{label} component {_short_repr(_component)} "
+                "exceeds the 255-unit filesystem limit; shorten "
+                "the file name")
     if any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
         # A newline/ESC in a path breaks the FFmpeg filtergraph parse
         # (subtitles=/tmp/a<LF>b.ass) and smuggles terminal escapes.
         raise ValueError(
-            f"{label} must not contain control characters: {text!r}")
+            f"{label} must not contain control characters: {_short_repr(text)}")
     if re.search(r"%\d*d", text):
         # image2 sequence pattern (frame%03d.png): FFmpeg would read
         # sibling files the caller never named.
         raise ValueError(
             f"{label} must not contain an image-sequence pattern "
-            f"(%03d-style): {text!r}")
+            f"(%03d-style): {_short_repr(text)}")
     match = _PROTOCOL_RE.match(text)
     if match and len(match.group(1)) > 1:
         raise ValueError(
-            f"{label} must be a local file path, not a URL/protocol: {text!r}")
+            f"{label} must be a local file path, not a URL/protocol: {_short_repr(text)}")
     # UNC, POSIX network path and the mixed-slash variants Windows
     # also treats as UNC.
     if text.startswith(("//", "\\\\", "/\\", "\\/")):
         raise ValueError(
-            f"{label} must be a local file path, not a network/UNC path: {text!r}")
+            f"{label} must be a local file path, not a network/UNC path: {_short_repr(text)}")
     return text
 
 
@@ -177,9 +217,11 @@ def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
     try:
         info = Path(text).stat()
     except OSError as error:
-        raise ValueError(f"{label} not found: {text}") from error
+        raise ValueError(
+            f"{label} not found: {_short_repr(text)}") from error
     if not stat.S_ISREG(info.st_mode):
-        raise ValueError(f"{label} must be a regular file: {text}")
+        raise ValueError(
+            f"{label} must be a regular file: {_short_repr(text)}")
     return Path(text)
 
 
@@ -249,7 +291,7 @@ def validate_windows_output_path(path: str | Path,
     text = validate_local_path(path, label=label)
     if re.match(r"^[A-Za-z]:(?![\\/])", text):
         raise ValueError(
-            f"{label} {text!r} is drive-relative (C:name), which Windows "
+            f"{label} {_short_repr(text)} is drive-relative (C:name), "
             "resolves against that drive's current directory; use C:\\name")
     for component in re.split(r"[/\\]+", text):
         if component in {"", ".", ".."}:
@@ -259,7 +301,7 @@ def validate_windows_output_path(path: str | Path,
         bad = sorted(set(component) & set('<>:"|?*'))
         if bad or _C0_RE.search(component) or "\\x00" in component:
             raise ValueError(
-                f"{label} component {component!r} contains characters "
+                f"{label} component {_short_repr(component)} contains "
                 "Windows forbids (<>: \" | ? * or control chars; a colon "
                 "also means an NTFS alternate data stream); rename it")
         # NTFS caps a component at 255 UTF-16 code units, not UTF-8
@@ -267,7 +309,7 @@ def validate_windows_output_path(path: str | Path,
         # Windows, and an astral emoji counts 2 units, not 4 bytes.
         if len(component.encode("utf-16-le")) // 2 > 255:
             raise ValueError(
-                f"{label} component {component!r} exceeds the 255 "
+                f"{label} component {_short_repr(component)} exceeds "
                 "UTF-16 code-unit Windows filename limit; shorten it")
         if component != component.strip() or component.endswith("."):
             raise ValueError(
@@ -683,7 +725,7 @@ def words_from_data(data: Any) -> list[Word]:
         if "words" in data and data["words"] is not None \
                 and not isinstance(data["words"], list):
             raise ValueError(
-                f"transcript words must be a list: {data['words']!r}")
+                f"transcript words must be a list: {_short_repr(data['words'])}")
         if isinstance(data.get("words"), list) and data["words"]:
             extend_capped(data["words"])
         elif isinstance(data.get("segments"), list):
@@ -697,7 +739,7 @@ def words_from_data(data: Any) -> list[Word]:
                     # error naming it, never silently dropped speech.
                     raise ValueError(
                         f"transcript segment #{seg_index} is not an "
-                        f"object: {segment!r}")
+                        f"object: {_short_repr(segment)}")
                 if "start" in segment or "end" in segment:
                     if isinstance(segment.get("start"), bool) \
                             or isinstance(segment.get("end"), bool) \
@@ -705,7 +747,7 @@ def words_from_data(data: Any) -> list[Word]:
                             or "end" not in segment:
                         raise ValueError(
                             f"transcript segment #{seg_index} lacks "
-                            f"numeric start/end: {segment!r}")
+                            f"numeric start/end: {_short_repr(segment)}")
                     seg_start = finite_float(
                         segment["start"],
                         field=f"transcript segment #{seg_index} start")
@@ -716,12 +758,12 @@ def words_from_data(data: Any) -> list[Word]:
                         raise ValueError(
                             f"transcript segment #{seg_index} ends at "
                             f"or before it starts "
-                            f"({seg_start}..{seg_end}): {segment!r}")
+                            f"({seg_start}..{seg_end}): {_short_repr(segment)}")
                 if "words" in segment and segment["words"] is not None \
                         and not isinstance(segment["words"], list):
                     raise ValueError(
                         f"transcript segment #{seg_index} words must "
-                        f"be a list: {segment['words']!r}")
+                        f"be a list: {_short_repr(segment['words'])}")
                 if isinstance(segment.get("words"), list) and segment["words"]:
                     extend_capped(segment["words"])
                 elif isinstance(segment.get("words"), list) \
@@ -739,11 +781,12 @@ def words_from_data(data: Any) -> list[Word]:
                     raise ValueError(
                         f"transcript segment #{seg_index} has neither "
                         "words nor text; refusing to drop speech "
-                        f"silently: {segment!r}")
+                        f"silently: {_short_repr(segment)}")
     words: list[Word] = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
-            raise ValueError(f"transcript word #{index} is not an object: {item!r}")
+            raise ValueError(f"transcript word #{index} is not an object: "
+                             f"{_short_repr(item)}")
         # A whitespace-only "word" must not shadow a real "text":
         # pick the first candidate with visible content.
         raw_text = ""
@@ -753,7 +796,7 @@ def words_from_data(data: Any) -> list[Word]:
             if not isinstance(candidate, str):
                 raise ValueError(
                     f"transcript word #{index} text must be a string: "
-                    f"{candidate!r}")
+                    f"{_short_repr(candidate)}")
             if strip_c0(candidate).strip():
                 raw_text = candidate
                 break
@@ -762,10 +805,10 @@ def words_from_data(data: Any) -> list[Word]:
             continue
         if "start" not in item or "end" not in item:
             raise ValueError(
-                f"transcript word #{index} ({text!r}) lacks start/end timings")
+                f"transcript word #{index} ({_short_repr(text)}) lacks start/end timings")
         if isinstance(item["start"], bool) or isinstance(item["end"], bool):
             raise ValueError(
-                f"transcript word #{index} ({text!r}) has boolean timings")
+                f"transcript word #{index} ({_short_repr(text)}) has boolean timings")
         try:
             text.encode("utf-8")
         except UnicodeEncodeError as error:
@@ -777,7 +820,9 @@ def words_from_data(data: Any) -> list[Word]:
         end = finite_float(
             item["end"], field=f"transcript word #{index} end")
         words.append(Word(text=text, start=start, end=end))
-    words.sort(key=lambda word: (word.start, word.end))
+    # Stable sort by start only: words sharing a start keep the
+    # transcript (spoken) order instead of reordering by end.
+    words.sort(key=lambda word: word.start)
     if not words:
         raise ValueError("no word timings found in transcript")
     return words
@@ -786,7 +831,7 @@ def words_from_data(data: Any) -> list[Word]:
 def _split_segment(segment: dict[str, Any],
                    budget: int = MAX_WORDS) -> list[dict[str, Any]]:
     if not isinstance(segment.get("text"), str):
-        raise ValueError(f"transcript segment text must be a string: {segment!r}")
+        raise ValueError(f"transcript segment text must be a string: {_short_repr(segment)}")
     cleaned = strip_c0(segment["text"])
     # Count tokens without materializing them: a multi-megabyte segment
     # must hit the cap before split() builds a giant list.
@@ -835,7 +880,7 @@ def plan_keep_segments(
     # Collect with the cap DURING iteration: sorted(words) consumed a
     # hostile/endless iterable whole before the cap could fire.
     collected = _collect_words(words)
-    ordered = sorted(collected, key=lambda word: (word.start, word.end))
+    ordered = sorted(collected, key=lambda word: word.start)
     if not ordered:
         raise ValueError("cannot plan an edit without words")
     if any(isinstance(v, bool) or not isinstance(v, (int, float))
@@ -1013,8 +1058,14 @@ def _revalidate_segment(segment: object, index: int) -> Segment:
     constructor checks on the live values."""
     if not isinstance(segment, Segment):
         raise ValueError(
-            f"segments[{index}] must be a Segment: {segment!r}")
-    Segment(segment.start, segment.end, segment.zoom)
+            f"segments[{index}] must be a Segment: "
+            f"{_short_repr(segment)}")
+    # Segment.__new__(Segment) has no attributes at all: getattr
+    # with a default turns the raw AttributeError into the named
+    # ValueError the forged-Word path already raises.
+    Segment(getattr(segment, "start", None),
+            getattr(segment, "end", None),
+            getattr(segment, "zoom", None))
     return segment
 
 
@@ -1186,7 +1237,7 @@ def group_words(
     # Chronological order is a precondition of caption grouping:
     # out-of-order words used to fuse into one backwards card.
     collected = _collect_words(words)
-    collected.sort(key=lambda word: (word.start, word.end))
+    collected.sort(key=lambda word: word.start)
     groups: list[list[Word]] = []
     current: list[Word] = []
     for word in collected:
@@ -1360,6 +1411,10 @@ def _escape_ass(text: str) -> str:
     )
 
 
+_WIDE_GLYPHS = {"m": 0.89, "w": 0.78, "@": 0.98, "%": 0.89,
+                "&": 0.72, "\u2014": 1.0, "\u2026": 0.89}
+
+
 def _text_units(text: str, factor: float = 0.62) -> float:
     """Rendered width of text in em units (per-glyph model).
 
@@ -1377,6 +1432,12 @@ def _text_units(text: str, factor: float = 0.62) -> float:
             width = 1.11
         elif ch == "M":
             width = 1.0
+        elif ch in _WIDE_GLYPHS:
+            # m/w/@/%/&/em-dash are far wider than the 0.62 default
+            # (Arial Bold m=0.889em, @=0.975em; DejaVu wider still):
+            # a title of m's modeled inside the canvas and rendered
+            # off both edges.
+            width = _WIDE_GLYPHS[ch]
         elif ch == " ":
             width = 0.32
         elif unicodedata.east_asian_width(ch) in ("W", "F"):
@@ -1667,7 +1728,7 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
     max_gap = finite_float(max_gap, field="max_gap")
     if not 0 <= max_gap <= 3600:
         raise ValueError("max_gap must be finite and within 0-3600")
-    ordered = sorted(words, key=lambda w: (w.start, w.end))
+    ordered = sorted(words, key=lambda w: w.start)
     # Union of speech intervals: overlapping words must not double-count
     # speaking time or invent a pause inside a still-sounding word.
     speaking = 0.0
@@ -1694,10 +1755,18 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         if current.end > running_end:
             running_end, running_word = current.end, current
     fillers: dict[str, int] = {}
-    for word in words:
-        token = word.text.lower().strip(".,!?…")
+    # "(tipo)" / '"tipo"' are the same filler; strip wrapping
+    # punctuation, and match two-word fillers ("you know") as
+    # bigrams -- a single token can never equal the phrase.
+    _strip_chars = ".,!?…()[]{}<>\"'«»“”‘’;:\u2014-"
+    tokens = [word.text.lower().strip(_strip_chars) for word in words]
+    for token in tokens:
         if token in FILLER_WORDS:
             fillers[token] = fillers.get(token, 0) + 1
+    for first, second in zip(tokens, tokens[1:]):
+        phrase = f"{first} {second}"
+        if phrase in FILLER_WORDS:
+            fillers[phrase] = fillers.get(phrase, 0) + 1
     segments = plan_keep_segments(words, max_gap=max_gap, duration=duration)
     # Hook is a preview, not a transcript dump: forged/dense timings
     # (thousands of words starting <3s, each up to 1000 chars) made

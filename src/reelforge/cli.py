@@ -138,7 +138,7 @@ def _quote_cmd(command: list[str]) -> str:
                       or "/" in str(command[0])):
             return "& " + " ".join(parts)
         return " ".join(parts)
-    return shlex.join(command)
+    return shlex.join(str(arg) for arg in command)
 
 
 def _finite_float(value: str) -> float:
@@ -185,8 +185,21 @@ def _check_distinct(source: object, output: object) -> None:
         folded = os.path.normcase(
             str(path.resolve()).replace("\\", "/"))
         return _fold_name(folded)
-    same = _fold(src) == _fold(out)
-    if not same and src.exists() and out.exists():
+    try:
+        same = _fold(src) == _fold(out)
+    except OSError as error:
+        from .core import _short_repr
+        raise ValueError(
+            f"input/output path cannot be resolved "
+            f"({_short_repr(str(source))} / {_short_repr(str(output))}): "
+            f"{error.strerror or error}") from error
+    _both_exist = False
+    if not same:
+        try:
+            _both_exist = src.exists() and out.exists()
+        except OSError:
+            _both_exist = False
+    if _both_exist:
         try:
             same = os.path.samefile(src, out)  # hardlink: resolve() misses it
         except OSError:
@@ -1237,6 +1250,11 @@ def cmd_broll(args: argparse.Namespace) -> int:
     for slot in plan.get("slots", []):
         if base_info is not None and slot.get("asset"):
             base_duration = _video_duration(base_info)
+            if not base_duration:
+                # Probe duration 0 means unknown (cmd_render and
+                # the builder call below treat it so): slot checks
+                # against 0 refused every slot.
+                continue
             if finite_float(slot.get("start", 0),
                             field="b-roll slot start") >= base_duration:
                 raise ValueError(

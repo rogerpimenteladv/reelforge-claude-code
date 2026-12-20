@@ -123,6 +123,11 @@ try {
             if ($smokeItem.LinkType -or ($smokeItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
                 Write-Host "WARNING: $smokeOut is a link ($($smokeItem.LinkType)); removing the link (not its target) before the smoke render."
                 Remove-Item -LiteralPath $smokeOut -Force
+            } elseif ($smokeItem.PSIsContainer) {
+                # A directory with the smoke output name: ffmpeg/
+                # render would die with a raw error. Name it and
+                # never delete the user's directory.
+                throw "render-example: '$smokeOut' exists but is not a regular file (directory). Rename/remove it yourself, then rerun; nothing was overwritten."
             } elseif (-not $smokeItem.PSIsContainer) {
                 # Hardlink: ffmpeg -y truncates the shared inode.
                 # Smoke outputs regenerate fresh; removing the

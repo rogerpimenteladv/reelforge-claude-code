@@ -183,7 +183,10 @@ def main() -> int:
         # hook timeout is the only guard.
         data = json.loads(
             sys.stdin.buffer.read(1_000_001).decode("utf-8"))
-    except (ValueError, OSError):
+    except (ValueError, OSError, RecursionError, MemoryError):
+        # Deeply nested JSON (100k brackets, far under the cap)
+        # raises RecursionError in the decoder; a hook must never
+        # traceback on a malformed payload.
         return 0
     if not isinstance(data, dict):
         return 0

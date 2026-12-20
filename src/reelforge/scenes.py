@@ -155,11 +155,14 @@ def library_stats() -> dict[str, Any]:
 
 def scene_preview_html(scene: dict[str, Any]) -> str:
     """Executable canvas preview for any library scene (seeded, original)."""
+    from .core import _short_repr
     if not isinstance(scene, dict):
-        raise ValueError(f"scene must be an object: {scene!r}")
+        raise ValueError(
+            f"scene must be an object: {_short_repr(scene)}")
     for key in ("title", "palette", "camera", "seed", "duration"):
         if key not in scene:
-            raise ValueError(f"scene lacks {key!r}: {scene!r}")
+            raise ValueError(
+                f"scene lacks {key!r}: {_short_repr(scene)}")
     if isinstance(scene["duration"], bool) \
             or not isinstance(scene["duration"], (int, float)) \
             or not 0 < scene["duration"] <= 3600:
@@ -185,7 +188,8 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
     if not isinstance(scene["seed"], str) \
             or not re.fullmatch(r"[0-9a-fA-F]{1,16}", scene["seed"]):
         raise ValueError(
-            f"scene seed must be 1-16 hex digits: {scene['seed']!r}")
+            f"scene seed must be 1-16 hex digits: "
+            f"{_short_repr(scene['seed'])}")
     seed = int(scene["seed"], 16)
     duration = float(scene["duration"])
     return f"""<!DOCTYPE html>

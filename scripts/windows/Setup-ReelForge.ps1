@@ -251,7 +251,14 @@ function Refresh-Path {
             [System.Environment]::GetEnvironmentVariable("Path", "User"))) {
         foreach ($entry in ($chunk -split ";")) {
             $e = $entry.Trim().TrimEnd("\")
-            if ($e -and -not $seen.ContainsKey($e.ToLower())) {
+            # Drop relative entries (".", "tools\bin", "\bin",
+            # bare "C:"): they resolve against the installer cwd,
+            # so a planted python.exe/git.exe there would run
+            # before validation (parity with install.sh).
+            # %VAR% is expanded only for this check; the original
+            # entry is kept. Fully qualified = drive or UNC.
+            $expanded = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"'))
+            if ($e -and $expanded -match '^([A-Za-z]:[\\/]|\\\\)' -and -not $seen.ContainsKey($e.ToLower())) {
                 $seen[$e.ToLower()] = $true; $parts += $entry.Trim()
             }
         }
@@ -349,7 +356,7 @@ function Clear-InstallerPipEnv {
     # `python -P`, so a module in the cwd cannot hijack
     # probes/pip/reelforge) and restored afterwards.
     $saved = @{}
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -362,7 +369,7 @@ function Clear-InstallerPipEnv {
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {
@@ -419,6 +426,10 @@ function Get-PersistedToolResolution($name) {
         foreach ($entry in ($chunk -split ";")) {
             $e = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).Trim()
             if (-not $e) { continue }
+            # A relative persisted entry would resolve against
+            # THIS installer cwd, not a new process cwd: skip it
+            # instead of reporting a false persisted/shadow hit.
+            if ($e -notmatch '^([A-Za-z]:[\\/]|\\\\)') { continue }
             foreach ($ext in $exts) {
                 $candidate = Join-Path $e ($name + $ext.ToLower())
                 if (Test-Path -LiteralPath $candidate) { return $candidate }
@@ -515,7 +526,7 @@ function Show-CustomPipIndexWarning {
     # from (a private mirror, or a stale/dead one): warn with the
     # effective value -- credentials in the URL redacted -- but do not
     # block: a deliberate corporate mirror is legitimate.
-    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
+    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {

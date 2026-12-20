@@ -26,8 +26,8 @@ def xml_escape(text, entities=None):
     (\x01 etc. make the whole FCPXML not well-formed)."""
     return _xml_escape_raw(_XML_INVALID.sub("", str(text)), entities or {})
 
-from .core import (finite_float, has_visible_text, segments_from_edl,
-                   strip_c0)
+from .core import (_short_repr, finite_float, has_visible_text,
+                   segments_from_edl, strip_c0)
 
 
 def self_check(*, edl: dict[str, Any] | None = None,
@@ -97,7 +97,7 @@ def self_check(*, edl: dict[str, Any] | None = None,
                     "analysis filler_words must map words to counts")
             count = finite_float(
                 filler_count,
-                field=f"analysis filler_words[{filler_word!r}]")
+                field=f"analysis filler_words[{_short_repr(filler_word)}]")
             if count < 0:
                 raise ValueError(
                     "analysis filler_words must map words to counts")
@@ -140,7 +140,8 @@ def self_check(*, edl: dict[str, Any] | None = None,
                         or s.get("job") not in _KNOWN_JOBS:
                     raise ValueError(
                         f"studio scene job must be one of "
-                        f"{sorted(_KNOWN_JOBS)}: {s.get('job')!r}")
+                        f"{sorted(_KNOWN_JOBS)}: "
+                        f"{_short_repr(s.get('job'))}")
             broll = [s for s in scenes if s.get("job") == "broll"]
             ratio = len(broll) / len(scenes)
             add("B-roll budget <= 40% of scenes", ratio <= 0.4,
@@ -254,6 +255,7 @@ h1 b{{color:#ffd700}}.grid{{display:grid;grid-template-columns:repeat(auto-fill,
 figure{{margin:0;background:#0b1020;border:1px solid #233;border-radius:14px;padding:10px}}
 img{{width:100%;border-radius:9px}}figcaption{{color:#9fb0d0;font-size:13px;margin-top:8px}}</style></head>
 <body><h1>ReelForge <b>approval sheet</b></h1>
+<h2>{html.escape(title)}</h2>
 <p>One frame at every cut — approve the edit before the final render.
 {len(cards)} segments · edited duration {edl.get('edited_duration', 0):.1f}s.</p>
 <div class="grid">{''.join(cards)}</div></body></html>
@@ -281,8 +283,10 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
         raise ValueError(
             f"export title must be a string up to 200 chars: "
             f"{str(title)[:80]!r}")
-    from .core import _require_encodable
+    from .core import _require_encodable, require_visible_text
     _require_encodable(title, "export title")
+    # An invisible-only title emitted an empty TITLE: line.
+    require_visible_text(title, "export title")
     edl = _with_timeline(edl)
     _validated_source(edl)
     if any(round(float(seg[key]) * 30) >= 24 * 3600 * 30

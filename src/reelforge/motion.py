@@ -331,13 +331,14 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
             f"bar chart title wraps to {len(title_disp)} lines on "
             f"a {width}x{height} canvas (max 2 fit above the "
             "rows); shorten it or use a wider canvas")
+    _dur_ms = int(duration * 1000)
+    _title_fade = min(250, _dur_ms // 3)
     lines.append(_event(4, start, start + duration, "Motion",
-                        rf"{{\an7\pos({left},{max(0, top - 110)})\fad(250,250)\c{GOLD}\fs{title_fs}}}"
+                        rf"{{\an7\pos({left},{max(0, top - 110)})\fad({_title_fade},{_title_fade})\c{GOLD}\fs{title_fs}}}"
                         + "\\N".join(_esc(p) for p in title_disp)))
     # Scale the stagger into the event: fixed 220ms steps meant a
     # 0.1s chart's last bar animated at 1980ms, after the event
     # ended — it never appeared, with rc success.
-    _dur_ms = int(duration * 1000)
     _step = (min(220, max(0, (_dur_ms - 650) // max(1, len(items) - 1)))
              if len(items) > 1 else 0)
     for i, (label, value) in enumerate(items):
@@ -381,7 +382,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
                 f"inside the bottom safe zone of a {height}px "
                 "canvas; shorten it or use a taller canvas")
         lines.append(_event(4, start, start + duration, "MotionSmall",
-                            rf"{{\an7\pos({left},{row_y})\fad({min(delay + 200, max(0, _dur_ms - 250))},250)\fs{row_fs}}}"
+                            rf"{{\an7\pos({left},{row_y})\fad({min(delay + 200, max(0, _dur_ms - min(250, _dur_ms // 3)))},{min(250, _dur_ms // 3)})\fs{row_fs}}}"
                             + "\\N".join(_esc(p) for p in row_disp)))
     return "\n".join(lines) + "\n"
 
@@ -573,6 +574,15 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
             size = 18
         else:
             display = _esc(display)
+        def _fad(fade_in: int, fade_out: int) -> str:
+            # A word clamped to the next start (10ms floor) with
+            # fixed 160+180ms fades never reached full opacity.
+            _event_ms = max(1, int((end - word.start) * 1000))
+            if fade_in + fade_out > _event_ms:
+                fade_in = _event_ms * fade_in // (fade_in + fade_out)
+                fade_out = _event_ms - fade_in
+            return rf"\fad({fade_in},{fade_out})"
+
         end = max(word.end, word.start + 0.28)
         if i + 1 < len(words):
             # Simultaneous starts included: two centre events up at
@@ -582,19 +592,19 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
             angle = (-4, 3, -2, 4)[i % 4] if emphatic else 0
             tags = (rf"\an5\pos({cx},{cy})\fs{size}\c{color}\frz{angle}"
                     rf"\fscx55\fscy55\t(0,140,\fscx112\fscy112)\t(140,260,\fscx100\fscy100)"
-                    rf"\fad(40,90)")
+                    + _fad(40, 90))
         elif style == "cascade":
             x = cx + ((i % 3) - 1) * int(width * 0.16)
             tags = (rf"\an5\move({x},{cy - 260},{x},{cy},0,300)\fs{size}\c{color}"
-                    rf"\fad(60,120)")
+                    + _fad(60, 120))
         elif style == "orbit":
             theta = (i % 8) / 8 * 2 * math.pi
             x = cx + int(math.cos(theta) * width * 0.24)
             y = cy + int(math.sin(theta) * height * 0.10)
             tags = (rf"\an5\move({cx},{cy},{x},{y},0,320)\fs{size}\c{color}"
-                    rf"\frz{int(math.degrees(theta) / 6)}\fad(60,140)")
+                    rf"\frz{int(math.degrees(theta) / 6)}" + _fad(60, 140))
         else:
-            tags = rf"\an5\pos({cx},{cy})\fs{size}\c{color}\fad(160,180)"
+            tags = rf"\an5\pos({cx},{cy})\fs{size}\c{color}" + _fad(160, 180)
         lines.append(_event(5, word.start, end, "Kinetic", "{" + tags + "}" + display))
     return "\n".join(lines) + "\n"
 

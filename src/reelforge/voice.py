@@ -169,6 +169,12 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     """Quality-check a WAV reference sample with the standard library."""
     from .core import validate_local_path
     validate_local_path(path, label="voice sample")
+    if os.path.islink(path):
+        # O_NOFOLLOW does not exist on Windows: without this
+        # pre-check a symlinked sample was accepted there.
+        raise ValueError(
+            "symlink não aceito; passe arquivo real "
+            f"(não o link): {path}")
     frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
     sample_sum = 0
@@ -389,6 +395,18 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         raise ValueError(
             f"voice output exists and is not a regular file: "
             f"{output}; choose another output path")
+    for _ancestor in Path(output).parents:
+        if str(_ancestor) in ("", "."):
+            continue
+        try:
+            _exists = _ancestor.exists()
+        except OSError:
+            _exists = False
+        if _exists and not _ancestor.is_dir():
+            raise ValueError(
+                f"voice output parent {_ancestor} exists and is "
+                "not a directory; the setup mkdir would fail -- "
+                "choose another output path")
     if Path("work").exists() and not Path("work").is_dir():
         raise ValueError(
             "work exists and is not a directory; the voice setup "
@@ -455,6 +473,17 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
                 f"{_p} is a symlink; remove it before running the "
                 "voice setup (it would redirect writes to its "
                 "target)")
+        if _p != "work":
+            try:
+                _exists = Path(_p).exists()
+            except OSError:
+                _exists = False
+            if _exists and not Path(_p).is_file():
+                # A directory named work/voice-000.wav / the list
+                # file: rm -f / redirect in setup fails on it.
+                raise ValueError(
+                    f"{_p} exists and is not a regular file; "
+                    "remove it before running the voice setup")
     # The join step writes `output` by concatenating work/voice-NNN.wav
     # chunks: an output that IS one of those chunks (or the list file,
     # or the sample) would be overwritten/truncated by its own join.

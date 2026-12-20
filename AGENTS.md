@@ -47,7 +47,7 @@ promise virality, followers or perfect cloning.
 
 ## Operating rules (also when this file is copied into your own project)
 
-In your own project (not this clone), install the engine first — `pip install reelforge-claude-code==6.4.47`
+In your own project (not this clone), install the engine first — `pip install reelforge-claude-code==6.4.48`
 or the one-command installer — before registering the MCP server:
 the MCP registration and `reelforge doctor` both need the
 `reelforge` binary, which copying these files does not provide. Then register the MCP server globally

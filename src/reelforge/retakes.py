@@ -175,6 +175,23 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
                 })
                 removed_indexes.add(i)
                 break
+    # Chain rewrite: with three identical takes, removal 0 said
+    # "kept 1" while removal 1 also removed 1 -- the report must
+    # name the final survivor, not an intermediate removed take.
+    _removed = {r["remove_index"] for r in removals}
+    _kept_of = {r["remove_index"]: r["kept_index"] for r in removals}
+    _text_of = {e["index"]: e["text"] for e in entries}
+    for _removal in removals:
+        _kept = _removal["kept_index"]
+        _seen = set()
+        while _kept in _removed and _kept in _kept_of \
+                and _kept not in _seen:
+            _seen.add(_kept)
+            _kept = _kept_of[_kept]
+        if _kept != _removal["kept_index"]:
+            _removal["kept_index"] = _kept
+            if _kept in _text_of:
+                _removal["kept_text"] = _text_of[_kept]
     return {
         "version": 1, "threshold": threshold,
         "phrases": len(entries), "retakes_found": len(removals),

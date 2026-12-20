@@ -104,6 +104,33 @@ def _validate_catalog_asset(asset: Any) -> Any:
                 f"b-roll catalog entry field '{field}' must be a "
                 f"non-empty string: {asset!r}; regenerate it with "
                 "`reelforge broll scan`")
+    # A forged catalog must not plan a slot "with asset" that the
+    # render then refuses (URL, non-media suffix, image-sequence
+    # pattern, control chars): same local-path + media-suffix rule
+    # scan_catalog enforces, plus kind/suffix coherence.
+    from .core import _short_repr, validate_local_path
+    try:
+        validate_local_path(asset["path"], label="b-roll catalog path")
+    except ValueError as error:
+        raise ValueError(
+            f"{error}; regenerate it with `reelforge broll scan`"
+        ) from error
+    _suffix = Path(asset["path"]).suffix.lower()
+    if _suffix not in MEDIA_SUFFIXES:
+        raise ValueError(
+            f"b-roll catalog entry path must be a media file "
+            f"({sorted(MEDIA_SUFFIXES)}): "
+            f"{_short_repr(asset['path'])}; regenerate it with "
+            "`reelforge broll scan`")
+    _kind = asset.get("kind")
+    if _kind in ("image", "video"):
+        _image = _suffix in (".png", ".jpg", ".jpeg", ".webp")
+        if (_kind == "image") != _image:
+            raise ValueError(
+                f"b-roll catalog entry kind {_kind!r} does not match "
+                f"its path suffix {_suffix!r}: "
+                f"{_short_repr(asset['path'])}; regenerate it with "
+                "`reelforge broll scan`")
     # Every whitelisted field match_assets copies verbatim gets the
     # same type/cap scan_catalog emits (kind/title/tags/source/
     # credit/sidecar_error were forged-blob carriers).

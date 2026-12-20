@@ -247,7 +247,21 @@ def handle(request: Any) -> dict[str, Any] | list | None:
             return {"jsonrpc": "2.0", "id": req_id,
                     "error": {"code": -32602,
                               "message": "invalid params: expected object"}}
-        if params.get("arguments") is None and "arguments" in params:
+        # Protocol-level shape errors are -32602 uniformly (only
+        # arguments=None was); isError is for execution failures.
+        _name = params.get("name")
+        if not isinstance(_name, str) or not _name:
+            return {"jsonrpc": "2.0", "id": req_id,
+                    "error": {"code": -32602,
+                              "message": "invalid params: name must "
+                                         "be a non-empty string"}}
+        if _name not in {tool["name"] for tool in TOOLS}:
+            return {"jsonrpc": "2.0", "id": req_id,
+                    "error": {"code": -32602,
+                              "message": "invalid params: unknown "
+                                         f"tool {_short(_name)}"}}
+        if "arguments" in params and not isinstance(
+                params["arguments"], dict):
             return {"jsonrpc": "2.0", "id": req_id,
                     "error": {"code": -32602,
                               "message": "invalid params: arguments "
@@ -317,14 +331,21 @@ def serve() -> int:
                                          "message": "request too large; "
                                          "closing connection"}})
                     return 0
-            try:
-                line = raw.decode("utf-8-sig" if first_line else "utf-8")
-            except UnicodeDecodeError:
-                if not safe_send({"jsonrpc": "2.0", "id": None,
-                       "error": {"code": -32700,
-                                 "message": "parse error: line is not UTF-8"}}):
-                    return 0
-                continue
+            if oversized:
+                # The bounded read cut mid-character: decoding the
+                # prefix reported a valid-UTF-8 oversized line as
+                # "not UTF-8" (-32700) instead of too-large.
+                line = ""
+            else:
+                try:
+                    line = raw.decode(
+                        "utf-8-sig" if first_line else "utf-8")
+                except UnicodeDecodeError:
+                    if not safe_send({"jsonrpc": "2.0", "id": None,
+                           "error": {"code": -32700,
+                                     "message": "parse error: line is not UTF-8"}}):
+                        return 0
+                    continue
         else:  # text stream without .buffer (tests/embedders)
             line = sys.stdin.readline(MAX_LINE_CHARS + 2)
             if not line:

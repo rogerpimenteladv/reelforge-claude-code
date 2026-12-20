@@ -1,5 +1,43 @@
 # Changelog
 
+## 6.4.48
+
+- Audit loop (6 parallel fronts; docs and publication clean at
+  6.4.47 -- main = release = PyPI = Pages verified live; CI #83
+  red, same known cause: hardened local workflows cannot be
+  pushed through the GitHub integration (no workflows
+  permission) while guard tests require them on the remote;
+  Publish #51 green; dependabot PRs #6/#7/#8 open). Dashboard 2:
+  print stylesheet still leaked light stat/kbd/demo text and
+  interactive copy buttons; scene cards lacked the prompt-card
+  category eyebrow style. Code 30: wide-glyph width model
+  (m/w/@/%/& titles rendered off-canvas); tracking crop aspect
+  anti-stretch + SAR floor; inaudible whoosh SFX band; b-roll
+  unknown base duration; joiners/variation selectors preserved
+  next to visible glyphs (composed emoji, RTL/Indic); Brazilian
+  grouped numbers in the studio counter card; voice symlink
+  pre-check on Windows + provider-plan filesystem blockers;
+  falsy captions/music refused; invisible transcript/hook
+  refused; forged b-roll catalog assets refused at plan time;
+  cinema timeline drift accumulation + plan title/duration
+  validation in the filtergraph; segments set/dict, -nostdin
+  filename, verify-without-output, POSIX backslash retarget,
+  edited_duration message order, ENAMETOOLONG named/truncated,
+  atomic-output parent-is-file named, _quote_cmd Path; retakes
+  kept-chain final survivor; MCP protocol errors uniform
+  -32602 and oversized-UTF-8 reported as too large; motion
+  fades scale to short events; filler bigrams ("you know") and
+  wrapping punctuation; same-start word order preserved; error
+  echoes capped; forged Segment named error; CMX3600 invisible
+  title refused and approval title shown in the sheet body.
+  Plugin 5: QA hook RecursionError + stdin cap in the wrapper;
+  Windows installers drop relative PATH entries (parity with
+  install.sh); PYTHONHASHSEED/PYTHONIOENCODING/PYTHONUTF8/
+  PYTHONMALLOC/PYTHONWARNINGS cleared and disclosed; cinema
+  skill/agent honest about transitions; render-example names a
+  directory in place of a smoke output. Guards:
+  tests/test_audit_6448_{code,dashboard,plugin}.py; 1310 tests.
+
 ## 6.4.47
 
 - Audit loop (6 parallel fronts; docs and publication clean at
