@@ -492,7 +492,8 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     # volume/anull and the synth SFX need sine/anoisesrc/bandpass/
     # highpass/afade. A build missing one of these passed doctor
     # and then failed mid-render with "No such filter".
-    capabilities = {"libx264": False, "aac": False, "libass": False,
+    capabilities = {"libx264": False, "aac": False, "png": False,
+                    "mjpeg": False, "pcm_s16le": False, "libass": False,
                     "gradients": False, "loudnorm": False,
                     "sidechaincompress": False, "drawtext": False,
                     "subtitles": False, "xfade": False, "overlay": False,
@@ -521,8 +522,12 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                 filter_names.add(parts[1])
         capabilities["libx264"] = rc_enc == 0 and bool(
             re.search(r"(?m)^\s*\S+\s+libx264\s", encoders))
-        capabilities["aac"] = rc_enc == 0 and bool(
-            re.search(r"(?m)^\s*\S+\s+aac\s", encoders))
+        for _enc in ("aac", "png", "mjpeg", "pcm_s16le"):
+            # Preview PNG, approval JPG and WAV extract/join need
+            # these encoders; libx264+aac alone passed doctor and
+            # then failed mid-command.
+            capabilities[_enc] = rc_enc == 0 and bool(
+                re.search(rf"(?m)^\s*\S+\s+{_enc}\s", encoders))
         capabilities["libass"] = (
             (rc_cfg == 0 and "--enable-libass" in buildconf)
             or "subtitles" in filter_names)
@@ -1160,6 +1165,8 @@ def cmd_broll(args: argparse.Namespace) -> int:
         for asset in catalog:
             _check_distinct_asset(asset["path"], args.output)
         if args.dry_run:
+            if args.output:
+                _check_output_possible(args.output, label="broll output")
             _print_json(catalog)
             return 0
         if args.output:
@@ -1189,6 +1196,8 @@ def cmd_broll(args: argparse.Namespace) -> int:
         for asset in catalog:
             _check_distinct_asset(asset.get("path"), args.output)
         if args.dry_run:
+            if args.output:
+                _check_output_possible(args.output, label="broll output")
             _print_json(plan)
             return 0
         if args.output:
@@ -1397,6 +1406,9 @@ def cmd_tracking(args: argparse.Namespace) -> int:
             # the reassuring print (same checks detect_faces_opencv
             # runs first on the real path).
             require_regular_file(args.source, label="tracking source")
+            if args.output:
+                _check_output_possible(args.output,
+                                       label="tracking output")
             print(f"dry-run: would detect faces in {args.source} "
                   f"(local OpenCV Haar, boxes only) -> "
                   f"{args.output or 'stdout'}")
@@ -1457,6 +1469,9 @@ def cmd_tracking(args: argparse.Namespace) -> int:
         duration=(_video_duration(info) or None) if args.source else None)
     if args.action == "plan":
         if args.dry_run:
+            if args.output:
+                _check_output_possible(args.output,
+                                       label="tracking output")
             _print_json(path)
             return 0
         if args.output:
@@ -1869,6 +1884,8 @@ def cmd_cinema(args: argparse.Namespace) -> int:
     plan = cinema_mod.build_plan(args.title, templates, args.seconds)
     if args.action == "plan":
         if args.dry_run:
+            if args.output:
+                _check_output_possible(args.output, label="cinema output")
             print(json.dumps(plan, indent=2, ensure_ascii=False,
                              allow_nan=False))
             return 0

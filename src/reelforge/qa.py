@@ -26,7 +26,8 @@ def xml_escape(text, entities=None):
     (\x01 etc. make the whole FCPXML not well-formed)."""
     return _xml_escape_raw(_XML_INVALID.sub("", str(text)), entities or {})
 
-from .core import finite_float, segments_from_edl, strip_c0
+from .core import (finite_float, has_visible_text, segments_from_edl,
+                   strip_c0)
 
 
 def self_check(*, edl: dict[str, Any] | None = None,
@@ -39,7 +40,7 @@ def self_check(*, edl: dict[str, Any] | None = None,
     def add(name, ok, detail):
         # Detail is evidence, not a dump: a forged analysis hook of
         # megabytes must not echo whole into the QA report/JSON.
-        detail = str(detail)
+        detail = strip_c0(str(detail))
         if len(detail) > 500:
             detail = detail[:500].rstrip() + " …[truncated]"
         checks.append({"check": name, "pass": bool(ok), "detail": detail})
@@ -75,7 +76,8 @@ def self_check(*, edl: dict[str, Any] | None = None,
             raise ValueError(
                 "analysis hook_first_3s must be a string up to "
                 "10000 chars")
-        add("hook in first 3s", bool(hook.strip()), f'"{hook}"')
+        add("hook in first 3s", has_visible_text(hook),
+            f'"{strip_c0(hook)}"')
         wpm = analysis.get("words_per_minute", 0)
         if isinstance(wpm, bool) or not isinstance(wpm, (int, float)):
             raise ValueError(f"analysis words_per_minute must be a number: {wpm!r}")
@@ -208,6 +210,9 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
     if not isinstance(frames, list) or not all(
             isinstance(frame, str) for frame in frames):
         raise ValueError("approval frames must be a list of path strings")
+    if any(len(frame) > 4096 for frame in frames):
+        raise ValueError(
+            "approval frame path too long (cap 4096 chars)")
     edl = _with_timeline(edl)
     if len(frames) != len(edl.get("segments", [])):
         raise ValueError(
@@ -273,10 +278,11 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
     _require_encodable(title, "export title")
     edl = _with_timeline(edl)
     _validated_source(edl)
-    if any(float(seg[key]) >= 24 * 3600
+    if any(round(float(seg[key]) * 30) >= 24 * 3600 * 30
            for seg in edl.get("segments", [])
            for key in ("start", "end", "timeline_start",
                        "timeline_end")):
+        # 86399.999s rounds to the unrepresentable 24:00:00:00.
         raise ValueError(
             "CMX3600 timecode cannot represent 24h or more; "
             "export FCPXML instead")
@@ -329,6 +335,7 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
         return f"{frames}/{fps}s" if frames else "0s"
     clips = []
     cursor_frames = 0
+    max_clip_end_frames = 0
     for segment in edl.get("segments", []):
         start_frames = _frames(segment["start"])
         duration_frames = max(
@@ -340,6 +347,8 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
             f'start="{start_frames}/{fps}s" '
             f'duration="{duration_frames}/{fps}s"/>')
         cursor_frames += duration_frames
+        max_clip_end_frames = max(
+            max_clip_end_frames, start_frames + duration_frames)
     total_frames = cursor_frames
     source_duration = edl.get(
         "source_duration",
@@ -371,7 +380,7 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
 <fcpxml version="1.10">
   <resources>
     <format id="r1" name="FFVideoFormat{width}x{height}p{fps}" frameDuration="1/{fps}s" width="{width}" height="{height}"/>
-    <asset id="r2" name="{source}" start="0s" duration="{_ftime(source_duration)}" hasVideo="1" hasAudio="1" format="r1">
+    <asset id="r2" name="{source}" start="0s" duration="{max(_frames(source_duration), max_clip_end_frames)}/{fps}s" hasVideo="1" hasAudio="1" format="r1">
       <media-rep kind="original-media" src="{xml_escape(source_uri, _QUOTE)}"/>
     </asset>
   </resources>

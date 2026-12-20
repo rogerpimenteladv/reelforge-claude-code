@@ -22,12 +22,12 @@ from reelforge.voice import provider_plan
 class TestCrop6428(unittest.TestCase):
     def test_xy_capped(self):
         with self.assertRaises(ValueError):
-            crop_expression({"crop": {"width": 1080, "height": 1920},
+            crop_expression({"source": {"width": 1920, "height": 1940}, "crop": {"width": 1080, "height": 1920},
                              "keyframes": [{"t": 0, "x": 10 ** 30, "y": 0,
                                             "w": 100, "h": 100}]})
 
     def test_single_keyframe_uses_declared_crop(self):
-        expr = crop_expression({"crop": {"width": 1080, "height": 1920},
+        expr = crop_expression({"source": {"width": 1920, "height": 1940}, "crop": {"width": 1080, "height": 1920},
                                 "keyframes": [{"t": 0, "x": 10, "y": 20,
                                                "w": 100, "h": 100}]})
         self.assertEqual(expr, "crop=1080:1920:10:20")

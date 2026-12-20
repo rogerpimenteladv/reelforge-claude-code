@@ -255,6 +255,11 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
         scale = 100 + int(18 * math.sin(math.pi * i / steps))
         # Fixed Kinetic fs92 cut a long prefix/number/suffix off the
         # canvas; shrink per event (118% pop scale included).
+        if _text_units(text) * 18 * 1.18 > width - 80:
+            raise ValueError(
+                "counter number/prefix/suffix too wide for the "
+                f"{width}px canvas even at fs18: {text[:60]!r}; "
+                "shorten prefix/suffix or use a wider canvas")
         number_fs = _fit_fs(text, 92, (width - 80) / 1.18)
         lines.append(_event(4, t0, t1, "Kinetic",
                             rf"{{\an5\pos({cx},{cy})\fs{number_fs}\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
@@ -325,13 +330,22 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     lines.append(_event(4, start, start + duration, "Motion",
                         rf"{{\an7\pos({left},{max(0, top - 110)})\fad(250,250)\c{GOLD}\fs{title_fs}}}"
                         + "\\N".join(_esc(p) for p in title_disp)))
+    # Scale the stagger into the event: fixed 220ms steps meant a
+    # 0.1s chart's last bar animated at 1980ms, after the event
+    # ended — it never appeared, with rc success.
+    _dur_ms = int(duration * 1000)
+    _step = (min(220, max(0, (_dur_ms - 650) // max(1, len(items) - 1)))
+             if len(items) > 1 else 0)
     for i, (label, value) in enumerate(items):
         y = top + i * row_h
         bar_w = int(chart_w * abs(value) / max_value)
-        delay = i * 220
+        delay = i * _step
+        _anim_end = min(_dur_ms, delay + 650)
+        if _anim_end <= delay:
+            _anim_end = delay + 1
         bar = (r"{\an7\p1\c" + (GOLD if i == 0 else CYAN) + r"\bord0\shad0"
                rf"\pos({left},{y})\clip({left},{y},{left},{y+44})"
-               rf"\t({delay},{delay + 650},\clip({left},{y},{left + bar_w},{y+44}))}}"
+               rf"\t({delay},{_anim_end},\clip({left},{y},{left + bar_w},{y+44}))}}"
                rf"m 0 0 l {bar_w} 0 l {bar_w} 44 l 0 44")
         lines.append(_event(3, start, start + duration, "Motion", bar))
         row_text = f"{label}  {format_pt_br(value, 2).rstrip('0').rstrip(',')}"
@@ -341,21 +355,29 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         row_disp, row_fs = _fit_or_break(row_text, 38, width - left - 40,
                                          factor=0.55)
         row_lines = len(row_disp)
+        row_y = y + 50
+        text_h = math.ceil(row_lines * row_fs * 1.2)
+        if row_lines > 1:
+            # Keep the broken lines inside this row when they fit:
+            # pull the block up under the bar instead of spilling
+            # into the next row.
+            row_y = max(y + 46, min(row_y, y + row_h - text_h))
         if row_lines > 2 and i + 1 < len(items):
             raise ValueError(
                 f"bar chart label {label!r} wraps to {row_lines} "
                 f"lines on a {width}x{height} canvas (max 2 fit "
                 "the 92px row without overlapping the next bar); "
                 "shorten it or use a wider canvas")
-        row_y = y + 50
-        if row_lines > 1:
-            # Keep the broken lines inside this row when they fit:
-            # pull the block up under the bar instead of spilling
-            # into the next row.
-            text_h = math.ceil(row_lines * row_fs * 1.2)
-            row_y = max(y + 46, min(row_y, y + row_h - text_h))
+        if row_lines > 2 and row_y + text_h > height * 0.78:
+            # Last row was exempt from the cap and its block ran
+            # into the bottom safe zone.
+            raise ValueError(
+                f"bar chart label {label!r} wraps to {row_lines} "
+                f"lines and its block ends at {row_y + text_h}px, "
+                f"inside the bottom safe zone of a {height}px "
+                "canvas; shorten it or use a taller canvas")
         lines.append(_event(4, start, start + duration, "MotionSmall",
-                            rf"{{\an7\pos({left},{row_y})\fad({delay + 200},250)\fs{row_fs}}}"
+                            rf"{{\an7\pos({left},{row_y})\fad({min(delay + 200, max(0, _dur_ms - 250))},250)\fs{row_fs}}}"
                             + "\\N".join(_esc(p) for p in row_disp)))
     return "\n".join(lines) + "\n"
 
@@ -413,9 +435,17 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     # near the bottom a label centred on the anchor rendered half
     # off-canvas / inside the platform UI zone.
     avail = max(40.0, width - 40)
-    _cap = max(1, int(avail / (18 * 0.55)))
-    raw_lines = [line[i:i + _cap] for line in raw_lines
-                 for i in range(0, len(line), _cap)]
+    # Break by rendered units, not chars: 28 W glyphs at fs18 model
+    # 496px on a 320 canvas (char cap assumed average glyphs).
+    _broken: list[str] = []
+    for line in raw_lines:
+        _parts, _fs = _fit_or_break(line, 38, avail, factor=0.55)
+        _broken.extend(_parts)
+    raw_lines = _broken
+    if len(raw_lines) > 6:
+        raise ValueError(
+            f"callout text wraps to {len(raw_lines)} lines on a "
+            f"{width}x{height} canvas; shorten it")
     callout_text = "\\N".join(_esc(line) for line in raw_lines)
     longest_line = max(raw_lines,
                        key=lambda line: _text_units(line, 0.55))
@@ -431,7 +461,14 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     label_y = cy + 130
     if label_y > height * 0.78:
         label_y = cy - 130
-    label_y = int(min(max(label_y, 40), max(40, height - 40)))
+    _block_h = len(raw_lines) * callout_fs * 1.2
+    if _block_h > height - 20:
+        raise ValueError(
+            f"callout label block ({_block_h:.0f}px) does not fit "
+            f"the {height}px canvas height; shorten the text")
+    _half = _block_h / 2
+    label_y = int(min(max(label_y, _half + 10),
+                      max(_half + 10, height - _half - 10)))
     lines.append(_event(4, start, start + duration, "MotionSmall",
                         rf"{{\an5\pos({label_x},{label_y})\fad(250,250)\bord3\fs{callout_fs}}}" + callout_text))
     return "\n".join(lines) + "\n"
@@ -507,6 +544,12 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
                 chunk += ch
                 chunk_units += ch_units
             chunks.append(chunk)
+            if len(chunks) * 18 * 1.2 > height - 80:
+                raise ValueError(
+                    f"kinetic word wraps to {len(chunks)} lines on "
+                    f"a {width}x{height} canvas and would render "
+                    "off-canvas; shorten the word or use a taller "
+                    "canvas")
             display = "\\N".join(_esc(c) for c in chunks)
             size = 18
         else:

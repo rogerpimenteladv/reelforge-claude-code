@@ -19,12 +19,15 @@ function Assert-LastExit($step) {
 # pyproject.toml (or die with a raw Get-Content error).
 $scriptPath = $PSCommandPath
 if ($scriptPath) {
-    $scriptItem = Get-Item -LiteralPath $scriptPath -Force
-    if ($scriptItem.LinkType -and $scriptItem.Target) {
-        $scriptPath = @($scriptItem.Target)[0]
-        if (-not [System.IO.Path]::IsPathRooted($scriptPath)) {
-            $scriptPath = Join-Path (Split-Path -Parent $PSCommandPath) $scriptPath
+    # Loop: a link -> link -> clone chain must resolve fully.
+    for ($hop = 0; $hop -lt 40; $hop++) {
+        $scriptItem = Get-Item -LiteralPath $scriptPath -Force
+        if (-not ($scriptItem.LinkType -and $scriptItem.Target)) { break }
+        $target = @($scriptItem.Target)[0]
+        if (-not [System.IO.Path]::IsPathRooted($target)) {
+            $target = Join-Path (Split-Path -Parent $scriptPath) $target
         }
+        $scriptPath = $target
     }
     $scriptDir = Split-Path -Parent $scriptPath
 } else {
@@ -107,6 +110,11 @@ try {
             $smokeItem = Get-Item -LiteralPath $smokeOut -Force
             if ($smokeItem.LinkType -or ($smokeItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
                 Write-Host "WARNING: $smokeOut is a link ($($smokeItem.LinkType)); removing the link (not its target) before the smoke render."
+                Remove-Item -LiteralPath $smokeOut -Force
+            } elseif (-not $smokeItem.PSIsContainer) {
+                # Hardlink: ffmpeg -y truncates the shared inode.
+                # Smoke outputs regenerate fresh; removing the
+                # name first is always safe.
                 Remove-Item -LiteralPath $smokeOut -Force
             }
         }

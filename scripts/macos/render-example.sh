@@ -68,6 +68,11 @@ for smoke_out in work/example.mp4 work/example-edl.json work/example-captions.as
   if [ -L "$smoke_out" ]; then
     echo "WARNING: $smoke_out is a symlink; removing the link (not its target) before the smoke render."
     rm -f "$smoke_out"
+  elif [ -f "$smoke_out" ]; then
+    # Hardlink: ffmpeg -y truncates the shared inode (the user's
+    # other name for the file). Smoke outputs are regenerated
+    # fresh, so removing the name first is always safe.
+    rm -f "$smoke_out"
   fi
 done
 

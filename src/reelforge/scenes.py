@@ -173,9 +173,12 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
             scene[_k].encode("utf-8")
         except UnicodeEncodeError as error:
             raise ValueError(f"scene {_k} must be encodable: {error}")
-    title = html.escape(str(scene["title"]))
-    palette = html.escape(str(scene["palette"]))
-    camera = html.escape(str(scene["camera"]))
+    from .core import require_visible_text, strip_c0
+    for _k in ("title", "palette", "camera"):
+        require_visible_text(scene[_k], f"scene {_k}")
+    title = html.escape(strip_c0(str(scene["title"])))
+    palette = html.escape(strip_c0(str(scene["palette"])))
+    camera = html.escape(strip_c0(str(scene["camera"])))
     # Seed is interpolated into JS as a number: only 1-16 hex digits
     # (library seeds are 8). int(...,16) alone accepts "-1", "+1",
     # " 1 " and arbitrarily huge values that break the LCG/page.

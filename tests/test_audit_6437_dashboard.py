@@ -64,8 +64,8 @@ class Dashboard6437(unittest.TestCase):
         # Toggle aria-label is rebuilt from the translated title, not
         # left with the PT suffix by the generic ARIA_PRE prefix swap.
         self.assertIn('card.querySelector(".demoToggle")', HTML)
-        self.assertIn('(lang==="en"?"Pause or resume demo: "'
-                      ':"Pausar ou retomar demo: ")+h.textContent', HTML)
+        self.assertIn('playing?"Pause demo: ":"Resume demo: "', HTML)
+        self.assertIn('playing?"Pausar demo: ":"Retomar demo: "', HTML)
 
     def test_voice_template_powershell_and_out_dir(self):
         voice = (ROOT / "docs" / "VOICE.md").read_text(encoding="utf-8")

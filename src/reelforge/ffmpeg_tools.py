@@ -655,19 +655,21 @@ def atomic_media_output(output: str | Path, verify=None):
         pass  # Windows ACLs: best-effort
     tmp = private / _temp_sibling(target).name
     tmp.touch(exist_ok=False)
-    # Preserve an existing target's mode: replacing a 0600 private
-    # video must not widen it to the umask default (0644).
-    try:
-        if target.is_file():
-            os.chmod(tmp, target.stat().st_mode & 0o7777)
-    except OSError:
-        pass  # Windows ACLs: best-effort
     try:
         yield tmp
         if verify is not None:
             verify(tmp)
         elif not tmp.exists() or tmp.stat().st_size == 0:
             raise ValueError(f"FFmpeg produced no output for {target}")
+        # Preserve an existing target's mode AFTER rendering:
+        # copying a 0444 target mode onto the temp first made the
+        # render itself unwritable, and setuid/setgid bits must
+        # never carry over to a fresh render.
+        try:
+            if target.is_file():
+                os.chmod(tmp, target.stat().st_mode & 0o777)
+        except OSError:
+            pass  # Windows ACLs: best-effort
         os.replace(tmp, target)
     except BaseException:
         try:
@@ -684,8 +686,14 @@ def atomic_media_output(output: str | Path, verify=None):
 
 def _retarget_output(command: list[str], output: Path, tmp: Path) -> list[str]:
     cmd = _with_nostdin(command)
+    def _norm(value: str) -> str:
+        return os.path.normpath(value.replace("\\", "/"))
+    wanted = _norm(str(output))
     for index in range(len(cmd) - 1, -1, -1):
-        if cmd[index] in {str(output), "./" + str(output)}:
+        # dir//out.mp4 and dir/./out.mp4 are the same output the
+        # builder declared; string equality refused valid renders.
+        if cmd[index] in {str(output), "./" + str(output)} \
+                or _norm(cmd[index]) == wanted:
             cmd[index] = str(tmp)
             return cmd
     raise ValueError(

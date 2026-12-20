@@ -24,7 +24,7 @@ class InstallShTest(unittest.TestCase):
         self.assertNotIn('grep -Fq "$tool_dir"', self.sh)
         self.assertIn("Only the LOGIN shell's profile counts",
                       self.sh)
-        self.assertIn('awk -v dir="$tool_dir"', self.sh)
+        self.assertIn('RF_DIR="$tool_dir" awk', self.sh)
 
     def test_py_pinned_absolute_before_brew_path_changes(self):
         self.assertIn('PY="$(command -v "$PY")"', self.sh)

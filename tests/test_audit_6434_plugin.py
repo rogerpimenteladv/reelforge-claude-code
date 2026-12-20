@@ -62,13 +62,13 @@ class BrewPersistenceTest(unittest.TestCase):
 
     def test_idempotence_by_exact_shellenv_line(self):
         self.assertNotIn("index(s, bin)", self.sh)
-        self.assertIn('awk -v line="$BREW_LINE"', self.sh)
+        self.assertIn('RF_LINE="$BREW_LINE" awk', self.sh)
         self.assertIn("if (s == line) found = 1", self.sh)
 
     @unittest.skipUnless(shutil.which("awk"), "needs awk")
     def test_exact_line_awk_behavior(self):
         line = next(l for l in self.sh.splitlines()
-                    if 'awk -v line="$BREW_LINE"' in l)
+                    if 'RF_LINE="$BREW_LINE" awk' in l)
         program = re.search(r"'([^']*)'", line).group(1)
         brew_line = 'eval "$(\'/opt/homebrew/bin/brew\' shellenv)"'
         cases = [
@@ -84,9 +84,10 @@ class BrewPersistenceTest(unittest.TestCase):
             for content, want in cases:
                 profile.write_text(content, encoding="utf-8")
                 out = subprocess.run(
-                    ["awk", "-v", f"line={brew_line}", program,
-                     str(profile)],
-                    capture_output=True, text=True, timeout=30)
+                    ["awk", program, str(profile)],
+                    capture_output=True, text=True, timeout=30,
+                    env={**__import__("os").environ,
+                         "RF_LINE": brew_line})
                 # awk exits 0 only when the exact line was found.
                 self.assertEqual(out.returncode == 0, want, content)
 

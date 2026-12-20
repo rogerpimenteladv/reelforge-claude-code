@@ -89,8 +89,8 @@ class RetakesTests(unittest.TestCase):
         self.assertEqual(
             [(s["start"], s["end"]) for s in cleaned["segments"]],
             [(0, 2), (6, 10), (20, 25)])
-        self.assertEqual(cleaned["retakes_applied"], 2)  # merged ranges
-        self.assertEqual(cleaned["retakes_ignored"], 2)
+        self.assertEqual(cleaned["retakes_applied"], 3)  # originals intersecting
+        self.assertEqual(cleaned["retakes_ignored"], 1)
 
     def test_piece_cap(self):
         edl = {"segments": [{"start": i * 6, "end": i * 6 + 3}

@@ -92,7 +92,7 @@ class BrollTests(unittest.TestCase):
         command = build_broll_command("base.mp4", plan, "out.mp4")
         graph = command[command.index("-filter_complex") + 1]
         self.assertIn("overlay", graph)
-        self.assertIn("between(t,3.000,5.000)", graph)
+        self.assertIn("gte(t,3.000)*lt(t,5.000)", graph)
         self.assertIn("-loop", command)
 
 
@@ -109,7 +109,11 @@ class VoiceTests(unittest.TestCase):
             path = Path(tmp) / "voz.wav"
             rate = 22050
             frames = b"".join(
-                struct.pack("<h", int(12000 * math.sin(2 * math.pi * 180 * i / rate)))
+                struct.pack("<h", int(
+                    12000 * (0.25 + 0.75 * abs(math.sin(
+                        2 * math.pi * 2 * i / rate)))
+                    * math.sin(2 * math.pi * 180 * i / rate)
+                    * (1 if (i // (rate // 2)) % 2 == 0 else 0.15)))
                 for i in range(rate * 8))
             with wave.open(str(path), "wb") as handle:
                 handle.setnchannels(1); handle.setsampwidth(2)

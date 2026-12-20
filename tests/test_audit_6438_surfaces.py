@@ -33,8 +33,10 @@ class Dashboard6438(unittest.TestCase):
         self.assertIn("probe ${current} final", self.dash)
 
     def test_demo_pause_aria_pressed(self):
-        self.assertIn('tg.setAttribute("aria-pressed"', self.dash)
-        self.assertIn('btn.setAttribute("aria-pressed"', self.dash)
+        # State lives in the aria-label now (aria-pressed was
+        # ambiguous); the label names the action it will take.
+        self.assertIn('playing?"Pause demo: ":"Resume demo: "', self.dash)
+        self.assertIn('removeAttribute("aria-pressed")', self.dash)
 
     def test_focus_not_lost(self):
         self.assertIn('id="pipeDetail" aria-live="polite"', self.dash)

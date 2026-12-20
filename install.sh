@@ -285,10 +285,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.42"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.43"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.42 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.43 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -299,15 +299,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.42\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.43\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.42"; then
+  if pip_install "reelforge-claude-code==6.4.43"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.42 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.43 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.42"
+    pip_fail_incomplete "reelforge-claude-code==6.4.43"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -319,7 +319,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.42"
+PIN = "6.4.43"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -431,7 +431,7 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       echo "  $EXPORT_LINE"
       note_incomplete "PATH was not persisted (unknown login shell $LOGIN_SHELL); add the line above manually or plain 'reelforge' will not resolve in new terminals/apps."
     # A COMMENTED-OUT copy of the line does not count as installed.
-    elif ! awk -v line="$EXPORT_LINE" '{ s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+    elif ! RF_LINE="$EXPORT_LINE" awk 'BEGIN { line = ENVIRON["RF_LINE"] } { s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
       mkdir -p "$(dirname "$PROFILE")" 2>/dev/null || true
       if printf '\n# ReelForge PATH (added by install.sh)\n%s\n' "$EXPORT_LINE" >> "$PROFILE" 2>/dev/null; then
         echo "Added $SCRIPTS to PATH in $PROFILE_NAME (new terminal sessions; $LOGIN_SHELL login shells)."
@@ -457,7 +457,7 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       echo "WARNING: unknown login shell '$LOGIN_SHELL'; Homebrew PATH was not persisted. Add this line to your shell profile manually:"
       echo "  $BREW_LINE"
       note_incomplete "Homebrew prefix $BREW_BIN was not persisted (unknown login shell $LOGIN_SHELL); add the shellenv line above manually or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
-    elif awk -v line="$BREW_LINE" '{ s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
+    elif RF_LINE="$BREW_LINE" awk 'BEGIN { line = ENVIRON["RF_LINE"] } { s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s); if (s == line) found = 1 } END { exit !found }' "$PROFILE" 2>/dev/null; then
       : # Already persisted: the EXACT shellenv line is in the profile.
         # A mere substring mention of the prefix (a commented line, a
         # PATH export appending it last, a longer path containing it)
@@ -599,7 +599,8 @@ for tool in ffmpeg ffprobe git; do
   # longer path containing it, or another shell's profile is a
   # false green -- new terminals still cannot find the tool.
   tool_persisted=""
-  if [ -n "${PROFILE:-}" ] && [ -f "$PROFILE" ] && awk -v dir="$tool_dir" '
+  if [ -n "${PROFILE:-}" ] && [ -f "$PROFILE" ] && RF_DIR="$tool_dir" awk '
+    BEGIN { dir = ENVIRON["RF_DIR"] }
     { s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s)
       if (substr(s, 1, 1) == "#") next
       rest = s
@@ -625,7 +626,7 @@ EXPECTED="$SCRIPTS/reelforge"
 if [ -n "$SCRIPTS_PATH_OK" ]; then
 case ":$PATH:" in
   *":$SCRIPTS:"*)
-    PATH="$SCRIPTS:$(printf '%s' "$PATH" | awk -v RS=: -v ORS=: -v drop="$SCRIPTS" '$0 != drop && $0 != ""' | sed 's/:$//')"
+    PATH="$SCRIPTS:$(printf '%s' "$PATH" | RF_DROP="$SCRIPTS" awk -v RS=: -v ORS=: 'BEGIN { drop = ENVIRON["RF_DROP"] } $0 != drop && $0 != ""' | sed 's/:$//')"
     ;;
   *) PATH="$SCRIPTS:$PATH" ;;
 esac
@@ -666,11 +667,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.42" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.42 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.42; rerun the installer once 6.4.42 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.43" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.43 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.43; rerun the installer once 6.4.43 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.42)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.43)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

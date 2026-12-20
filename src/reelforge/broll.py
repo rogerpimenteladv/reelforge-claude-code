@@ -120,7 +120,11 @@ def _validate_catalog_asset(asset: Any) -> Any:
 def _tokens(text: str) -> set[str]:
     folded = unicodedata.normalize("NFKD", text.lower())
     folded = "".join(c for c in folded if not unicodedata.combining(c))
-    return {t for t in re.findall(r"[a-z0-9]+", folded) if len(t) > 2 and t not in STOPWORDS}
+    # Unicode alnum tokens: [a-z0-9] erased CJK catalogs entirely
+    # and len>2 erased "IA"; both scan and match use this, so an
+    # identical Chinese filename never matched its own phrase.
+    return {t for t in re.findall(r"[^\W_]+", folded)
+            if len(t) >= 2 and t not in STOPWORDS}
 
 
 def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
@@ -338,8 +342,12 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
         raise ValueError("every_seconds must be finite and within (0, 3600]")
     if isinstance(slot_duration, bool) \
             or not isinstance(slot_duration, (int, float)) \
-            or not _finite(slot_duration) or not 0 < slot_duration <= 3600:
-        raise ValueError("slot_duration must be finite and within (0, 3600]")
+            or not _finite(slot_duration) \
+            or not 0.4 <= slot_duration <= 3600:
+        # Below 0.4s every slot is skipped as a flash and the plan
+        # came back empty with no warning: refuse up front.
+        raise ValueError(
+            "slot_duration must be finite and within [0.4, 3600]")
     _check_catalog(catalog)
     words = _collect_words(words)
     if isinstance(catalog, list) and len(catalog) > MAX_CATALOG_ASSETS:
@@ -527,9 +535,13 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         raise ValueError(
             f"b-roll base duration must be finite within "
             f"[0.001, 7d] (at least 1ms): {base_duration!r}")
-    if len(plan.get("slots", [])) > MAX_BROLL_SLOTS:
+    # Only slots WITH an asset enter the argv; unmatched slots are
+    # skipped below, so they must not count against the cap.
+    _with_asset = sum(1 for s in plan.get("slots", [])
+                      if isinstance(s, dict) and s.get("asset"))
+    if _with_asset > MAX_BROLL_SLOTS:
         raise ValueError(
-            f"b-roll plan has too many slots: {len(plan['slots'])} "
+            f"b-roll plan has too many slots: {_with_asset} "
             f"(cap {MAX_BROLL_SLOTS}: every slot repeats its input "
             "args in the render argv, past the Windows command-line "
             "limit); split the render into parts")
@@ -646,8 +658,8 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                     f"{current}split=2[full{i}][src{i}];"
                     f"[src{i}]scale={width}:{half},setsar=1[bottom{i}];"
                     f"[full{i}][bottom{i}]overlay=x=0:y={half}:"
-                    f"enable='between(t,{slot['start']:.3f},"
-                    f"{slot['end']:.3f})':eof_action=pass[comp{i}]"
+                    f"enable='gte(t,{slot['start']:.3f})*"
+                    f"lt(t,{slot['end']:.3f})':eof_action=pass[comp{i}]"
                 )
                 main_label = f"[comp{i}]"
             else:  # pip
@@ -664,7 +676,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             nxt = f"[v{i}]" if i < len(slots) else "[vout]"
             parts.append(
                 f"{main_label}[b{i}]overlay=x={x}:y={y}:"
-                f"enable='between(t,{slot['start']:.3f},{slot['end']:.3f})':"
+                f"enable='gte(t,{slot['start']:.3f})*lt(t,{slot['end']:.3f})':"
                 f"eof_action=pass{nxt}"
             )
             current = nxt

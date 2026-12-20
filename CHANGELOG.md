@@ -1,5 +1,37 @@
 # Changelog
 
+## 6.4.43
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.42 —
+  main = release = PyPI = Pages verified live; CI #79 red, same
+  known cause: hardened local workflows cannot be pushed through
+  the GitHub integration (no workflows permission) while guard
+  tests require them on the remote; Publish #47 green). Code 34:
+  dry-run JSON output-possible checks, doctor png/mjpeg/pcm_s16le
+  encoders, forged Segment revalidation, SRT clamp + ASS same-start
+  dedupe, visible font, C1/U+2028/bidi stripped everywhere
+  (strip_c0 widened), fs18 floor refusals (counter/cover/callout/
+  kinetic/bar last-row safe zone + animation scaled into event),
+  scene/studio/3D visible+encodable, giant-input caps, retarget
+  path normalization, atomic media mode after render (no setuid),
+  tracking preset mismatch + mandatory source bounds + sorted
+  smoothing, broll Unicode/2-char tokens + slot_duration floor +
+  asset-only slot cap + end-exclusive overlay enable, retakes
+  original-removal counting + source_duration cap, mix cue cap at
+  generation, voice dash-option injection (--flag=value, ./sample),
+  consent visible/caps, tone crest-factor QA, QA hook visible +
+  CMX rounding 24h + FCPXML asset frames + approval frame cap,
+  MCP JSON-RPC batch + params validation + capped echoes.
+  Dashboard 3: builder geometry warnings match the real graph
+  (punch/broll/tracking fit), kinetic x PiP warning on
+  youtube/square, stateful aria-labels. Docs 3: callout-anchor
+  library-only, retakes propose-not-apply, --render-timeout scope.
+  Plugin 5: Setup Conda-base detection fixed + check-mode gate,
+  doctor/tracking installer honesty, install.sh awk ENVIRON
+  idempotence, smoke hardlink removal + symlink-chain loop,
+  voice-clone consent exception. Guards tests/test_audit_6443.py +
+  test_audit_6443_surfaces.py; 1137 tests.
+
 ## 6.4.42
 
 - Audit loop (6 parallel fronts; dashboard, docs and publication

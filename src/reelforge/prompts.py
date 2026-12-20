@@ -149,6 +149,10 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
             f"got {type(category).__name__}: {category!r}"[:160])
     if category is None:
         return [dict(p) for p in PROMPTS]
+    if len(category) > 200:
+        raise ValueError(
+            f"prompt category too long: {len(category)} chars "
+            "(cap 200)")
     needle = _fold(category)
     if not needle.strip():
         raise ValueError(

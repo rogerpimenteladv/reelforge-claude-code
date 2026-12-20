@@ -58,6 +58,25 @@ function Test-CondaPython($exe) {
         return ($LASTEXITCODE -eq 0)
     } catch { return $false } finally { $ErrorActionPreference = $prev }
 }
+function Get-VenvCondaBase($root) {
+    # pyvenv.cfg home is the base interpreter's directory (the
+    # Conda prefix itself), so conda-meta sits INSIDE home, not in
+    # its parent. Returns the home when the .venv depends on a
+    # Conda environment, else $null. CONDA_PREFIX match needs a
+    # directory boundary (C:\conda must not match C:\conda2).
+    $venvCfg = Join-Path $root ".venv\pyvenv.cfg"
+    if (-not (Test-Path -LiteralPath $venvCfg)) { return $null }
+    $homeLine = Get-Content -LiteralPath $venvCfg | Where-Object { $_ -match '^home\s*=\s*(.+)$' } | Select-Object -First 1
+    if (-not $homeLine -or $homeLine -notmatch '^home\s*=\s*(.+)$') { return $null }
+    $venvHome = $Matches[1].Trim()
+    if (Test-Path -LiteralPath (Join-Path $venvHome "conda-meta")) { return $venvHome }
+    if ($env:CONDA_PREFIX) {
+        $prefix = $env:CONDA_PREFIX.TrimEnd("\").ToLower()
+        $homeLower = $venvHome.TrimEnd("\").ToLower()
+        if ($homeLower -eq $prefix -or $homeLower.StartsWith($prefix + "\")) { return $venvHome }
+    }
+    return $null
+}
 function Test-VenvPython($exe) {
     $prev = $ErrorActionPreference
     try {
@@ -470,6 +489,11 @@ if (-not $Install) {
     }
     # Plugin commands call plain 'reelforge': a green check while it
     # does not resolve on PATH is a false green.
+    $condaBase = Get-VenvCondaBase $RepoRoot
+    $condaOk = -not $condaBase
+    if (-not $condaOk) {
+        Write-Host "[conda]   .venv was created from a Conda Python ($condaBase) and breaks if that environment is deleted; delete .venv and rerun with -Install outside Conda, using a non-Conda Python 3.12/3.11." -ForegroundColor Yellow
+    }
     $plain = Test-PlainReelforge $cloneVersion
     $plainOk = $plain.Ok
     if ($plain.Status -eq "missing") {
@@ -490,7 +514,7 @@ if (-not $Install) {
     foreach ($tool in $sessionOnly) {
         Write-Host "[session] $tool resolves only via this session's PATH, not the persisted Machine/User PATH; new terminals/apps will not find it. Add its directory to your user PATH." -ForegroundColor Yellow
     }
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $sessionOnly.Count -eq 0) {
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $condaOk -and $sessionOnly.Count -eq 0) {
         Write-Host "`nEverything ReelForge needs is installed."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
@@ -500,6 +524,10 @@ if (-not $Install) {
             Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
         } elseif (-not $versionOk) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
+        } elseif ($doctorOk -and $transcribeOk -and $plainOk -and -not $condaOk) {
+            Write-Host "`nINCOMPLETE: .venv depends on a Conda environment (see [conda] above); delete .venv and rerun with -Install outside Conda."
+            Restore-InstallerPipEnv $savedPipEnv
+            exit 2
         } elseif ($doctorOk -and $transcribeOk -and $plainOk -and $sessionOnly.Count -gt 0) {
             Write-Host "`nINCOMPLETE: $($sessionOnly -join ', ') resolve(s) only via this session's PATH (see [session] above); persist the directory in your user PATH, then rerun this check."
             Restore-InstallerPipEnv $savedPipEnv
@@ -607,17 +635,10 @@ try {
         # creation time (pyvenv.cfg home -> conda-meta / CONDA_PREFIX),
         # or check/-Install reads green on a venv that breaks when
         # that Conda environment is deleted.
-        $venvCfg = Join-Path (Get-Location) ".venv\pyvenv.cfg"
-        if (Test-Path -LiteralPath $venvCfg) {
-            $homeLine = Get-Content -LiteralPath $venvCfg | Where-Object { $_ -match '^home\s*=\s*(.+)$' } | Select-Object -First 1
-            if ($homeLine -and $homeLine -match '^home\s*=\s*(.+)$') {
-                $venvHome = $Matches[1].Trim()
-                $condaMeta = Join-Path (Split-Path -Parent $venvHome) "conda-meta"
-                if ((Test-Path -LiteralPath $condaMeta) -or ($env:CONDA_PREFIX -and $venvHome.ToLower().StartsWith($env:CONDA_PREFIX.TrimEnd("\").ToLower()))) {
-                    Write-Host "WARNING: this .venv was created from a Conda Python ($venvHome) and depends on that Conda environment; it breaks if that environment is deleted/recreated." -ForegroundColor Yellow
-                    $incomplete += ".venv depends on a Conda environment ($venvHome); delete .venv and rerun with -Install outside any Conda environment, using a non-Conda Python 3.12/3.11."
-                }
-            }
+        $venvHome = Get-VenvCondaBase (Get-Location)
+        if ($venvHome) {
+            Write-Host "WARNING: this .venv was created from a Conda Python ($venvHome) and depends on that Conda environment; it breaks if that environment is deleted/recreated." -ForegroundColor Yellow
+            $incomplete += ".venv depends on a Conda environment ($venvHome); delete .venv and rerun with -Install outside any Conda environment, using a non-Conda Python 3.12/3.11."
         }
     }
     $venvVer = Get-PythonVersion ".venv\Scripts\python.exe"

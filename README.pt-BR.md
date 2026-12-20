@@ -216,12 +216,16 @@ ponto: **a timeline é código.**
   YouTube (1920×1080), quadrado e retrato, com enquadramento cover,
   contain ou blur.
 - **Render com teto de tempo** — todo render FFmpeg roda sob um
-  timeout (padrão 6 horas; `--render-timeout SEGUNDOS` nos dez
-  comandos que rodam FFmpeg: `extract-audio`, `render`, `preview`,
-  `transcribe`, `batch`, `broll`, `tracking`, `mix`, `approval`
-  e `cinema`), para um FFmpeg travado não prender o CLI para
-  sempre. Em `transcribe`, ele cobre só a extração de áudio pelo
-  FFmpeg, não a inferência do Whisper.
+  timeout (padrão 6 horas; `--render-timeout SEGUNDOS` é aceito
+  pelos dez comandos que rodam FFmpeg: `extract-audio`, `render`,
+  `preview`, `transcribe`, `batch`, `broll`, `tracking`, `mix`,
+  `approval` e `cinema`), para um FFmpeg travado não prender o CLI
+  para sempre. Ele só vale nas ações que realmente rodam FFmpeg: é
+  rejeitado em `broll scan|plan`, `tracking detect|plan` e
+  `cinema templates|plan|player`, e combinado com qualquer
+  `--dry-run` (nada roda para estourar o teto). Em `transcribe`,
+  ele cobre só a extração de áudio pelo FFmpeg, não a inferência
+  do Whisper.
 - **Normalização de loudness** para −14 LUFS e barra de progresso
   dourada opcional, queimada pelo FFmpeg.
 - **Nativo para Claude Code e Codex Desktop** — no Claude Code, o
@@ -266,10 +270,16 @@ ponto: **a timeline é código.**
   (extra `[tracking]` — `pip install "reelforge-claude-code[tracking]"`,
   que adiciona o opencv-python; sem ele, alimente JSON de detecções de
   qualquer motor),
-  âncoras de callout ao lado do rosto, só caixas e sem reconhecimento
-  de identidade (`reelforge tracking`).
-- **Detecção de retakes** — frases repetidas mantêm a última tomada
-  limpa, aplicadas direto no EDL (`reelforge retakes`).
+  só caixas e sem reconhecimento de identidade
+  (`reelforge tracking`). Âncoras de callout ao lado do rosto
+  existem só como helper de biblioteca
+  (`reelforge.tracking.callout_anchor`) — a CLI não as expõe.
+- **Detecção de retakes** — frases repetidas em até 45s são
+  propostas para remoção, mantendo a tomada posterior sem juízo de
+  qualidade (revise antes: repetição retórica intencional parece
+  retake). Sem `--edl`, só relata as propostas; com `--edl` e `-o`,
+  escreve uma cópia nova do EDL limpo, nunca editando o original
+  no lugar (`reelforge retakes`).
 - **Mix de música/SFX** — ducking sidechain sob a voz, cues de SFX da
   folha do Studio, whoosh/pop/hit/tick/riser/chime sintetizados
   embutidos (`reelforge mix`).
@@ -423,7 +433,7 @@ tests/                Testes unitários (PYTHONPATH=src python -m unittest disco
 
 ## Status honesto
 
-O ReelForge está na **v6.4.42**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1105 testes passando.
+O ReelForge está na **v6.4.43**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1137 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

@@ -190,7 +190,7 @@ class CountersTest(unittest.TestCase):
             {"remove_start": 2, "remove_end": 3},
             {"remove_start": 2.5, "remove_end": 4}]}
         result = apply_retakes_to_edl(edl, report)
-        self.assertEqual(result["retakes_applied"], 1)
+        self.assertEqual(result["retakes_applied"], 3)  # originals, merged cut
 
     def test_plan_merge_rounds(self):
         words = [Word("a", 0.0, 1.0), Word("b", 1.1, 2.343456)]

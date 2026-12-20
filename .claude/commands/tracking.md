@@ -12,12 +12,15 @@ consent — install it with the SAME interpreter `reelforge doctor`
 reports as `python_executable`, never assuming `py -3.12`/`python3.12`
 is that interpreter (a 3.11/.venv/framework install would get the
 extra in the wrong environment):
-`"<python_executable>" -m pip install "reelforge-claude-code[tracking]==6.4.42"`,
+`"<python_executable>" -m pip install "reelforge-claude-code[tracking]==6.4.43"`,
 adding `--user` on Windows only for a non-venv user install and
 `--break-system-packages` on Mac only for Homebrew Python (PEP 668);
 never bare `pip`/`py -3`/`python3` (Microsoft Store stub, too-new
 Python, macOS 3.9) — if doctor does not report `python_executable`,
-run the plugin installer instead of improvising another Python),
+run the plugin installer first (it installs the engine and
+[transcribe], never [tracking]), then re-run doctor, take the new
+`python_executable`, run the [tracking] pip install above with it
+and verify `"<python_executable>" -c "import cv2"` before detect),
 then `reelforge tracking render --source input/source.mp4
 --detections work/faces.json -o work/tracked.mp4` — render tracking
 on the SOURCE timeline, before the main EDL render, never on the

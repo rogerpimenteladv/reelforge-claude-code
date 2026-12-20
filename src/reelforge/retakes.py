@@ -225,9 +225,12 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
             merged.append((cut_start, cut_end))
     # Only removals that actually intersect a segment count as applied;
     # counted in the same linear pass (both lists are chronological).
+    # Count ORIGINAL removals intersecting a segment: overlapping
+    # removals merge into one cut, but both were applied — counting
+    # merged cuts reported the second as "ignored".
     effective = 0
     seg_index = 0
-    for cut_start, cut_end in merged:
+    for cut_start, cut_end in removals:
         while seg_index < len(validated) \
                 and validated[seg_index].end <= cut_start:
             seg_index += 1
@@ -287,7 +290,7 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
         if isinstance(source_duration, bool) \
                 or not isinstance(source_duration, (int, float)) \
                 or not _finite(source_duration) \
-                or source_duration <= 0:
+                or not 0 < source_duration <= 7 * 24 * 3600:
             raise ValueError(
                 f"EDL source_duration must be a finite number > 0: "
                 f"{source_duration!r}")

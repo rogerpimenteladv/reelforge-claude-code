@@ -73,7 +73,8 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 def _require_str(arguments: dict[str, Any], key: str) -> str:
     value = arguments.get(key)
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{key} is required (non-empty string): {value!r}")
+        raise ValueError(
+            f"{key} is required (non-empty string): {_short(value)}")
     if len(value) > MAX_TERM_CHARS:
         raise ValueError(f"{key} too long: {len(value)} chars (cap {MAX_TERM_CHARS})")
     return value
@@ -87,10 +88,11 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     _allowed = {tool["name"]: set(tool["inputSchema"].get("properties", {}))
                 for tool in TOOLS}
     if name in _allowed:
-        _extra = sorted(set(arguments) - _allowed[name])
+        _extra = sorted(set(arguments) - _allowed[name], key=repr)
         if _extra:
             raise ValueError(
-                f"unknown argument(s) for {name}: {_extra}; "
+                f"unknown argument(s) for {name}: "
+                f"{_short(_extra)}; "
                 f"allowed: {sorted(_allowed[name])}")
     if name == "reelforge_prompts_search":
         # Same search as the CLI (id+title+goal+prompt): searching
@@ -108,7 +110,7 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         if mode is None:
             mode = 0
         if isinstance(mode, bool) or not isinstance(mode, int) or mode not in (0, 1, 2, 3):
-            raise ValueError(f"mode must be an integer 0-3: {mode!r}")
+            raise ValueError(f"mode must be an integer 0-3: {_short(mode)}")
         # Deep copy: returning eco.MODES itself let a caller mutate
         # the shared registry for every later request.
         return eco.onboard_plan(mode) if mode else {
@@ -148,7 +150,16 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     raise ValueError(f"unknown tool {_short(name)}")
 
 
-def handle(request: Any) -> dict[str, Any] | None:
+def handle(request: Any) -> dict[str, Any] | list | None:
+    if isinstance(request, list):
+        # JSON-RPC batch (announced protocol versions predate its
+        # removal): answer each, notifications get no entry.
+        if not request:
+            return {"jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600,
+                              "message": "invalid request: empty batch"}}
+        responses = [handle(item) for item in request]
+        return [r for r in responses if r is not None]
     if not isinstance(request, dict):
         return {"jsonrpc": "2.0", "id": None,
                 "error": {"code": -32600, "message": "invalid request: expected object"}}
@@ -169,8 +180,14 @@ def handle(request: Any) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": req_id,
                 "error": {"code": -32600,
                           "message": "invalid request: method must be a string"}}
-    if method == "ping":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+    if method in ("ping", "tools/list"):
+        params = request.get("params", {})
+        if params is not None and not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": req_id,
+                    "error": {"code": -32602,
+                              "message": "invalid params: expected object"}}
+        if method == "ping":
+            return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "initialize":
         params = request.get("params", {})
         if params is None:
@@ -182,6 +199,15 @@ def handle(request: Any) -> dict[str, Any] | None:
         # Version negotiation: echo a supported client version, answer
         # an unsupported one with our newest (the client then decides),
         # and default when the client sent none.
+        for _field, _type in (("protocolVersion", str),
+                              ("capabilities", dict),
+                              ("clientInfo", dict)):
+            if _field in params and not isinstance(
+                    params[_field], _type):
+                return {"jsonrpc": "2.0", "id": req_id,
+                        "error": {"code": -32602,
+                                  "message": f"invalid params: "
+                                             f"{_field} type"}}
         requested = params.get("protocolVersion")
         if requested in SUPPORTED_PROTOCOL_VERSIONS:
             negotiated = requested
@@ -214,7 +240,8 @@ def handle(request: Any) -> dict[str, Any] | None:
             result = {"content": [{"type": "text",
                                    "text": json.dumps(value, ensure_ascii=False, allow_nan=False)}]}
         except Exception as exc:  # surfaced to the agent, never swallowed
-            result = {"content": [{"type": "text", "text": str(exc)}],
+            result = {"content": [{"type": "text",
+                                   "text": str(exc)[:500]}],
                       "isError": True}
     else:
         return {"jsonrpc": "2.0", "id": req_id,

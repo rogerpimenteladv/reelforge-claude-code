@@ -110,13 +110,15 @@ def _require_title(title, label: str = "cinema title") -> str:
     if len(title) > 200:
         raise ValueError(
             f"{label} too long: {len(title)} chars (cap 200)")
-    from .core import _require_encodable, has_visible_text
+    from .core import _require_encodable, has_visible_text, strip_c0
     _require_encodable(title, label)
     if not has_visible_text(title):
         raise ValueError(
             f"{label} must contain visible text: a control/"
             "whitespace-only title renders as an empty title")
-    return title
+    # C1/bidi/U+2028 in a title spoofed the player <title> and
+    # smuggled terminal escapes into logs: store it cleaned.
+    return " ".join(strip_c0(title).split())
 
 
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:
@@ -126,7 +128,7 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
         raise ValueError(
             "cinema --seconds must be finite and within (0.5, 120] "
             "(0.5s crossfade between scenes)")
-    _require_title(title)
+    title = _require_title(title)
     if templates is not None and (not isinstance(templates, list)
             or not templates
             or not all(isinstance(t, str) and t.strip() for t in templates)):
@@ -392,7 +394,8 @@ def html_player(plan: dict) -> str:
             .replace("<", "\\u003c").replace(">", "\\u003e")
             .replace("&", "\\u0026")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
-    return ("<!doctype html><meta charset=utf-8><title>" + html.escape(plan["title"]) +
+    from .core import strip_c0 as _strip
+    return ("<!doctype html><meta charset=utf-8><title>" + html.escape(_strip(plan["title"])) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"
             "<canvas id=c width=540 height=960 style='display:block;margin:auto;height:100vh'></canvas>"
             "<script>const PLAN=" + data + ";"

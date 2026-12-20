@@ -204,8 +204,13 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
     smoothed: list[dict[str, float]] = []
     cx = cy = None
     duration = _check_duration(duration)
-    for index, det in enumerate(detections):
-        det = _validate_detection(det, index, duration=duration)
+    # Public API: out-of-order detections smoothed in input order
+    # produced a path travelling backwards in time. Validate then
+    # sort chronologically (crop_path already sorted its copy).
+    validated = [_validate_detection(det, index, duration=duration)
+                 for index, det in enumerate(detections)]
+    validated.sort(key=lambda d: d["t"])
+    for det in validated:
         center_x, center_y = det["x"] + det["w"] / 2, det["y"] + det["h"] / 2
         if cx is None:
             cx, cy = center_x, center_y
@@ -300,6 +305,22 @@ def crop_expression(path: dict[str, Any]) -> str:
         raise ValueError(
             f"crop path has too many keyframes: {len(path['keyframes'])} "
             "(cap 200000)")
+    # Source bounds are mandatory: without them a forged x=16000
+    # (or source.width=1e308) built a crop FFmpeg rejects.
+    source = path.get("source") if isinstance(
+        path.get("source"), dict) else None
+    if source is None:
+        raise ValueError(
+            "crop path needs source {width, height} bounds; "
+            "regenerate it with `reelforge tracking plan`")
+    for dim in ("width", "height"):
+        bound = source.get(dim)
+        if isinstance(bound, bool) \
+                or not isinstance(bound, (int, float)) \
+                or not _finite(bound) or not 2 <= bound <= 16384:
+            raise ValueError(
+                f"crop source {dim} must be a number 2-16384: "
+                f"{bound!r}")
     crop = path.get("crop") if isinstance(path.get("crop"), dict) else {}
     for key in ("width", "height"):
         value = crop.get(key)
@@ -324,18 +345,10 @@ def crop_expression(path: dict[str, Any]) -> str:
                 or not 0 <= clean["y"] <= 16384 \
                 or not 2 <= clean["w"] <= 16384 or not 2 <= clean["h"] <= 16384:
             raise ValueError(f"crop keyframe #{index} out of range: {frame!r}")
-        source = path.get("source") if isinstance(
-            path.get("source"), dict) else None
-        if source is not None:
+        if True:
             for dim, pos, size in (("width", "x", crop["width"]),
                                    ("height", "y", crop["height"])):
-                bound = source.get(dim)
-                if isinstance(bound, bool) \
-                        or not isinstance(bound, (int, float)) \
-                        or not _finite(bound) or bound < 2:
-                    raise ValueError(
-                        f"crop source {dim} must be a number >= 2: "
-                        f"{bound!r}")
+                bound = source[dim]
                 if clean[pos] + size > bound:
                     raise ValueError(
                         f"crop keyframe #{index} {pos}={clean[pos]:g} "
@@ -416,6 +429,13 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     require_distinct_output(
         [("tracking source", source)], output,
         output_label="tracking output")
+    if isinstance(path, dict) and path.get("preset") \
+            and path["preset"] != preset:
+        # A square crop scaled to reels is a silent stretch.
+        raise ValueError(
+            f"tracking path was planned for preset "
+            f"{path['preset']!r} but render preset is {preset!r}; "
+            "re-plan with the render preset")
     width, height = PRESETS[preset]
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     # Build the COMPLETE graph first, then the command list around it:

@@ -255,7 +255,7 @@ class CapsAndQaTests(unittest.TestCase):
             {"scenes": [scene]}))
 
     def test_crop_expression_keyframe_t_cap(self):
-        base = {"crop": {"width": 100, "height": 100}}
+        base = {"source": {"width": 100, "height": 100}, "crop": {"width": 100, "height": 100}}
         forged = {**base, "keyframes": [
             {"t": tracking.MAX_DETECTION_T + 1, "x": 0, "y": 0,
              "w": 100, "h": 100}]}

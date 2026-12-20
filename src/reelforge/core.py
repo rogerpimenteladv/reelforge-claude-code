@@ -36,9 +36,10 @@ MAX_TIMELINE_SECONDS = 7 * 24 * 3600  # teto: 7 dias de timeline
 MAX_WORDS = 200_000  # teto de coleção: transcrição maior é erro/ataque
 MAX_SEGMENTS = 100_000
 _PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
-_C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f"
+_C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
                     r"\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
-                    r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f"
+                    r"\u200b-\u200f\u2028\u2029\u202a-\u202e"
+                    r"\u2060-\u2064\u2066-\u206f"
                     r"\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0"
                     r"\U000e0001\U000e0020-\U000e007f]")
 _UMASK_LOCK = threading.Lock()
@@ -997,6 +998,17 @@ def segments_from_edl(edl: dict[str, Any]) -> list[Segment]:
     return segments
 
 
+def _revalidate_segment(segment: object, index: int) -> Segment:
+    """A Segment forged via object.__setattr__ bypasses __post_init__:
+    NaN/inf/negative/str bounds mapped silently wrong. Re-run the
+    constructor checks on the live values."""
+    if not isinstance(segment, Segment):
+        raise ValueError(
+            f"segments[{index}] must be a Segment: {segment!r}")
+    Segment(segment.start, segment.end, segment.zoom)
+    return segment
+
+
 def remap_time(time: float, segments: list[Segment]) -> float | None:
     """Map a source-timeline timestamp onto the edited timeline.
 
@@ -1010,9 +1022,7 @@ def remap_time(time: float, segments: list[Segment]) -> float | None:
         raise ValueError(f"segments must be a list of Segment: {segments!r}")
     offset = 0.0
     for _i, segment in enumerate(segments):
-        if not isinstance(segment, Segment):
-            raise ValueError(
-                f"segments[{_i}] must be a Segment: {segment!r}")
+        segment = _revalidate_segment(segment, _i)
         if segment.start <= time <= segment.end:
             return offset + (time - segment.start)
         offset += segment.duration
@@ -1035,10 +1045,7 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
         raise ValueError(f"segments must be a list of Segment: {segments!r}")
     collected_segments: list[Segment] = []
     for _i, segment in enumerate(segments):
-        if not isinstance(segment, Segment):
-            raise ValueError(
-                f"segments[{_i}] must be a Segment: {segment!r}")
-        collected_segments.append(segment)
+        collected_segments.append(_revalidate_segment(segment, _i))
         if len(collected_segments) > MAX_SEGMENTS:
             raise ValueError(
                 f"too many segments: >{MAX_SEGMENTS} "
@@ -1214,6 +1221,10 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
     for index, group in enumerate(groups, start=1):
         start = group[0].start
         end = max(max(w.end for w in group), start + 0.001)
+        if index < len(groups):
+            # Overlapping Whisper timings: clamp like ASS so cues
+            # never stack on screen at once.
+            end = min(end, max(groups[index][0].start, start + 0.001))
         blocks.append(
             f"{index}\n{srt_timestamp(start)} --> "
             f"{srt_timestamp(end)}\n"
@@ -1240,7 +1251,8 @@ CAPTION_STYLES = sorted(_ASS_STYLES)
 def _validate_font(font: str) -> str:
     if isinstance(font, str) and len(font) > 128:
         raise ValueError(f"font name too long ({len(font)} chars, cap 128)")
-    if not isinstance(font, str) or not re.fullmatch(r"[\w .\-]+", font or ""):
+    if not isinstance(font, str) or not re.fullmatch(r"[\w .\-]+", font or "") \
+            or not any(ch.isalnum() for ch in font):
         raise ValueError(
             f"invalid font name {font!r}: use letters, digits, spaces, "
             "dots or hyphens only (no commas or line breaks)")
@@ -1422,6 +1434,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             raw.append((group[0].start, end, text))
     events = []
     for i, (start, end, text) in enumerate(raw):
+        if i + 1 < len(raw) and raw[i + 1][0] == start:
+            # Same-instant words: only the last highlight state is
+            # ever visible; identical stacked events displace text.
+            continue
         # Global clamp: overlapping timings (common from Whisper)
         # produced simultaneous Dialogue events on one layer, and
         # libass stacks/displaces them out of the safe zone. The
@@ -1628,6 +1644,11 @@ def _wrap_ass_lines(text: str, *, max_chars: int, max_lines: int,
     for line in lines:
         prefix = ""
         if base_fs is not None and avail_px is not None:
+            if _text_units(line) * 18 > avail_px:
+                raise ValueError(
+                    f"{label} line too wide for the canvas even at "
+                    f"the readable floor (fs18): {line[:60]!r}; "
+                    "shorten it or use a wider canvas")
             fs = _fit_fs(line, base_fs, avail_px)
             if fs < base_fs:
                 prefix = f"{{\\fs{fs}}}"

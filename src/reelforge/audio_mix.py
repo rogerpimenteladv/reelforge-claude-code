@@ -94,6 +94,12 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
                 cues.append({"at": scene["start"], "kind": kind,
                              "scene": scene["index"], "label": scene["sfx"]})
                 break
+    if len(cues) > 512:
+        # build_mix_command caps at 512; generating more here broke
+        # the chain with no warning at generation time.
+        raise ValueError(
+            f"studio cue sheet has too many SFX cues: {len(cues)} "
+            "(cap 512, the mix render limit); trim scene SFX")
     return cues
 
 

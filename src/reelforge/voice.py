@@ -30,7 +30,9 @@ from typing import Any
 _PS_SAFE = re.compile(r"^[A-Za-z0-9_%+=:./\\-]+$")
 
 
-_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_CTRL_RE = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f"
+    r"\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]")
 
 
 def _reject_controls(value: str, label: str) -> None:
@@ -108,7 +110,13 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
         # a truthy commercial_use in a consent record.
         raise ValueError(
             f"commercial must be a boolean: {commercial!r}")
-    from .core import strip_c0
+    from .core import _require_encodable, require_visible_text, strip_c0
+    for _label, _value in (("speaker", speaker), ("owner", owner),
+                           ("purpose", purpose), ("sample", sample)):
+        _require_encodable(_value, f"consent {_label}")
+    if len(sample) > 4096:
+        raise ValueError(
+            f"sample path too long: {len(sample)} chars (cap 4096)")
     # Control chars (terminal escapes, forged log lines) never belong
     # in a consent record; caps keep the manifest a record, not a blob.
     speaker = " ".join(strip_c0(speaker).split())
@@ -122,11 +130,18 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
                 f"{label} too long: {len(value)} chars (cap {cap})")
     if not speaker or not owner or not purpose:
         raise ValueError("speaker, owner and purpose are required for voice consent")
+    # Combining-mark-only names are invisible in the record.
+    require_visible_text(speaker, "consent speaker")
+    require_visible_text(owner, "consent owner")
+    require_visible_text(purpose, "consent purpose")
     if not sample.strip():
         raise ValueError("a reference sample path is required for voice consent")
     from .core import validate_local_path
     validate_local_path(sample, label="voice sample")
-    sample_exists = Path(sample).is_file()
+    try:
+        sample_exists = Path(sample).is_file()
+    except OSError:
+        sample_exists = False
     return {
         "version": 1,
         "speaker": speaker,
@@ -274,6 +289,12 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     if rate < 16000:
         issues.append("sample rate below 16 kHz")
     mean = sample_sum / samples_n / 32768 if samples_n else 0.0
+    if duration >= 6 and rms > 0 and peak / rms < 1.8:
+        # A pure tone (crest factor ~1.41) passed every level check
+        # as a "ready" speech sample; speech crest is far higher.
+        issues.append(
+            "constant-amplitude tone-like signal (peak/RMS "
+            f"{peak / rms:.2f}); record real speech, not a tone")
     if abs(mean) > 0.02 or len(distinct) < 16:
         issues.append(
             "constant/DC signal (no speech variation); re-record "
@@ -296,6 +317,8 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     if len(text) > 1_000_000:
         raise ValueError(f"script too long: {len(text)} chars (cap 1000000)")
     _reject_controls(text, "script")
+    from .core import require_visible_text
+    require_visible_text(text, "script")
     try:
         text.encode("utf-8")
     except UnicodeEncodeError as error:
@@ -350,6 +373,19 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
             f"voice sample/output must be paths: {sample!r} / {output!r}")
     sample = str(sample)
     output = str(output)
+    from .core import _require_encodable
+    _require_encodable(sample, "voice sample")
+    _require_encodable(output, "voice output")
+    if isinstance(script, str):
+        _require_encodable(script, "voice script")
+    if Path(output).exists() and not Path(output).is_file():
+        raise ValueError(
+            f"voice output exists and is not a regular file: "
+            f"{output}; choose another output path")
+    if Path("work").exists() and not Path("work").is_dir():
+        raise ValueError(
+            "work exists and is not a directory; the voice setup "
+            "writes chunks under work/ — move it aside first")
     if not sample.strip():
         raise ValueError("voice plan needs a non-empty --sample reference path")
     from .core import validate_local_path, validate_output_extension
@@ -487,8 +523,13 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         plan["commands"] = [
             quote(["tts", "--model_name",
                    "tts_models/multilingual/multi-dataset/xtts_v2",
-                   "--speaker_wav", sample, "--language_idx", language,
-                   "--text", chunk["text"],
+                   "--speaker_wav",
+                   "./" + sample if sample.startswith("-") else sample,
+                   "--language_idx", language,
+                   # --flag=value: a chunk that IS a flag ("-h",
+                   # "--out_path=...") must stay text, never become
+                   # a TTS option (help exit 0 = false success).
+                   f"--text={chunk['text']}",
                    "--out_path", f"work/voice-{chunk['index']:03d}.wav"])
             for chunk in chunks
         ]
@@ -497,9 +538,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
             quote(["f5-tts_infer-cli", "--model", "F5TTS_v1_Base",
                    # Never an empty argument: PowerShell/shlex drop or
                    # mangle "" and F5 then parses the next flag as text.
-                   "--ref_audio", sample, "--ref_text",
+                   "--ref_audio",
+                   "./" + sample if sample.startswith("-") else sample,
+                   "--ref_text",
                    "[transcreva aqui o texto exato da amostra]",
-                   "--gen_text", chunk["text"], "--output_dir", "work",
+                   f"--gen_text={chunk['text']}",
+                   "--output_dir", "work",
                    "--output_file", f"voice-{chunk['index']:03d}.wav"])
             for chunk in chunks
         ]
@@ -667,6 +711,11 @@ def dump_plan(plan: dict[str, Any], path: str | Path) -> Path:
                              allow_nan=False) + "\n"
     except (TypeError, ValueError, RecursionError) as error:
         raise ValueError(f"voice plan is not JSON-serializable: {error}") from error
+    try:
+        content.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(
+            f"voice plan contains unencodable text: {error}") from error
     from .core import atomic_write_text, validate_local_path
     validate_local_path(path, label="voice plan output")
     target = Path(path)

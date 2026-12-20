@@ -93,7 +93,7 @@ class Plugin6437(unittest.TestCase):
     def test_profile_crlf_idempotence_awk(self):
         # 3) A CRLF profile must not duplicate lines on rerun.
         sh = read("install.sh")
-        programs = re.findall(r"awk -v line=\"\$[A-Z_]+\" '([^']+)'", sh)
+        programs = re.findall(r"RF_LINE=\"\$[A-Z_]+\" awk '([^']+)'", sh)
         self.assertEqual(len(programs), 2, programs)
         for prog in programs:
             self.assertIn(r'sub(/\r$/, "", s)', prog)
@@ -103,8 +103,9 @@ class Plugin6437(unittest.TestCase):
             profile.write_bytes((line + "\r\n").encode("utf-8"))
             for prog in programs:
                 rc = subprocess.run(
-                    ["awk", "-v", f"line={line}", prog, str(profile)],
-                    capture_output=True).returncode
+                    ["awk", prog, str(profile)],
+                    capture_output=True,
+                    env={**os.environ, "RF_LINE": line}).returncode
                 self.assertEqual(rc, 0,
                                  "CRLF line not recognised as present")
 

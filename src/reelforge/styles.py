@@ -55,6 +55,8 @@ STYLES = {
 
 def get_style(slug: str) -> dict:
     if not isinstance(slug, str) or slug not in STYLES:
-        raise ValueError(f"unknown style {slug!r}; run `reelforge styles list`")
+        raise ValueError(
+            f"unknown style {str(slug)[:80]!r}; "
+            "run `reelforge styles list`")
     # Copy: callers mutating the result must not corrupt the registry.
     return dict(STYLES[slug])

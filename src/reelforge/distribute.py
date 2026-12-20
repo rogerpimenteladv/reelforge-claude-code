@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from .core import (_collect_words, _escape_ass, _fit_fs,
+from .core import (_collect_words, _escape_ass, _fit_fs, _text_units,
                    _wrap_ass_lines, require_visible_text, strip_c0)
 
 STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
@@ -69,6 +69,12 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
             f"cover title wraps to {len(lines)} lines (max 4 fit the "
             "canvas); shorten it instead of silently dropping words: "
             + " ".join(lines[4:]))
+    for line in lines:
+        if _text_units(line) * 18 > width - 120:
+            raise ValueError(
+                f"cover title line too wide for the {width}px "
+                f"canvas even at fs18: {line!r}; shorten it or "
+                "use a wider canvas")
     # Even a legal 14-char line models 14*0.62*118 = 1024px > 960px:
     # shrink each line with its own \fs tag to stay on canvas.
     body = "\\N".join(
@@ -96,8 +102,8 @@ Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_cha
 def _sanitize_text(text: str, *, cap: int) -> str:
     """One clean line for captions: no control chars/newlines, no
     hashtag/mention/URL injection from transcript or niche text."""
-    cleaned = re.sub(
-        r"[\u202a-\u202e\u2066-\u2069\ud800-\udfff]", " ", str(text))
+    # strip_c0 covers C1/ZWSP/bidi/U+2028; surrogates become space.
+    cleaned = strip_c0(re.sub(r"[\ud800-\udfff]", " ", str(text)))
     cleaned = re.sub(r"https?://\S+|www\.\S+", " ", cleaned)
     cleaned = re.sub(
         r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", " ", cleaned)
@@ -115,6 +121,9 @@ def _sanitize_text(text: str, *, cap: int) -> str:
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     if not isinstance(niche, str):
         raise ValueError(f"seo niche must be a string: {niche!r}")
+    if len(niche) > 200:
+        raise ValueError(
+            f"seo niche too long: {len(niche)} chars (cap 200)")
     # Chronological order is the transcript's meaning: hook, chapter
     # cadence and keyword text all assume it, so an out-of-order word
     # list must not produce a hook from the middle of the video.

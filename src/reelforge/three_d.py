@@ -60,6 +60,8 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
                 .replace(">", "\\u003e").replace("&", "\\u0026")
                 .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
+    from .core import strip_c0
+    title, subtitle = strip_c0(title), strip_c0(subtitle)
     safe_title = _script_json(title)
     safe_sub = _script_json(subtitle)
     # Only #rgb / #rrggbb are CSS hex colours here; #12345 (5 digits)
@@ -150,6 +152,8 @@ def _optional_path(label: str, value: str | None) -> str:
     if len(value) > 4096:
         raise ValueError(
             f"{label} path too long: {len(value)} chars (cap 4096)")
+    from .core import _require_encodable
+    _require_encodable(value, f"3d {label} path")
     return value
 
 

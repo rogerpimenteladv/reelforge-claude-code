@@ -121,7 +121,7 @@ class TestInstallers6422(unittest.TestCase):
     def test_zprofile_commented_line_does_not_count(self):
         sh = read("install.sh")
         self.assertNotIn('grep -Fq "$EXPORT_LINE"', sh)
-        self.assertIn("awk -v line=\"$EXPORT_LINE\"", sh)
+        self.assertIn('RF_LINE="$EXPORT_LINE" awk', sh)
 
     def test_render_example_requires_nonempty_output(self):
         ps = read("scripts/windows/Render-Example.ps1")

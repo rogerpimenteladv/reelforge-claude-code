@@ -155,7 +155,7 @@ class InputValidationTests(unittest.TestCase):
             "xtts", sample="minha voz.wav",
             script='Ele disse "oi" $(touch /tmp/pwned).')
         command = plan["commands"][0]
-        self.assertIn("'Ele disse", command)  # whole text single-quoted
+        self.assertIn("'--text=Ele disse", command)  # whole text single-quoted
         self.assertIn("-y", plan["join_command"])
 
 

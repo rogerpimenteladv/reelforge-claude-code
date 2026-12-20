@@ -274,7 +274,7 @@ class CliTests(unittest.TestCase):
                     cmd, 0, stdout="v1\n", stderr="")
             if "-encoders" in cmd:
                 return subprocess.CompletedProcess(
-                    cmd, 0, stdout=" V..... libx264 x\n A..... aac x\n",
+                    cmd, 0, stdout=" V..... libx264 x\n A..... aac x\n V..... png x\n V..... mjpeg x\n A..... pcm_s16le x\n",
                     stderr="")
             if "-filters" in cmd:
                 names = ("gradients loudnorm sidechaincompress drawtext "

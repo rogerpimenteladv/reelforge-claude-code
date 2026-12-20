@@ -121,7 +121,7 @@ class BrollSplitTests(unittest.TestCase):
         self.assertIn("[src1]scale=1080:960,setsar=1[bottom1]", graph)
         self.assertIn(
             "[full1][bottom1]overlay=x=0:y=960:"
-            "enable='between(t,2.000,5.000)':eof_action=pass[comp1]",
+            "enable='gte(t,2.000)*lt(t,5.000)':eof_action=pass[comp1]",
             graph)
         self.assertIn("[comp1][b1]overlay=x=0:y=0:", graph)
 
@@ -139,7 +139,7 @@ class BrollSplitTests(unittest.TestCase):
         # the fullscreen slot then overlays the split composite.
         self.assertIn("[v1]split=2[full2][src2]", graph)
         self.assertIn("[comp2][b2]overlay=x=0:y=0:", graph)
-        self.assertIn("enable='between(t,2.000,5.000)'", graph)
+        self.assertIn("enable='gte(t,2.000)*lt(t,5.000)'", graph)
         self.assertIn("[v2][b3]overlay=x=0:y=0:", graph)
 
 

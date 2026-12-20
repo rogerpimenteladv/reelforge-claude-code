@@ -59,6 +59,9 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
         raise ValueError(
             f"studio title must be a string up to 200 chars: "
             f"{str(title)[:80]!r}")
+    from .core import _require_encodable, strip_c0
+    _require_encodable(title, "studio title")
+    title = strip_c0(title)
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     words = _collect_words(words)
