@@ -7,7 +7,7 @@ from collections import Counter
 from typing import Any
 
 from .core import (_collect_words, _escape_ass, _fit_fs,
-                   _wrap_ass_lines, strip_c0)
+                   _wrap_ass_lines, require_visible_text, strip_c0)
 
 STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
            "para com por pelo pela se ao aos à às é são foi ser você "
@@ -17,8 +17,7 @@ STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
 def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
               height: int = 1920, accent: str = "&H0000D7FF") -> str:
     """Scene-in-action cover typography as ASS (burn over any frame)."""
-    if not isinstance(title, str) or not strip_c0(title).strip():
-        raise ValueError("cover title must not be empty")
+    require_visible_text(title, "cover title")
     if not isinstance(subtitle, str):
         raise ValueError(f"cover subtitle must be a string: {subtitle!r}")
     if len(title) > 200 or len(subtitle) > 200:
@@ -31,6 +30,10 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         title.encode("utf-8"); subtitle.encode("utf-8")
     except UnicodeEncodeError as error:
         raise ValueError(f"cover text must be encodable: {error}")
+    if width < 320:
+        raise ValueError(
+            f"cover width {width}px is too narrow for cover "
+            "typography (min 320); use a portrait/square canvas")
     if height < 480:
         raise ValueError(
             f"cover height {height}px is too short for cover "

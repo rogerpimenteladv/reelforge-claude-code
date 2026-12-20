@@ -71,8 +71,10 @@ def self_check(*, edl: dict[str, Any] | None = None,
         if not isinstance(analysis, dict):
             raise ValueError("analysis must be a JSON object")
         hook = analysis.get("hook_first_3s", "")
-        if not isinstance(hook, str):
-            raise ValueError("analysis hook_first_3s must be a string")
+        if not isinstance(hook, str) or len(hook) > 10_000:
+            raise ValueError(
+                "analysis hook_first_3s must be a string up to "
+                "10000 chars")
         add("hook in first 3s", bool(hook.strip()), f'"{hook}"')
         wpm = analysis.get("words_per_minute", 0)
         if isinstance(wpm, bool) or not isinstance(wpm, (int, float)):
@@ -80,8 +82,10 @@ def self_check(*, edl: dict[str, Any] | None = None,
         wpm = finite_float(wpm, field="analysis words_per_minute")
         add("speaking pace", 110 <= wpm <= 210, f"{wpm} wpm")
         filler_map = analysis.get("filler_words", {})
-        if not isinstance(filler_map, dict):
-            raise ValueError("analysis filler_words must map words to counts")
+        if not isinstance(filler_map, dict) or len(filler_map) > 10_000:
+            raise ValueError(
+                "analysis filler_words must map words to counts "
+                "(cap 10000 entries)")
         fillers = 0.0
         for filler_word, filler_count in filler_map.items():
             if not isinstance(filler_word, str) \
@@ -254,7 +258,8 @@ def _validated_source(edl: dict[str, Any]) -> str:
     raw = edl.get("source", "source.mp4")
     if not isinstance(raw, str) or not raw.strip() or len(raw) > 4096:
         raise ValueError(f"EDL source must be a non-empty local path: {raw!r}")
-    from .core import validate_local_path
+    from .core import _require_encodable, validate_local_path
+    _require_encodable(raw, "EDL source")
     validate_local_path(raw, label="EDL source")
     return raw
 
@@ -264,8 +269,17 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
         raise ValueError(
             f"export title must be a string up to 200 chars: "
             f"{str(title)[:80]!r}")
+    from .core import _require_encodable
+    _require_encodable(title, "export title")
     edl = _with_timeline(edl)
     _validated_source(edl)
+    if any(float(seg[key]) >= 24 * 3600
+           for seg in edl.get("segments", [])
+           for key in ("start", "end", "timeline_start",
+                       "timeline_end")):
+        raise ValueError(
+            "CMX3600 timecode cannot represent 24h or more; "
+            "export FCPXML instead")
     if len(edl.get("segments", [])) > 999:
         # CMX3600 event numbers are a fixed 3-digit field; a
         # 4-digit event corrupts every downstream parser.
@@ -306,17 +320,30 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
                 or not low <= value <= high:
             raise ValueError(f"{name} must be an integer {low}-{high}: {value!r}")
     edl = _with_timeline(edl)
+    # Quantize every time to whole frames (frameDuration=1/fps):
+    # independent ms rounding put clip ends past the sequence end.
+    def _frames(seconds: float) -> int:
+        return int(round(float(seconds) * fps))
+    def _ftime(seconds: float) -> str:
+        frames = _frames(seconds)
+        return f"{frames}/{fps}s" if frames else "0s"
     clips = []
+    cursor_frames = 0
     for segment in edl.get("segments", []):
-        duration = float(segment["end"]) - float(segment["start"])
+        start_frames = _frames(segment["start"])
+        duration_frames = max(
+            1, _frames(segment["end"]) - start_frames)
         clips.append(
-            f'          <asset-clip ref="r2" offset="{segment["timeline_start"]:.3f}s" '
-            f'name="segment-{xml_escape(str(segment.get("index", "")), _QUOTE)}" start="{segment["start"]:.3f}s" '
-            f'duration="{duration:.3f}s"/>')
-    total = edl["edited_duration"]
+            f'          <asset-clip ref="r2" '
+            f'offset="{cursor_frames}/{fps}s" '
+            f'name="segment-{xml_escape(str(segment.get("index", "")), _QUOTE)}" '
+            f'start="{start_frames}/{fps}s" '
+            f'duration="{duration_frames}/{fps}s"/>')
+        cursor_frames += duration_frames
+    total_frames = cursor_frames
     source_duration = edl.get(
         "source_duration",
-        max(total, max((float(s["end"])
+        max(total_frames / fps, max((float(s["end"])
                         for s in edl.get("segments", [])), default=0)))
     if isinstance(source_duration, bool) \
             or not isinstance(source_duration, (int, float)):
@@ -344,12 +371,12 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
 <fcpxml version="1.10">
   <resources>
     <format id="r1" name="FFVideoFormat{width}x{height}p{fps}" frameDuration="1/{fps}s" width="{width}" height="{height}"/>
-    <asset id="r2" name="{source}" start="0s" duration="{source_duration:.3f}s" hasVideo="1" hasAudio="1" format="r1">
+    <asset id="r2" name="{source}" start="0s" duration="{_ftime(source_duration)}" hasVideo="1" hasAudio="1" format="r1">
       <media-rep kind="original-media" src="{xml_escape(source_uri, _QUOTE)}"/>
     </asset>
   </resources>
   <library><event name="ReelForge"><project name="ReelForge edit">
-    <sequence format="r1" duration="{total:.3f}s" tcStart="0s" tcFormat="NDF">
+    <sequence format="r1" duration="{total_frames}/{fps}s" tcStart="0s" tcFormat="NDF">
       <spine>
 {chr(10).join(clips)}
       </spine>

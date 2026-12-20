@@ -342,7 +342,7 @@ class NormalizedEdlTests(unittest.TestCase):
         self.assertIn("edited duration 6.0s", page)
         self.assertIn("#0", page)
         xml = qa.export_fcpxml(self.EDL)
-        self.assertIn('duration="6.000s"', xml)
+        self.assertIn('duration="180/30s"', xml)
         self.assertNotIn("999", xml)
 
     def test_cmx3600_strips_cr_lf(self):

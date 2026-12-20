@@ -51,6 +51,15 @@ if [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
   fi
   exit 1
 fi
+# A symlinked parent dir would make every write below land in
+# the link target: remove the link itself (never its target)
+# before mkdir, exactly like the output files.
+for smoke_dir in input work output; do
+  if [ -L "$smoke_dir" ]; then
+    echo "WARNING: $smoke_dir is a symlink; removing the link (not its target) before the smoke render."
+    rm -f "$smoke_dir"
+  fi
+done
 mkdir -p input work output
 # A symlinked smoke output (extracted zip, prepared clone) would make
 # ffmpeg -y / the render truncate the LINK TARGET: remove the link

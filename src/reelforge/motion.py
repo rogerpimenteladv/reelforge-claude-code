@@ -13,7 +13,7 @@ import re
 from typing import Iterable
 
 from .core import (Word, _collect_words, _fit_fs, _text_units,
-                   ass_timestamp, strip_c0)
+                   ass_timestamp, has_visible_text, strip_c0)
 
 
 def _finite(value) -> bool:
@@ -157,7 +157,7 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     _require_text(name, "lower-third name")
     _require_text(role, "lower-third role")
     name, role = _one_line(name), _one_line(role)
-    if not name:
+    if not has_visible_text(name):
         raise ValueError("lower-third name must not be empty")
     _timing(start, duration, width, height)
     # 150px plate + name/role lines: below 320x240 the plate and
@@ -191,12 +191,23 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     _anim = max(1, min(450, int(duration * 400)))
     _fade = max(1, min(250, int(duration * 200)))
     name_disp, name_fs = _fit_or_break(name.upper(), 64, text_avail)
+    if len(name_disp) > (2 if role else 5):
+        raise ValueError(
+            f"lower-third name wraps to {len(name_disp)} lines on a "
+            f"{width}x{height} canvas (max 2 fit the 150px plate "
+            "without overlapping the role); shorten it or use a "
+            "wider canvas")
     lines.append(_event(3, start, end, "Motion",
                         rf"{{\an7\move({x+40-slide},{y+18},{x+40},{y+18},0,{_anim})\fad({_fade},{_fade})\fs{name_fs}}}"
                         + "\\N".join(_esc(p) for p in name_disp)))
     if role:
         role_disp, role_fs = _fit_or_break(role, 38, text_avail,
                                            factor=0.55)
+        if len(role_disp) > 2:
+            raise ValueError(
+                f"lower-third role wraps to {len(role_disp)} lines "
+                f"on a {width}x{height} canvas (max 2 fit the "
+                "150px plate); shorten it or use a wider canvas")
         lines.append(_event(3, start, end, "MotionSmall",
                             rf"{{\an7\move({x+40-slide},{y+92},{x+40},{y+92},0,{_anim})\fad({_fade},{_fade})\c{GOLD}\fs{role_fs}}}"
                             + "\\N".join(_esc(p) for p in role_disp)))
@@ -211,6 +222,8 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
     _require_text(prefix, "counter prefix")
     _require_text(suffix, "counter suffix")
     label = _one_line(label)
+    if not has_visible_text(label):
+        raise ValueError("counter label must contain visible text")
     prefix, suffix = _one_line(prefix, strip=False), _one_line(suffix, strip=False)
     _timing(start, duration, width, height)
     # Number at fs<=92 with 118% pop + label 105px below centre:
@@ -229,7 +242,9 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
             "counter label/prefix/suffix too long for the card "
             "(80/16/16 chars)")
     cx, cy = width // 2, int(height * 0.30)
-    steps = 30
+    # ASS centisecond floor: 31 steps in <0.3s stacked simultaneous
+    # numbers at one position; adapt steps to the duration.
+    steps = max(1, min(30, int(duration * 100)))
     lines = [_header(width, height, "ReelForge counter")]
     for i in range(steps + 1):
         t0 = start + duration * i / steps
@@ -256,7 +271,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     """Animated horizontal bar chart drawn with ASS vector shapes."""
     _require_text(title, "chart title")
     title = _one_line(title)
-    if not title.strip():
+    if not has_visible_text(title):
         raise ValueError("chart title must not be empty")
     if len(title) > 60:
         raise ValueError("chart title too long for the plate (60 chars)")
@@ -265,6 +280,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     if not items:
         raise ValueError("bar chart needs at least one item")
     _timing(start, duration, width, height)
+    _require_canvas_floor("bar_chart_ass", width, height, 480, 480)
     # Rows are 92px from 30% height: cap so bars never run into the
     # bottom-22% platform UI zone.
     max_rows = max(1, int((height * 0.78 - height * 0.30) // 92))
@@ -282,8 +298,9 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         label = _one_line(label)
         if len(label) > 80:
             raise ValueError(f"bar chart label must be a string up to 80 chars: {label!r}")
-        if not label:
-            raise ValueError("bar chart labels must not be empty")
+        if not has_visible_text(label):
+            raise ValueError(
+                "bar chart labels must contain visible text")
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
                 or not _finite(value) or abs(value) > 1e15:
             raise ValueError(f"bar chart value must be finite within +-1e15: {value!r}")
@@ -300,6 +317,11 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     lines = [_header(width, height, "ReelForge chart")]
     title_disp, title_fs = _fit_or_break(title.upper(), 64,
                                          width - left - 40)
+    if len(title_disp) > 2:
+        raise ValueError(
+            f"bar chart title wraps to {len(title_disp)} lines on "
+            f"a {width}x{height} canvas (max 2 fit above the "
+            "rows); shorten it or use a wider canvas")
     lines.append(_event(4, start, start + duration, "Motion",
                         rf"{{\an7\pos({left},{max(0, top - 110)})\fad(250,250)\c{GOLD}\fs{title_fs}}}"
                         + "\\N".join(_esc(p) for p in title_disp)))
@@ -319,6 +341,12 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         row_disp, row_fs = _fit_or_break(row_text, 38, width - left - 40,
                                          factor=0.55)
         row_lines = len(row_disp)
+        if row_lines > 2 and i + 1 < len(items):
+            raise ValueError(
+                f"bar chart label {label!r} wraps to {row_lines} "
+                f"lines on a {width}x{height} canvas (max 2 fit "
+                "the 92px row without overlapping the next bar); "
+                "shorten it or use a wider canvas")
         row_y = y + 50
         if row_lines > 1:
             # Keep the broken lines inside this row when they fit:
@@ -337,7 +365,7 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     """Pulsing callout ring + label pointing at a screen position (0..1)."""
     _require_text(text, "callout text")
     text = _one_line(text)
-    if not text.strip():
+    if not has_visible_text(text):
         raise ValueError("callout text must not be empty")
     if len(text) > 80:
         raise ValueError("callout text too long for the label (80 chars)")
@@ -435,6 +463,8 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
         raise ValueError("kinetic style must be impact, cascade, orbit or minimal")
     from .core import _check_canvas
     _check_canvas(width, height)
+    _require_canvas_floor("kinetic_typography_ass", width, height,
+                          320, 240)
     cx, cy = width // 2, int(height * 0.42)
     lines = [_header(width, height, "ReelForge kinetic typography")]
     # Same materialization guard as every other words API: rejects
@@ -443,7 +473,7 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     # duck-typed items and accepted non-Word objects).
     words = sorted(_collect_words(words),
                    key=lambda w: (w.start, w.end))
-    if not words or not any(w.text.strip() for w in words):
+    if not words or not any(has_visible_text(w.text) for w in words):
         raise ValueError("kinetic typography needs at least one word")
     for i, word in enumerate(words):
         clean = word.text.strip()
@@ -510,6 +540,7 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
 def progress_ring_ass(*, duration: float, width: int = 1080, height: int = 1920) -> str:
     """Segmented progress dots that fill as the video advances."""
     _timing(0.0, duration, width, height)
+    _require_canvas_floor("progress_ring_ass", width, height, 320, 240)
     total = 12
     lines = [_header(width, height, "ReelForge progress")]
     y = int(height * 0.75)  # above the bottom-22% platform UI zone

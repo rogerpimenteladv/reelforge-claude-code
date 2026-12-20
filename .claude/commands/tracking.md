@@ -1,6 +1,6 @@
 ---
 description: Face tracking auto-reframe + retake detection
-allowed-tools: Bash(reelforge tracking:*), PowerShell(reelforge tracking:*), Bash(reelforge retakes:*), PowerShell(reelforge retakes:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge tracking:*), PowerShell(reelforge tracking:*), Bash(reelforge retakes:*), PowerShell(reelforge retakes:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**)
 argument-hint: '[details]'
 ---
 
@@ -12,7 +12,7 @@ consent — install it with the SAME interpreter `reelforge doctor`
 reports as `python_executable`, never assuming `py -3.12`/`python3.12`
 is that interpreter (a 3.11/.venv/framework install would get the
 extra in the wrong environment):
-`"<python_executable>" -m pip install "reelforge-claude-code[tracking]==6.4.41"`,
+`"<python_executable>" -m pip install "reelforge-claude-code[tracking]==6.4.42"`,
 adding `--user` on Windows only for a non-venv user install and
 `--break-system-packages` on Mac only for Homebrew Python (PEP 668);
 never bare `pip`/`py -3`/`python3` (Microsoft Store stub, too-new

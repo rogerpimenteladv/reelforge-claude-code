@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.41): if they differ, say so plainly — commands may call
+version (6.4.42): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,15 +13,22 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.41` (falling back to the
-core package with a warning if the extra cannot install), and
-persist PATH changes (the Windows user PATH in the registry, or
-the Mac shell profile). Also disclose: on Windows the winget
-no-scope retry may prompt for administrator approval and winget
-source/package agreements are auto-accepted; on Mac Homebrew must
-already be installed (the installer does not install Homebrew, it
-fails without it); and pip itself is upgraded to the latest
-(unpinned) when it is absent or older than 23. The permission
+`reelforge-claude-code[transcribe]==6.4.42` (falling back to the
+core package with a warning if the extra cannot install; if the
+pin is not on the pip index yet, falling back further to the
+latest unpinned release), and persist PATH changes (the Windows
+user PATH in the registry — including normalizing its value type
+and removing empty entries — or the Mac shell profile, including
+rewriting/reordering the ReelForge/Homebrew PATH lines there).
+Also disclose: if a venv or Conda environment is active, the
+package installs into that environment instead of a permanent
+user install; on Windows the winget no-scope retry may prompt
+for administrator approval and winget source/package agreements
+are auto-accepted; on Mac Homebrew must already be installed
+(the installer does not install Homebrew, it fails without it);
+and pip is bootstrapped with ensurepip (the Python-bundled pip,
+not the latest) when absent, or upgraded unpinned when older
+than 23. The permission
 prompt is not a substitute for explaining this scope first.
 
 - If `reelforge` itself is not found (CLI missing, not just FFmpeg):
@@ -47,7 +54,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `"<python_executable>" -m pip install "reelforge-claude-code[transcribe]==6.4.41"`,
+  `"<python_executable>" -m pip install "reelforge-claude-code[transcribe]==6.4.42"`,
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
   (PEP 668); never bare `pip`/`py -3`/`python3` (Store stub or a

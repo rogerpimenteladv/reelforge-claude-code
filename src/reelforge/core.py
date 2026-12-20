@@ -37,7 +37,10 @@ MAX_WORDS = 200_000  # teto de coleção: transcrição maior é erro/ataque
 MAX_SEGMENTS = 100_000
 _PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 _C0_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f"
-                    r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+                    r"\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
+                    r"\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f"
+                    r"\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0"
+                    r"\U000e0001\U000e0020-\U000e007f]")
 _UMASK_LOCK = threading.Lock()
 _WINDOWS_RESERVED = (
     {"con", "prn", "aux", "nul", "conin$", "conout$"}
@@ -82,6 +85,29 @@ def strip_c0(text: str) -> str:
     line or smuggle terminal escapes into logs; captions never need it.
     """
     return _C0_RE.sub("", str(text))
+
+
+def has_visible_text(text: object) -> bool:
+    """True when text holds a glyph a viewer can actually see.
+
+    Invisible format/bidi/tag chars are stripped by strip_c0, but a
+    title made only of combining marks (U+0301) or other format
+    chars still passed every "non-empty" check and rendered blank.
+    A character counts as visible only outside the mark (M*),
+    format/control/separator (C*/Z*) categories.
+    """
+    if not isinstance(text, str):
+        return False
+    return any(unicodedata.category(char)[0] not in "MCZ"
+               for char in strip_c0(text))
+
+
+def require_visible_text(text: object, label: str) -> str:
+    if not isinstance(text, str) or not has_visible_text(text):
+        raise ValueError(
+            f"{label} must contain visible text (not only "
+            "invisible/format/combining characters)")
+    return text
 
 
 def validate_local_path(path: str | Path, *, label: str = "path") -> str:
@@ -689,12 +715,14 @@ def words_from_data(data: Any) -> list[Word]:
                 if isinstance(segment.get("words"), list) and segment["words"]:
                     extend_capped(segment["words"])
                 elif isinstance(segment.get("words"), list) \
-                        and not segment.get("text"):
+                        and not (isinstance(segment.get("text"), str)
+                                 and strip_c0(segment["text"]).strip()):
                     raise ValueError(
                         f"transcript segment #{seg_index} has an "
                         "empty words list and no text; refusing to "
                         "drop speech silently")
-                elif segment.get("text"):
+                elif isinstance(segment.get("text"), str) \
+                        and strip_c0(segment["text"]).strip():
                     extend_capped(_split_segment(
                         segment, budget=MAX_WORDS - len(raw)))
                 else:
@@ -706,10 +734,19 @@ def words_from_data(data: Any) -> list[Word]:
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             raise ValueError(f"transcript word #{index} is not an object: {item!r}")
-        raw_text = item.get("word") or item.get("text") or ""
-        if not isinstance(raw_text, str):
-            raise ValueError(
-                f"transcript word #{index} text must be a string: {raw_text!r}")
+        # A whitespace-only "word" must not shadow a real "text":
+        # pick the first candidate with visible content.
+        raw_text = ""
+        for candidate in (item.get("word"), item.get("text")):
+            if candidate is None:
+                continue
+            if not isinstance(candidate, str):
+                raise ValueError(
+                    f"transcript word #{index} text must be a string: "
+                    f"{candidate!r}")
+            if strip_c0(candidate).strip():
+                raw_text = candidate
+                break
         text = strip_c0(raw_text).strip()
         if not text:
             continue
@@ -841,7 +878,8 @@ def plan_keep_segments(
                 end = min(end, duration)
                 start = min(start, max(0.0, end - min_segment))
         if segments and start <= segments[-1].end:
-            segments[-1] = Segment(segments[-1].start, max(segments[-1].end, end))
+            segments[-1] = Segment(segments[-1].start,
+                                   round(max(segments[-1].end, end), 3))
         else:
             rounded_start, rounded_end = round(start, 3), round(end, 3)
             if rounded_end <= rounded_start:
@@ -1336,6 +1374,11 @@ def to_ass(
     if not isinstance(highlight, bool):
         raise ValueError(f"highlight must be a boolean: {highlight!r}")
     _check_canvas(width, height)
+    if width < 320 or height < 240:
+        raise ValueError(
+            f"to_ass needs a canvas of at least 320x240 (got "
+            f"{width}x{height}); caption margins/type would render "
+            "off-canvas — use a larger canvas/preset")
     if not isinstance(style, str) or style not in _ASS_STYLES:
         raise ValueError(f"unknown caption style {style!r}; choose from {sorted(_ASS_STYLES)}")
     font = _validate_font(font)
@@ -1413,6 +1456,17 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     validate_windows_output_path(path, label="output")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing = target.lstat()
+    except OSError:
+        existing = None
+    if existing is not None and not stat.S_ISREG(existing.st_mode):
+        # os.replace would silently destroy a FIFO/device/socket
+        # or the symlink itself; refuse by name like init/approval.
+        raise ValueError(
+            f"output {target} exists and is not a regular file "
+            "(symlink/FIFO/device/directory); remove it first "
+            "instead of replacing it silently")
     # mkstemp creates 0600: preserve the previous file's mode (or a sane
     # 0644 for new files) instead of silently tightening permissions.
     try:
@@ -1592,8 +1646,7 @@ def to_title_ass(
     font: str = "Arial",
 ) -> str:
     """Title card + optional lower-third brand, outside platform safe zones."""
-    if not isinstance(title, str) or not strip_c0(title).strip():
-        raise ValueError("title text must not be empty")
+    require_visible_text(title, "title text")
     if not isinstance(subtitle, str) or not isinstance(brand, str):
         raise ValueError("title subtitle/brand must be strings")
     if len(title) > 200 or len(subtitle) > 200 or len(brand) > 80:
@@ -1601,6 +1654,11 @@ def to_title_ass(
             "title/subtitle/brand too long (caps 200/200/80 chars)")
     font = _validate_font(font)
     _check_canvas(width, height)
+    if width < 320 or height < 480:
+        raise ValueError(
+            f"to_title_ass needs a canvas of at least 320x480 "
+            f"(got {width}x{height}); title margins/type would "
+            "render off-canvas — use a larger canvas/preset")
     if isinstance(duration, bool) or not isinstance(duration, (int, float)):
         raise ValueError("title duration must be finite and within (0, 3600]")
     duration = finite_float(duration, field="title duration")

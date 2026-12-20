@@ -152,8 +152,8 @@ class PluginTests(unittest.TestCase):
         self.assertIn('if [ -n "$IN_VENV" ]; then PIP_BREAK=""', sh)
         self.assertIn('[ -z "$IN_VENV" ]', sh)
         self.assertIn("ffmpeg -version >/dev/null", sh)
-        self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
-        self.assertIn('claude mcp add --scope user reelforge -- \\"$EXPECTED\\" mcp', sh)
+        self.assertIn('codex mcp add reelforge -- $EXPECTED_SQ mcp', sh)
+        self.assertIn('claude mcp add --scope user reelforge -- $EXPECTED_SQ mcp', sh)
         self.assertIn("--version failed", sh)
 
     def test_example_scripts_validate_ffmpeg_by_running(self):

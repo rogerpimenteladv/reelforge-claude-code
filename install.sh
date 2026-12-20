@@ -83,6 +83,18 @@ else
   done
   [ -n "$PY" ] || PY="$PY_FALLBACK"
 fi
+# Pin the validated interpreter to an absolute path NOW: later
+# find_brew calls prepend the Homebrew prefix and a bare
+# python3.12/python3 would re-resolve to a different, unvalidated
+# interpreter (other version/PEP 668/venv) for pip and repairs.
+if [ -n "$PY" ]; then
+  case "$PY" in /*) ;; *) PY="$(command -v "$PY")" ;; esac
+fi
+if [ -n "${PY_FALLBACK:-}" ]; then
+  case "$PY_FALLBACK" in
+    /*) ;; *) PY_FALLBACK="$(command -v "$PY_FALLBACK")" ;;
+  esac
+fi
 # A venv can be on PATH without VIRTUAL_ENV set (activated in another
 # shell, or python3.12 pointing into one): detect by prefix, not env var,
 # or pip gets --break-system-packages inside the venv and its bin/ gets
@@ -273,10 +285,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.41"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.42"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.41 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.42 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -287,15 +299,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.41\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.42\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.41"; then
+  if pip_install "reelforge-claude-code==6.4.42"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.41 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.42 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.41"
+    pip_fail_incomplete "reelforge-claude-code==6.4.42"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -307,7 +319,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.41"
+PIN = "6.4.42"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -581,12 +593,25 @@ for tool in ffmpeg ffprobe git; do
   case "$tool_dir" in
     /usr/bin|/bin|/usr/sbin|/sbin|"$BREW_BIN"|"$SCRIPTS") continue ;;
   esac
+  # Only the LOGIN shell's profile counts, and only a
+  # non-commented line naming the dir as an exact PATH segment
+  # (quoted or colon/space bounded): a substring in a comment, a
+  # longer path containing it, or another shell's profile is a
+  # false green -- new terminals still cannot find the tool.
   tool_persisted=""
-  for prof in "$HOME/.zprofile" "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.config/fish/config.fish" "${PROFILE:-}"; do
-    if [ -n "$prof" ] && [ -f "$prof" ] && grep -Fq "$tool_dir" "$prof" 2>/dev/null; then
-      tool_persisted=1; break
-    fi
-  done
+  if [ -n "${PROFILE:-}" ] && [ -f "$PROFILE" ] && awk -v dir="$tool_dir" '
+    { s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s)
+      if (substr(s, 1, 1) == "#") next
+      rest = s
+      while ((i = index(rest, dir)) > 0) {
+        before = (i > 1) ? substr(rest, i - 1, 1) : " "
+        after = substr(rest, i + length(dir), 1)
+        if (before ~ /['"'"'"":= \t]/ && (after == "" || after ~ /['"'"'"": \t]/)) found = 1
+        rest = substr(rest, i + length(dir))
+      } }
+    END { exit !found }' "$PROFILE" 2>/dev/null; then
+    tool_persisted=1
+  fi
   if [ -z "$tool_persisted" ]; then
     echo "WARNING: $tool resolves only via this session's PATH ($tool_path); its directory is not persisted in your shell profile, so new terminals/apps will not find it."
     note_incomplete "$tool only resolves via this session's PATH ($tool_path), which is not persisted in your shell profile: add $tool_dir to your shell profile PATH (or install $tool via Homebrew) or new terminals/apps will not find it."
@@ -596,6 +621,7 @@ done
 # bin/ is not persisted) so an older reelforge cannot shadow this one.
 # Skipped when the scripts dir contains ':'/newline: it cannot be a
 # PATH entry at all (INCOMPLETE above, exit 2 at the end).
+EXPECTED="$SCRIPTS/reelforge"
 if [ -n "$SCRIPTS_PATH_OK" ]; then
 case ":$PATH:" in
   *":$SCRIPTS:"*)
@@ -605,7 +631,6 @@ case ":$PATH:" in
 esac
 export PATH; hash -r 2>/dev/null || true
 RESOLVED="$(command -v reelforge || true)"
-EXPECTED="$SCRIPTS/reelforge"
 if [ "$RESOLVED" != "$EXPECTED" ]; then
   echo "ERROR: reelforge resolves to '${RESOLVED:-<not found>}', not the just-installed $EXPECTED."
   # A pip config target/prefix/root redirects where pip installs, so
@@ -641,11 +666,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.41" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.41 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.41; rerun the installer once 6.4.41 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.42" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.42 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.42; rerun the installer once 6.4.42 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.41)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.42)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -659,15 +684,16 @@ echo "CLI installed. One more step: the pip package does NOT include the Claude 
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
 echo "then:                 /plugin install reelforge-claude-code@reelforge"
 echo "(Plugin commands are namespaced: /reelforge-claude-code:doctor.)"
+EXPECTED_SQ="'$(printf '%s' "$EXPECTED" | sed "s/'/'\\\\''/g")'"
 echo "Codex Desktop (no plugin): in your own project, register the MCP server globally with:"
-echo "  codex mcp add reelforge -- \"$EXPECTED\" mcp"
+echo "  codex mcp add reelforge -- $EXPECTED_SQ mcp"
 echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"
 echo "shell PATH or ~/.zprofile, so plain 'reelforge' may not resolve inside it.)"
 echo "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml registers it once the project is trusted in Codex)."
 echo "Claude Code (MCP, absolute path): the plugin .mcp.json calls plain 'reelforge',"
 echo "which a Finder/launchd-launched app may not resolve (it does not read ~/.zprofile"
 echo "or inherit your shell PATH). Register the server with the absolute path instead:"
-echo "  claude mcp add --scope user reelforge -- \"$EXPECTED\" mcp"
+echo "  claude mcp add --scope user reelforge -- $EXPECTED_SQ mcp"
 echo "(--scope user = global; without it the registration is local to one project.)"
 echo "Note: the plugin ships its own .mcp.json server (plain 'reelforge'); dedup is by"
 echo "command, not name, so both can connect (9 tools twice). If /mcp shows duplicates,"

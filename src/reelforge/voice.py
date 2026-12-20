@@ -296,6 +296,10 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     if len(text) > 1_000_000:
         raise ValueError(f"script too long: {len(text)} chars (cap 1000000)")
     _reject_controls(text, "script")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"script must be encodable text: {error}")
     sentences = []
     for raw in re.split(r"(?<=[.!?…])\s+", text.strip()):
         # Offset hard-split: slicing the remainder each round made
@@ -615,7 +619,15 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # pasted into PowerShell on Windows.
     for _cmd in [*plan.get("commands", []), plan["join_command"],
                  *windows_setup, *posix_setup]:
-        if len(_cmd) > 30_000:
+        # Windows counts UTF-16 code units, not code points:
+        # an emoji-heavy path passed len() and died at paste.
+        try:
+            _units = len(_cmd.encode("utf-16-le")) // 2
+        except UnicodeEncodeError as error:
+            raise ValueError(
+                f"voice plan command contains unencodable text: "
+                f"{error}")
+        if _units > 30_000:
             raise ValueError(
                 "voice plan command exceeds the Windows command-line "
                 "limit (~32767 chars); shorten sample/output paths")
@@ -624,10 +636,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
 
 def dubbing_plan(words_text: str, *, target_language: str) -> dict[str, Any]:
     """Checklist + segmentation for dubbing a narration into another language."""
-    if not isinstance(target_language, str) or not target_language.strip() \
-            or len(target_language) > 35:
+    if not isinstance(target_language, str) or not re.fullmatch(
+            r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*",
+            target_language or ""):
         raise ValueError(
-            f"target_language must be a short language code: {target_language!r}")
+            f"target_language must be a language code like 'pt' "
+            f"or 'pt-BR': {target_language!r}")
     return {
         "target_language": target_language,
         "steps": [

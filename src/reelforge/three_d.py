@@ -20,7 +20,8 @@ from typing import Any
 
 
 def _check_title(title: object) -> None:
-    if not isinstance(title, str) or not title.strip() \
+    from .core import has_visible_text
+    if not isinstance(title, str) or not has_visible_text(title) \
             or len(title) > 200:
         raise ValueError(
             "3d title must be a non-empty string up to 200 chars")

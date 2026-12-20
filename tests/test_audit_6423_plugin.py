@@ -69,8 +69,8 @@ class TestPowerShellParity6423(unittest.TestCase):
 class TestInstallers6423(unittest.TestCase):
     def test_macos_mcp_absolute_and_reopen_not_promised(self):
         sh = read("install.sh")
-        self.assertIn('claude mcp add --scope user reelforge -- \\"$EXPECTED\\" mcp', sh)
-        self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp', sh)
+        self.assertIn('claude mcp add --scope user reelforge -- $EXPECTED_SQ mcp', sh)
+        self.assertIn('codex mcp add reelforge -- $EXPECTED_SQ mcp', sh)
         self.assertIn("reopening alone does", sh)
         self.assertIn("does not read ~/.zprofile", sh)
         self.assertNotIn("will not find it\n\"$\n", sh)

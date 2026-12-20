@@ -132,7 +132,7 @@ class TestInstallers6422(unittest.TestCase):
         self.assertIn("launchd", read(".codex/config.toml"))
         self.assertIn("absolute path", read(".codex/config.toml"))
         self.assertIn("launchd", read("install.sh"))
-        self.assertIn('codex mcp add reelforge -- \\"$EXPECTED\\" mcp',
+        self.assertIn('codex mcp add reelforge -- $EXPECTED_SQ mcp',
                       read("install.sh"))
         self.assertIn("launchd", read(".claude/commands/doctor.md"))
 

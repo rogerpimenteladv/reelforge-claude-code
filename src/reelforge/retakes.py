@@ -227,7 +227,7 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     # counted in the same linear pass (both lists are chronological).
     effective = 0
     seg_index = 0
-    for cut_start, cut_end in removals:
+    for cut_start, cut_end in merged:
         while seg_index < len(validated) \
                 and validated[seg_index].end <= cut_start:
             seg_index += 1

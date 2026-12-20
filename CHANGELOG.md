@@ -1,5 +1,34 @@
 # Changelog
 
+## 6.4.42
+
+- Audit loop (6 parallel fronts; dashboard, docs and publication
+  clean at 6.4.41 — main = release = PyPI verified live; CI #78
+  red, same known cause: hardened local workflows cannot be
+  pushed through the GitHub integration (no workflows
+  permission) while guard tests require them on the remote;
+  Publish #46 green). Code 11: invisible format/bidi/tag and
+  combining-only titles refused everywhere (strip_c0 widened),
+  canvas floors for bar/kinetic/progress/cover/captions/title,
+  lower-third/bar multi-line geometry refused instead of
+  overlapping, counter steps adapt to short durations,
+  atomic_write_text refuses FIFO/device/symlink targets,
+  whitespace transcript segments/words no longer drop speech,
+  FCPXML frame-quantized times + CMX 24h refusal + surrogate
+  source named, voice surrogate/language-code/UTF-16 command
+  limit, SFX whole-token cues + rounded delay, merged retake
+  counter + merge rounding, self-check filler/hook caps.
+  Plugin 8: install.sh EXPECTED defined on the ':'/newline
+  scripts-dir path (INCOMPLETE exit 2), tool persistence exact
+  login-profile segment only, PY pinned absolute before brew
+  PATH changes, /doctor disclosure complete (unpinned fallback,
+  profile rewrite, registry normalization, venv/Conda, ensurepip),
+  MCP commands single-quoted in both installers, Windows
+  render-example clone/symlink guard + venv-vs-PATH skew message,
+  parent-dir link removal in both render-example scripts,
+  tracking pre-approves doctor. Guards
+  tests/test_audit_6442_{code,plugin}.py; 1105 tests.
+
 ## 6.4.41
 
 - Audit loop (6 parallel fronts; dashboard and publication clean at

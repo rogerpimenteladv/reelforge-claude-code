@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.41</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.42</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -90,7 +90,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('Se work/transcript.json não existir, transcreva antes '
                       'com reelforge transcribe input/source.mp4', HTML)
         self.assertIn('reelforge-claude-code[transcribe]', HTML)
-        self.assertIn('a versão instalada é >= a versão 6.4.41 (a deste '
+        self.assertIn('a versão instalada é >= a versão 6.4.42 (a deste '
                       'dashboard', HTML)
         self.assertIn('placeholders \\"SEU TÍTULO\\" e subtítulo '
                       '\\"Sua promessa\\"', HTML)
@@ -258,8 +258,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.41</b>', HTML)  # bumped by orchestrator each round
-        self.assertIn('(repo 6.4.41)', HTML)
+        self.assertIn('<b>6.4.42</b>', HTML)  # bumped by orchestrator each round
+        self.assertIn('(repo 6.4.42)', HTML)
 
 
 if __name__ == "__main__":

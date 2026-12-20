@@ -9,6 +9,7 @@ FFmpeg so a project needs no sample pack to start.
 from __future__ import annotations
 
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -86,7 +87,10 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
                 f"studio scene sfx must be a string: {scene['sfx']!r}")
         label = str(scene.get("sfx") or "").lower()
         for needle, kind in mapping:
-            if needle in label:
+            # Whole-token match: "popular" is not a pop and
+            # "sticky" is not a tick.
+            if re.search(r"(?<![a-z0-9])" + re.escape(needle)
+                         + r"(?![a-z0-9])", label):
                 cues.append({"at": scene["start"], "kind": kind,
                              "scene": scene["index"], "label": scene["sfx"]})
                 break
@@ -212,7 +216,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             mix_labels.append("[ducked]")
     for index, cue in cue_indexes:
         at, gain = float(cue["at"]), float(cue.get("gain", 0.8))
-        delay_ms = int(at * 1000)
+        delay_ms = int(round(at * 1000))
         parts.append(
             f"[{index}:a]aresample=48000,volume={gain},"
             f"adelay={delay_ms}|{delay_ms}[sfx{index}]")

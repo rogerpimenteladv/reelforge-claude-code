@@ -110,11 +110,9 @@ def _require_title(title, label: str = "cinema title") -> str:
     if len(title) > 200:
         raise ValueError(
             f"{label} too long: {len(title)} chars (cap 200)")
-    from .core import _require_encodable, strip_c0
+    from .core import _require_encodable, has_visible_text
     _require_encodable(title, label)
-    visible = strip_c0(title).replace("\r", " ").replace(
-        "\n", " ").replace("\t", " ").strip()
-    if not visible:
+    if not has_visible_text(title):
         raise ValueError(
             f"{label} must contain visible text: a control/"
             "whitespace-only title renders as an empty title")

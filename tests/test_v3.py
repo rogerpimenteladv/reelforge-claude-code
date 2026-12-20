@@ -40,7 +40,7 @@ class QaExportTests(unittest.TestCase):
         self.assertIn("00:00:03:00", cmx)
         xml = export_fcpxml(EDL)
         self.assertIn("<fcpxml", xml)
-        self.assertIn('offset="3.000s"', xml)
+        self.assertIn('offset="90/30s"', xml)
 
     def test_approval_sheet(self):
         page = approval_sheet_html(EDL, ["a.jpg", "b.jpg"])

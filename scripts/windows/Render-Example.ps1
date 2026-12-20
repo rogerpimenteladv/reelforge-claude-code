@@ -14,7 +14,27 @@ $ErrorActionPreference = "Stop"
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
 }
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+# Resolve a symlinked invocation before deriving the root: a link
+# or stray copy outside the clone would read another tree's
+# pyproject.toml (or die with a raw Get-Content error).
+$scriptPath = $PSCommandPath
+if ($scriptPath) {
+    $scriptItem = Get-Item -LiteralPath $scriptPath -Force
+    if ($scriptItem.LinkType -and $scriptItem.Target) {
+        $scriptPath = @($scriptItem.Target)[0]
+        if (-not [System.IO.Path]::IsPathRooted($scriptPath)) {
+            $scriptPath = Join-Path (Split-Path -Parent $PSCommandPath) $scriptPath
+        }
+    }
+    $scriptDir = Split-Path -Parent $scriptPath
+} else {
+    $scriptDir = $PSScriptRoot
+}
+$RepoRoot = Resolve-Path -LiteralPath (Join-Path $scriptDir "..\..")
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "pyproject.toml")) -or
+    -not (Test-Path -LiteralPath (Join-Path $RepoRoot "examples\transcript.json"))) {
+    throw "render-example: pyproject.toml/examples not found under $RepoRoot - run it from a ReelForge clone (scripts\windows\Render-Example.ps1), not via a stray copy or broken symlink."
+}
 Push-Location -LiteralPath $RepoRoot
 try {
     $reelforge = if (Test-Path -LiteralPath ".venv\Scripts\reelforge.exe") {
@@ -61,7 +81,22 @@ try {
     }
     $rfVersion = ("$(& $reelforge --version)").Trim()
     if ($rfVersion -ne $cloneVersion) {
-        throw "reelforge version skew: '$reelforge' reports $rfVersion but this clone is $cloneVersion. Reinstall into the venv (Setup-ReelForge.ps1 -Install) so the smoke tests this code."
+        if ($reelforge -eq ".venv\Scripts\reelforge.exe") {
+            throw "reelforge version skew: '$reelforge' reports $rfVersion but this clone is $cloneVersion. Reinstall into that venv (activate it, then Setup-ReelForge.ps1 -Install) so the smoke tests this code."
+        }
+        throw "reelforge version skew: '$reelforge' (from PATH) reports $rfVersion but this clone is $cloneVersion. Reinstall it (Setup-ReelForge.ps1 -Install) so the smoke tests this code."
+    }
+    # A junction/symlink parent dir would make every write below
+    # land in the link target: remove the link itself (never its
+    # target) before creating the dirs, like the output files.
+    foreach ($smokeDir in @("input", "work", "output")) {
+        if (Test-Path -LiteralPath $smokeDir) {
+            $dirItem = Get-Item -LiteralPath $smokeDir -Force
+            if ($dirItem.LinkType -or ($dirItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                Write-Host "WARNING: $smokeDir is a link ($($dirItem.LinkType)); removing the link (not its target) before the smoke render."
+                Remove-Item -LiteralPath $smokeDir -Force
+            }
+        }
     }
     New-Item -ItemType Directory -Force input, work, output | Out-Null
     # A symlinked/junction smoke output would make ffmpeg -y / the

@@ -459,11 +459,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.41"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.42"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.41 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.42 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -483,9 +483,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.41"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.42"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.41 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.42 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -639,11 +639,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.41") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.41 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.41; rerun the installer once 6.4.41 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.42") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.42 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.42; rerun the installer once 6.4.42 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.41)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.42)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.
@@ -658,10 +658,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     Write-Host "then:                 /plugin install reelforge-claude-code@reelforge" -ForegroundColor Yellow
     Write-Host "(Plugin commands are namespaced: /reelforge-claude-code:doctor, /reelforge-claude-code:onboard.)" -ForegroundColor Yellow
     Write-Host "Codex Desktop (no plugin): in your own project, register the MCP server globally with:" -ForegroundColor Yellow
-    Write-Host "  codex mcp add reelforge -- `"$expectedExe`" mcp" -ForegroundColor Yellow
+    $expectedSq = "'" + $expectedExe.Replace("'", "''") + "'"
+    Write-Host "  codex mcp add reelforge -- $expectedSq mcp" -ForegroundColor Yellow
     Write-Host "(Absolute path on purpose: the MCP server otherwise calls plain 'reelforge' from the app's PATH, which a GUI-launched app may not inherit from your shell.)" -ForegroundColor Yellow
     Write-Host "and copy AGENTS.md and CLAUDE.md from the repo clone into your project (or open the clone itself, where .codex/config.toml registers it once the project is trusted in Codex)." -ForegroundColor Yellow
-    Write-Host "Claude Code MCP (absolute path, global):  claude mcp add --scope user reelforge -- `"$expectedExe`" mcp" -ForegroundColor Yellow
+    Write-Host "Claude Code MCP (absolute path, global):  claude mcp add --scope user reelforge -- $expectedSq mcp" -ForegroundColor Yellow
     Write-Host "(--scope user = global; without it the registration is local to one project. Note: inside a repo clone, the project .mcp.json / .codex/config.toml (plain 'reelforge') shadows this global absolute-path registration.)" -ForegroundColor Yellow
     Write-Host "Note: the plugin ships its own .mcp.json server (plain 'reelforge'); dedup is by command, not name, so both can connect (9 tools twice). If /mcp shows duplicates, disable the plugin server there and keep this absolute-path registration." -ForegroundColor Yellow
     Write-Host "IMPORTANT: if Claude Code Desktop / Codex Desktop is already open, close and REOPEN it now: an already-open app does not inherit the new user PATH, so plain 'reelforge' (plugin commands and the .mcp.json MCP server) will not resolve inside it until it is reopened." -ForegroundColor Yellow

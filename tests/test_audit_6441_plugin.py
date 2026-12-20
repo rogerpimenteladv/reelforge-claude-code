@@ -57,7 +57,7 @@ class TestAudit6441Plugin(unittest.TestCase):
         self.assertIn("administrator approval", text)
         self.assertIn("auto-accepted", text)
         self.assertIn("does not install Homebrew", text)
-        self.assertIn("pip itself is upgraded to the latest", text)
+        self.assertIn("ensurepip (the Python-bundled pip", text)
 
     def test_setup_reused_venv_conda_base(self):
         text = read("scripts/windows/Setup-ReelForge.ps1")
