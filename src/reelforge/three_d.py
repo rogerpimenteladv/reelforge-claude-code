@@ -314,8 +314,10 @@ def shot_list(title: str, *, duration: float = 6.0,
               model_path: str | None = "",
               hdri_path: str | None = "") -> dict[str, Any]:
     if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
-            or not _finite(duration) or not 0 < duration <= 3600:
-        raise ValueError("3d duration must be finite and within (0, 3600]")
+            or not _finite(duration) or not 0.3 <= duration <= 3600:
+        # Below 0.3s the three shots (0 / 40% / 75%, rounded to
+        # centiseconds) collapsed onto the same 0.0 timestamp.
+        raise ValueError("3d duration must be finite and within [0.3, 3600]")
     _check_title(title)
     model_path = _optional_path("model", model_path)
     hdri_path = _optional_path("hdri", hdri_path)

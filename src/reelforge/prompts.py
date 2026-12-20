@@ -125,7 +125,7 @@ PROMPTS: list[dict[str, str]] = [
     # --- Windows, Mac e apps desktop -------------------------------------
     {"id": "instalar-windows", "category": "Windows, Mac e apps desktop", "title": "Instalar do zero (Windows e Mac)",
      "goal": "Setup guiado com winget ou brew",
-     "prompt": "Me guie pela instalação no meu sistema. Primeiro, só verificações manuais, sem instalar nada: rode git --version, python --version (no Windows, tente também py --version), ffmpeg -version e, se o ReelForge já estiver instalado, reelforge doctor; me diga o que falta e o que cada comando mostrou. Não rode install.ps1 nem install.sh nessa etapa de check — o instalador instala de verdade, ele não é um modo de verificação. Só depois do meu ok explícito, rode o instalador do meu sistema (install.ps1 no Windows, install.sh no Mac). No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop)."},
+     "prompt": "Me guie pela instalação no meu sistema. Primeiro, só verificações manuais, sem instalar nada: rode git --version, py --version (Windows) ou python3 --version (Mac), ffmpeg -version e, se o ReelForge já estiver instalado, reelforge doctor; me diga o que falta e o que cada comando mostrou. Não rode install.ps1 nem install.sh nessa etapa de check — o instalador instala de verdade, ele não é um modo de verificação. Só depois do meu ok explícito, rode o instalador do meu sistema (install.ps1 no Windows, install.sh no Mac). No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop)."},
     {"id": "pasta-com-espacos", "category": "Windows, Mac e apps desktop", "title": "Pasta com espaços e acentos",
      "goal": "Caminhos reais no Windows e no Mac",
      "prompt": "Meu vídeo está numa pasta com espaços e acentos. Monte todos os comandos do meu terminal (PowerShell no Windows, Terminal no Mac) com aspas corretas e confirme com probe antes de editar."},
@@ -153,7 +153,7 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
         raise ValueError(
             f"prompt category too long: {len(category)} chars "
             "(cap 200)")
-    needle = _fold(category)
+    needle = _fold(category.strip())
     if not needle.strip():
         raise ValueError(
             "prompt category has no searchable characters: "
@@ -193,7 +193,7 @@ def search_prompts(term: str) -> list[dict[str, str]]:
     if len(term) > 200:
         raise ValueError(
             f"prompt search term too long: {len(term)} chars (cap 200)")
-    needle = _fold(term)
+    needle = _fold(term.strip())
     if not needle.strip():
         raise ValueError(
             f"prompt search term has no searchable characters: "

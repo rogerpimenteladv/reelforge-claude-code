@@ -12,8 +12,8 @@ import math
 import re
 from typing import Iterable
 
-from .core import (Word, _collect_words, _fit_fs, _text_units,
-                   ass_timestamp, has_visible_text, strip_c0)
+from .core import (Word, _ass_time_range, _collect_words, _fit_fs,
+                   _text_units, has_visible_text, strip_c0)
 
 
 def _finite(value) -> bool:
@@ -146,9 +146,13 @@ def format_pt_br(value: float, decimals: int = 0) -> str:
 
 
 def _event(layer: int, start: float, end: float, style: str, text: str) -> str:
-    # ASS centisecond floor: a zero-duration event renders nothing.
+    # ASS centisecond floor: a zero-duration event renders nothing,
+    # and round-half-even can collapse start+0.01 onto the start
+    # tick (0.015-0.020 both format to .02) — _ass_time_range
+    # guarantees the formatted end is at least 1cs after start.
     end = max(float(end), float(start) + 0.01)
-    return f"Dialogue: {layer},{ass_timestamp(start)},{ass_timestamp(end)},{style},,0,0,0,,{text}"
+    start_text, end_text = _ass_time_range(start, end)
+    return f"Dialogue: {layer},{start_text},{end_text},{style},,0,0,0,,{text}"
 
 
 def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: float = 4.0,
@@ -458,17 +462,24 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     else:
         label_x = int(min(max(cx, label_w / 2 + 10),
                           width - label_w / 2 - 10))
-    label_y = cy + 130
-    if label_y > height * 0.78:
-        label_y = cy - 130
     _block_h = len(raw_lines) * callout_fs * 1.2
-    if _block_h > height - 20:
+    _half = _block_h / 2
+    # Safe zone, not just canvas: the old test/clamp used the
+    # label CENTRE against the canvas, so a centre above 0.78h
+    # still let the block's lower half invade the bottom-22%
+    # platform UI zone. Test and clamp with the half-block
+    # included, against 0.78h as the ceiling.
+    _safe_bottom = height * 0.78
+    if _block_h > _safe_bottom - 20:
         raise ValueError(
             f"callout label block ({_block_h:.0f}px) does not fit "
-            f"the {height}px canvas height; shorten the text")
-    _half = _block_h / 2
+            f"above the bottom safe zone of a {height}px canvas; "
+            "shorten the text or use a taller canvas")
+    label_y = cy + 130
+    if label_y + _half > _safe_bottom:
+        label_y = cy - 130
     label_y = int(min(max(label_y, _half + 10),
-                      max(_half + 10, height - _half - 10)))
+                      _safe_bottom - _half))
     lines.append(_event(4, start, start + duration, "MotionSmall",
                         rf"{{\an5\pos({label_x},{label_y})\fad(250,250)\bord3\fs{callout_fs}}}" + callout_text))
     return "\n".join(lines) + "\n"

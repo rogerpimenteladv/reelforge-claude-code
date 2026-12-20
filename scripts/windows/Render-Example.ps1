@@ -105,6 +105,9 @@ try {
     # A symlinked/junction smoke output would make ffmpeg -y / the
     # render truncate the LINK TARGET: remove the link itself (never
     # its target) before writing any of them.
+    if (Test-Path -LiteralPath "output\example-final.mp4") {
+        Write-Host "WARNING: output\example-final.mp4 already exists and will be overwritten by this smoke render." -ForegroundColor Yellow
+    }
     foreach ($smokeOut in @("work\example.mp4", "work\example-edl.json", "work\example-captions.ass", "output\example-final.mp4")) {
         if (Test-Path -LiteralPath $smokeOut) {
             $smokeItem = Get-Item -LiteralPath $smokeOut -Force
@@ -128,9 +131,6 @@ try {
         -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest `
         "work\example.mp4"
     Assert-LastExit "ffmpeg example clip"
-    if (Test-Path -LiteralPath "output\example-final.mp4") {
-        Write-Host "WARNING: output\example-final.mp4 already exists and will be overwritten by this smoke render." -ForegroundColor Yellow
-    }
 
     & $reelforge probe "work\example.mp4"
     Assert-LastExit "reelforge probe"

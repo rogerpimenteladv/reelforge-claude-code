@@ -74,7 +74,7 @@ class Dashboard6437(unittest.TestCase):
         # must be one line valid in both PowerShell and POSIX shells.
         self.assertNotIn(" \\\n", template)
         self.assertIn(
-            "python openvoice_convert.py --reference input/voz.wav "
+            "py openvoice_convert.py --reference input/voz.wav "  # v6.4.45: py/python3, never bare python
             "--converter-dir checkpoints_v2/converter "
             "--base-dir work/base --out-dir work", template)
         # Speaker-embedding dir derives from --out-dir, never hardcoded.

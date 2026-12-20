@@ -12,7 +12,7 @@ consent — install it with the SAME interpreter `reelforge doctor`
 reports as `python_executable`, never assuming `py -3.12`/`python3.12`
 is that interpreter (a 3.11/.venv/framework install would get the
 extra in the wrong environment):
-`"<python_executable>" -m pip install "reelforge-claude-code[tracking]==6.4.43"`,
+`"<python_executable>" -m pip install "reelforge-claude-code[tracking]==6.4.45"`,
 adding `--user` on Windows only for a non-venv user install and
 `--break-system-packages` on Mac only for Homebrew Python (PEP 668);
 never bare `pip`/`py -3`/`python3` (Microsoft Store stub, too-new

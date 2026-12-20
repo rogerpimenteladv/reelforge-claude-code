@@ -156,9 +156,11 @@ class TestCommandPythonpathTest(unittest.TestCase):
     def test_documented_test_command_sets_pythonpath(self):
         for rel in ("README.md", "README.pt-BR.md", "CLAUDE.md"):
             flat = _flat(_read(rel))
-            self.assertIn("PYTHONPATH=src python -m unittest discover "
+            # v6.4.45: python3 (Mac) / py (Windows) -- bare `python`
+            # is missing on a clean Mac and may be the Store stub.
+            self.assertIn("PYTHONPATH=src python3 -m unittest discover "
                           "-s tests", flat, rel)
-            self.assertIn("$env:PYTHONPATH='src'; python -m unittest "
+            self.assertIn("$env:PYTHONPATH='src'; py -m unittest "
                           "discover -s tests", flat, rel)
 
     def test_no_bare_discover_command_left(self):
@@ -167,7 +169,8 @@ class TestCommandPythonpathTest(unittest.TestCase):
         # fails on the src/ layout.
         for rel in DOCS:
             flat = _flat(_read(rel))
-            for m in re.finditer(r"python -m unittest discover", flat):
+            self.assertNotIn(" python -m unittest", flat, rel)
+            for m in re.finditer(r"(?:python3|py) -m unittest discover", flat):
                 before = flat[max(0, m.start() - 40):m.start()]
                 self.assertTrue(
                     "PYTHONPATH=src " in before

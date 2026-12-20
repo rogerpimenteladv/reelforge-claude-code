@@ -57,8 +57,8 @@ What you must provide (none of this ships with ReelForge):
 #!/usr/bin/env python3
 """Convert base-TTS chunks to the reference tone color with OpenVoice.
 
-Usage (single line, valid in PowerShell and POSIX shells):
-  python openvoice_convert.py --reference input/voz.wav --converter-dir checkpoints_v2/converter --base-dir work/base --out-dir work
+Usage (single line; py on Windows, python3 on Mac/Linux):
+  py openvoice_convert.py --reference input/voz.wav --converter-dir checkpoints_v2/converter --base-dir work/base --out-dir work
 Expects work/base/voice-000.wav, voice-001.wav, ... (one per chunk,
 as named in work/voice-plan.json) and writes the converted files as
 work/voice-000.wav, work/voice-001.wav, ... — the exact paths the

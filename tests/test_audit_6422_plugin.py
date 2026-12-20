@@ -204,7 +204,7 @@ class TestHook6422(unittest.TestCase):
     def test_matcher_covers_powershell_when_exposed(self):
         hooks = json.loads(read("hooks/hooks.json"))
         matcher = hooks["hooks"]["PostToolUse"][0]["matcher"]
-        self.assertEqual(matcher, "Bash|PowerShell")
+        self.assertEqual(matcher, "Bash|PowerShell|mcp__.*reelforge.*")
         self.assertIn("Bash|PowerShell",
                       read(".claude/commands/doctor.md"))
 

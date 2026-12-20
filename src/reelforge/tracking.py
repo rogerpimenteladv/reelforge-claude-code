@@ -51,16 +51,45 @@ def _check_duration(duration: Any) -> float | None:
     return float(duration)
 
 
-def _display_dimensions(source_width: int, source_height: int,
-                        rotation: Any = None) -> tuple[int, int]:
-    """Swap width/height for 90/270 rotation metadata when present.
+def _check_sar(sample_aspect_ratio: Any) -> float:
+    """Validate a sample aspect ratio (None means square pixels)."""
+    if sample_aspect_ratio is None:
+        return 1.0
+    if isinstance(sample_aspect_ratio, bool) \
+            or not isinstance(sample_aspect_ratio, (int, float)) \
+            or not _finite(sample_aspect_ratio) \
+            or not 0 < sample_aspect_ratio <= 16:
+        raise ValueError(
+            "sample_aspect_ratio must be finite within (0, 16]: "
+            f"{sample_aspect_ratio!r}")
+    return float(sample_aspect_ratio)
 
-    Probe output may carry ``rotation`` (display matrix); detections
-    and crops live in display space, so a portrait phone video stored
-    as 1920x1080+rot90 must crop against 1080x1920. Absent/invalid
-    rotation keeps the stored dimensions (invalid raises only when a
-    non-numeric value was actually supplied).
+
+def _display_dimensions(source_width: int, source_height: int,
+                        rotation: Any = None,
+                        sample_aspect_ratio: Any = None) -> tuple[int, int]:
+    """Display-space dimensions from coded size + rotation + SAR.
+
+    Probe output may carry ``rotation`` (display matrix) and
+    ``sample_aspect_ratio`` (anamorphic stretch); detections and
+    crops live in display space, so a portrait phone video stored
+    as 1920x1080+rot90 must crop against 1080x1920, and a 720x480
+    SAR 4:3 source against 960x480 — the size the render graph's
+    ``scale=trunc(iw*sar/2)*2:ih`` actually produces. SAR applies
+    to the coded width first, then 90/270 rotation swaps the
+    display axes (720x480 SAR 4:3 rot90 displays as 480x960).
+    Absent rotation/SAR keeps the stored dimensions; a supplied
+    non-numeric value raises naming the field.
     """
+    sar = _check_sar(sample_aspect_ratio)
+    if sar != 1.0:
+        # trunc(iw*sar/2)*2, exactly the graph's SAR normalize.
+        source_width = max(2, int(source_width * sar / 2) * 2)
+        if source_width > MAX_FRAME_DIM:
+            raise ValueError(
+                f"display width {source_width} from SAR {sar:g} "
+                f"exceeds {MAX_FRAME_DIM}; refusing to plan a crop "
+                "against an implausible anamorphic frame")
     if rotation is None:
         return source_width, source_height
     if isinstance(rotation, bool) \
@@ -229,7 +258,8 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
 def crop_path(detections: list[dict[str, float]], *, source_width: int,
               source_height: int, preset: str = "reels",
               headroom: float = 0.38, duration: float | None = None,
-              rotation: float | None = None) -> dict[str, Any]:
+              rotation: float | None = None,
+              sample_aspect_ratio: float | None = None) -> dict[str, Any]:
     """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
     if not isinstance(preset, str) or preset not in PRESETS:
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
@@ -241,9 +271,11 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     if isinstance(headroom, bool) or not isinstance(headroom, (int, float)) \
             or not _finite(headroom) or not 0 <= headroom <= 1:
         raise ValueError(f"headroom must be finite within 0-1: {headroom!r}")
-    # Display-space dimensions: rot90/270 swaps stored width/height.
+    # Display-space dimensions: SAR stretches the coded width,
+    # rot90/270 swaps the display axes.
+    sar = _check_sar(sample_aspect_ratio)
     source_width, source_height = _display_dimensions(
-        source_width, source_height, rotation)
+        source_width, source_height, rotation, sar)
     duration = _check_duration(duration)
     target_w, target_h = PRESETS[preset]
     aspect = target_w / target_h
@@ -282,9 +314,17 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
         y = min(max(int(point["cy"] - crop_h * headroom), 0), source_height - crop_h)
         keyframes.append({"t": point["t"], "x": x, "y": y,
                           "w": crop_w, "h": crop_h})
+    source_meta: dict[str, Any] = {"width": source_width,
+                                   "height": source_height}
+    if sar != 1.0:
+        # The render graph needs SAR+rotation to pick its normalize
+        # scale (autorotation inverts SAR); square-pixel plans keep
+        # the historical {width, height} shape.
+        source_meta["sample_aspect_ratio"] = sar
+        source_meta["rotation"] = rotation or 0
     return {
         "version": 1, "preset": preset,
-        "source": {"width": source_width, "height": source_height},
+        "source": source_meta,
         "crop": {"width": crop_w, "height": crop_h},
         "keyframes": keyframes,
         "privacy": "bounding boxes only; no identity recognition",
@@ -437,11 +477,32 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
             f"{path['preset']!r} but render preset is {preset!r}; "
             "re-plan with the render preset")
     width, height = PRESETS[preset]
+    # SAR normalize must match the display space crop_path planned
+    # in. FFmpeg autorotates before the graph and inverts SAR
+    # (720x480 SAR 4:3 rot90 enters as 480x720 SAR 3/4, display
+    # 480x960): the plain iw*sar scale would produce 360x720 and
+    # the planned crop would overflow it. Rotated anamorphic
+    # sources normalize the height by 1/sar instead.
+    _meta = path.get("source") if isinstance(path, dict) \
+        and isinstance(path.get("source"), dict) else {}
+    _rotation = _meta.get("rotation")
+    if _rotation is not None and (isinstance(_rotation, bool)
+            or not isinstance(_rotation, (int, float))
+            or not _finite(_rotation)):
+        raise ValueError(
+            f"crop path source rotation must be a finite number: "
+            f"{_rotation!r}; regenerate it with `reelforge tracking plan`")
+    _sar = _check_sar(_meta.get("sample_aspect_ratio"))
+    _normalize = (
+        "scale=iw:trunc(ih/sar/2)*2,setsar=1"
+        if _sar != 1.0 and _rotation is not None
+        and int(round(_rotation)) % 360 in (90, 270)
+        else SAR_NORMALIZE)
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     # Build the COMPLETE graph first, then the command list around it:
     # mutating command[6] used to overwrite the -filter_complex token
     # itself, so every tracked render with audio was malformed.
-    graph = (f"[0:v]{SAR_NORMALIZE},{crop_expression(path)},scale={width}:{height},fps={fps},"
+    graph = (f"[0:v]{_normalize},{crop_expression(path)},scale={width}:{height},fps={fps},"
              f"setsar=1,format=yuv420p[vout]")
     if duration is not None and (isinstance(duration, bool)
             or not isinstance(duration, (int, float))
@@ -481,7 +542,8 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
 def callout_anchor(detection: dict[str, float], *, source_width: int,
                    source_height: int,
                    rotation: float | None = None,
-                   duration: float | None = None) -> dict[str, float]:
+                   duration: float | None = None,
+                   sample_aspect_ratio: float | None = None) -> dict[str, float]:
     """Normalized callout position beside the face (never over eyes/mouth)."""
     for name, value in (("source_width", source_width),
                         ("source_height", source_height)):
@@ -489,7 +551,7 @@ def callout_anchor(detection: dict[str, float], *, source_width: int,
                 or not 2 <= value <= 16384:
             raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
     source_width, source_height = _display_dimensions(
-        source_width, source_height, rotation)
+        source_width, source_height, rotation, sample_aspect_ratio)
     detection = _validate_detection(detection, duration=duration)
     x = (detection["x"] + detection["w"]) / source_width
     y = (detection["y"] + detection["h"] * 0.4) / source_height

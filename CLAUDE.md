@@ -22,7 +22,7 @@ anything.
    `.venv` and does not persist PATH, so plugin commands calling plain
    `reelforge` would not resolve from it) — but Homebrew (`brew`) is only needed if usable
    Git (via brew or Apple's Command Line Tools), Python 3.11+ or FFmpeg
-   is missing; on a clean Mac both are missing,
+   is missing; on a clean Mac Python 3.11+ and FFmpeg are missing,
    so in practice they must install Homebrew first from https://brew.sh
    (the installer uses `brew` but does not install Homebrew itself;
    Git may already come with Apple's Command Line Tools). Tell them to
@@ -61,8 +61,8 @@ anything.
   optional extras (`[transcribe]`, `[tracking]`) stay isolated behind
   lazy imports.
 - New behavior needs a test in `tests/`; run the suite with
-  `PYTHONPATH=src python -m unittest discover -s tests` (PowerShell:
-  `$env:PYTHONPATH='src'; python -m unittest discover -s tests`) —
+  `PYTHONPATH=src python3 -m unittest discover -s tests` (PowerShell:
+  `$env:PYTHONPATH='src'; py -m unittest discover -s tests`) —
   without `PYTHONPATH=src` the `src/` layout is not importable, and a
   bare test run without `discover` finds no tests.
 - Doc paths use forward slashes (valid in PowerShell and the Mac
@@ -93,7 +93,7 @@ First interaction: install first, then offer the companion ecosystem (`reelforge
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code==6.4.43` (pinned to match the
+  marketplace, or `pip install reelforge-claude-code==6.4.45` (pinned to match the
   plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;

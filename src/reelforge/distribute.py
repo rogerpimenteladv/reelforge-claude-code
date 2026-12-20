@@ -7,7 +7,8 @@ from collections import Counter
 from typing import Any
 
 from .core import (_collect_words, _escape_ass, _fit_fs, _text_units,
-                   _wrap_ass_lines, require_visible_text, strip_c0)
+                   _wrap_ass_lines, has_visible_text,
+                   require_visible_text, strip_c0)
 
 STOP = set("a o e de da do das dos em no na nos nas um uma uns umas que "
            "para com por pelo pela se ao aos à às é são foi ser você "
@@ -81,6 +82,14 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         (f"{{\\fs{_fit_fs(line, _title_fs, width - 120)}}}"
          if _fit_fs(line, _title_fs, width - 120) < _title_fs else "")
         + _escape_ass(line) for line in lines[:4])
+    # Invisible-only (or empty) subtitle: omit the Sub event
+    # instead of emitting an empty Dialogue.
+    sub_event = (
+        "Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,"
+        + _wrap_ass_lines(subtitle, max_chars=34, max_lines=3,
+                          label="cover subtitle", base_fs=_sub_fs,
+                          avail_px=width - 140) + "\n"
+        if has_visible_text(subtitle) else "")
     return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -95,8 +104,7 @@ Style: Sub,Arial,{_sub_fs},&H00FFFFFF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:10.00,Cover,,0,0,0,,{{\\fad(120,0)}}{body}
-Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,{_wrap_ass_lines(subtitle, max_chars=34, max_lines=3, label="cover subtitle", base_fs=_sub_fs, avail_px=width - 140)}
-"""
+{sub_event}"""
 
 
 def _sanitize_text(text: str, *, cap: int) -> str:
@@ -160,17 +168,23 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     # list that breaks those rules silently does nothing on upload.
     # Build candidates (00:00 hook + ~20s cadence), drop a tail
     # chapter shorter than 10s, and emit only a valid list.
+    # Chapters are relative to the first spoken word: a transcript
+    # starting at 100s (trimmed/offset export) otherwise emitted a
+    # 00:00 chapter labelled with later content plus absolute
+    # times that do not match the final video.
+    offset = words[0].start
     chapters = [{"at": 0.0, "label": hook}]
     start = 0.0
     for i, word in enumerate(words):
-        if i and word.start - start >= 20:
+        rel = word.start - offset
+        if i and rel - start >= 20:
             label = _sanitize_text(
                 " ".join(w.text for w in words[i:i + 5]), cap=80)
             chapters.append({
-                "at": round(word.start, 1),
+                "at": round(rel, 1),
                 "label": label or f"Parte {len(chapters) + 1}"})
-            start = word.start
-    total_end = max(w.end for w in words)
+            start = rel
+    total_end = max(w.end for w in words) - offset
     while len(chapters) > 1 and total_end - chapters[-1]["at"] < 10:
         chapters.pop()
     chapters_valid = len(chapters) >= 3 and all(

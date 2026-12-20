@@ -1,5 +1,65 @@
 # Changelog
 
+## 6.4.45
+
+- Audit loop (6 parallel fronts; publication found local 6.4.44
+  never published -- live main = release = PyPI = Pages at 6.4.43;
+  this release supersedes both; CI #80 red, same known cause:
+  hardened local workflows cannot be pushed through the GitHub
+  integration (no workflows permission) while guard tests require
+  them on the remote; Publish #48 green; dependabot PRs #6/#7/#8
+  open). Dashboard 1: demo pause/resume aria-label used the raw PT
+  title in EN mode -- now the visible translated title. Docs 4:
+  test/check commands use python3 (Mac) / py (Windows), never bare
+  `python` (missing on clean Mac, Store stub on Windows; prompt
+  bank + dashboard prompts regenerated in place, old guards
+  updated); Codex `.codex/config.toml` qualified as the clone
+  route (own project = global MCP registration); caption-margin
+  troubleshooting named a control the CLI does not have (style /
+  MarginV); clean-Mac "both are missing" antecedent explicit.
+  Code 6+1: probe SAR floor 1/16 (tiny ratios rounded to 0.0 that
+  tracking refused) + component digit cap; surrogate output paths
+  raise named ValueError, not raw UnicodeEncodeError; studio cue
+  sfx/index caps and cue rounding onto the exact end refused;
+  b-roll catalog path/license caps and match whitelist (forged
+  extra fields dropped); SEO chapters relative to the first word
+  (offset transcripts); shot_list duration floor 0.3s (shots
+  collapsed to 0.0). Plugin 6: Setup-ReelForge resolves symlinks
+  and validates the clone root; video-editing skill description
+  covers the user's project; install.sh ranks every Python
+  candidate by real version (generic python3 3.11/3.12 no longer
+  loses to 3.13/3.14); macOS render-example skew advice no longer
+  routes into INCOMPLETE; doctor Store-Python qualifier (rerun
+  installs 3.12 via winget); install.sh final MCP quoting is
+  fish-correct. Guards tests/test_audit_6445_{code,docs,plugin}.py;
+  1220 tests.
+
+## 6.4.44
+
+- Audit loop (6 parallel fronts; dashboard and publication clean at
+  6.4.43 — main = release = PyPI = Pages verified live; CI #80 red,
+  same known cause: hardened local workflows cannot be pushed
+  through the GitHub integration (no workflows permission) while
+  guard tests require them on the remote; Publish #48 green).
+  Code 9: ASS/SRT round-half-even zero-duration events, caption
+  line cap by canvas height, tracking SAR (probe + display-space
+  crop, rotation+SAR graph), remap_words zero-duration words kept,
+  atomic_media_output refuses symlinks, MCP batch cap 100 + no
+  nested batches, prompt/scene search trims whitespace, callout
+  label safe zone includes block half, invisible subtitle/brand
+  emits no empty Dialogue, doctor probes null filter +
+  libwebp/libmp3lame/flac/libvorbis encoders. Docs 3: mix example
+  music prerequisite, STUDIO retakes propose-not-apply cell,
+  ARCHITECTURE/TRACKING-AUDIO/WINDOWS guide linked from both
+  READMEs. Plugin 7: Setup namespaced commands require plugin
+  install (check mode no longer false-green), Microsoft Store
+  Python never a permanent install (install.ps1 + Setup), QA hook
+  matcher covers MCP renders, hook no longer runs qa_reminder
+  twice on empty success, render-example overwrite warning before
+  removal, AGENTS.md pip pin, cinema-director skill namespaced +
+  doctor Homebrew wording qualified. Guards
+  tests/test_audit_6444_{code,docs,plugin}.py; 1184 tests.
+
 ## 6.4.43
 
 - Audit loop (6 parallel fronts; publication clean at 6.4.42 —

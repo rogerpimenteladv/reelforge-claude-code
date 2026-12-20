@@ -66,19 +66,51 @@ else
   # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default,
   # and a permanent Python over a venv one: a venv python3.12 on PATH
   # (VIRTUAL_ENV unset) used to win over a brew python3.11 and end
-  # INCOMPLETE. Venv candidates are only a last resort.
+  # INCOMPLETE. Venv/Conda candidates are only a last resort. Probe the
+  # ACTUAL version of every candidate and rank by it (3.12, then 3.11,
+  # then the newest other, like install.ps1) instead of trusting name
+  # order: a generic python3 that IS 3.12/3.11 used to lose to an
+  # earlier python3.13/python3.14 and force the core-only fallback.
+  # Ties keep the earlier candidate name.
   PY_FALLBACK=""
+  PY_BEST_RANK=99; PY_BEST_VER=-1
+  PY_FALLBACK_RANK=99; PY_FALLBACK_VER=-1
   for cand in python3.12 python3.11 python3.13 python3.14 python3; do
-    if command -v "$cand" >/dev/null && env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-      # Permanent = neither venv nor Conda: a Conda python has
-      # sys.prefix == sys.base_prefix yet lives in a deletable
-      # environment (conda-meta under the prefix, or the prefix is
-      # the active $CONDA_PREFIX), so it is only a last resort.
-      if env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import os, sys; conda = os.path.isdir(os.path.join(sys.prefix, "conda-meta")) or (os.environ.get("CONDA_PREFIX") and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ["CONDA_PREFIX"]))); raise SystemExit(0 if sys.prefix == sys.base_prefix and not conda else 1)' 2>/dev/null; then
-        PY="$cand"; break
-      elif [ -z "$PY_FALLBACK" ]; then
-        PY_FALLBACK="$cand"
+    command -v "$cand" >/dev/null 2>&1 || continue
+    cand_ver=$(env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; print("{0}.{1}".format(sys.version_info.major, sys.version_info.minor))' 2>/dev/null) || cand_ver=""
+    case "$cand_ver" in
+      [0-9]*.[0-9]*) ;;
+      *) continue ;;
+    esac
+    cand_major=${cand_ver%%.*}
+    cand_minor=${cand_ver#*.}
+    cand_minor=${cand_minor%%.*}
+    case "$cand_major$cand_minor" in
+      *[!0-9]*|"") continue ;;
+    esac
+    if [ "$cand_major" -lt 3 ] \
+        || { [ "$cand_major" -eq 3 ] && [ "$cand_minor" -lt 11 ]; }; then
+      continue
+    fi
+    if [ "$cand_ver" = "3.12" ]; then cand_rank=0
+    elif [ "$cand_ver" = "3.11" ]; then cand_rank=1
+    else cand_rank=2; fi
+    cand_ver_num=$((cand_major * 1000 + cand_minor))
+    # Permanent = neither venv nor Conda: a Conda python has
+    # sys.prefix == sys.base_prefix yet lives in a deletable
+    # environment (conda-meta under the prefix, or the prefix is
+    # the active $CONDA_PREFIX), so it is only a last resort.
+    if env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import os, sys; conda = os.path.isdir(os.path.join(sys.prefix, "conda-meta")) or (os.environ.get("CONDA_PREFIX") and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ["CONDA_PREFIX"]))); raise SystemExit(0 if sys.prefix == sys.base_prefix and not conda else 1)' 2>/dev/null; then
+      if [ "$cand_rank" -lt "$PY_BEST_RANK" ] \
+          || { [ "$cand_rank" -eq "$PY_BEST_RANK" ] \
+               && [ "$cand_ver_num" -gt "$PY_BEST_VER" ]; }; then
+        PY="$cand"; PY_BEST_RANK=$cand_rank; PY_BEST_VER=$cand_ver_num
       fi
+    elif [ "$cand_rank" -lt "$PY_FALLBACK_RANK" ] \
+        || { [ "$cand_rank" -eq "$PY_FALLBACK_RANK" ] \
+             && [ "$cand_ver_num" -gt "$PY_FALLBACK_VER" ]; }; then
+      PY_FALLBACK="$cand"
+      PY_FALLBACK_RANK=$cand_rank; PY_FALLBACK_VER=$cand_ver_num
     fi
   done
   [ -n "$PY" ] || PY="$PY_FALLBACK"
@@ -285,10 +317,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.43"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.45"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.43 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.45 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -299,15 +331,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.43\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.45\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.43"; then
+  if pip_install "reelforge-claude-code==6.4.45"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.43 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.45 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.43"
+    pip_fail_incomplete "reelforge-claude-code==6.4.45"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -319,7 +351,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.43"
+PIN = "6.4.45"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -375,6 +407,10 @@ elif [ -n "$BREW" ] && [ -n "$BREW_BIN" ]; then
   echo "WARNING: the Homebrew prefix '$BREW_BIN' contains ':' or a newline, so it cannot be persisted as a PATH entry; Homebrew PATH was NOT persisted."
   note_incomplete "Homebrew prefix '$BREW_BIN' was not persisted: it contains ':' or a newline, which breaks PATH entries. Manually move/reinstall Homebrew under a path without ':' or newline, or add its tools to PATH by another means, or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
 fi
+# Compute the login shell BEFORE the profile block: the final MCP
+# registration commands are quoted for it (fish escaping differs)
+# even when the profile block below is skipped (no HOME, venv, ...).
+LOGIN_SHELL=$(basename "${SHELL:-zsh}")
 if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ] && [ -n "$SCRIPTS_PATH_OK" ]; }; }; then
   # $SHELL is the login shell even under curl|bash. Writing only
   # ~/.zprofile silently failed bash/fish users: success printed,
@@ -667,11 +703,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.43" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.43 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.43; rerun the installer once 6.4.43 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.45" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.45 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.45; rerun the installer once 6.4.45 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.43)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.45)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -685,7 +721,14 @@ echo "CLI installed. One more step: the pip package does NOT include the Claude 
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
 echo "then:                 /plugin install reelforge-claude-code@reelforge"
 echo "(Plugin commands are namespaced: /reelforge-claude-code:doctor.)"
-EXPECTED_SQ="'$(printf '%s' "$EXPECTED" | sed "s/'/'\\\\''/g")'"
+# Quote for the LOGIN shell the user will paste into: fish single
+# quotes escape only \' and \\ (the POSIX '\'' form is wrong
+# there and breaks on an apostrophe in the path).
+if [ "$LOGIN_SHELL" = "fish" ]; then
+  EXPECTED_SQ="'$(printf '%s' "$EXPECTED" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")'"
+else
+  EXPECTED_SQ="'$(printf '%s' "$EXPECTED" | sed "s/'/'\\\\''/g")'"
+fi
 echo "Codex Desktop (no plugin): in your own project, register the MCP server globally with:"
 echo "  codex mcp add reelforge -- $EXPECTED_SQ mcp"
 echo "(Absolute path on purpose: a GUI/launchd-launched app does not inherit your"

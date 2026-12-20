@@ -123,6 +123,15 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     text = str(path)
     if not text.strip():
         raise ValueError(f"{label} must not be empty")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        # Lone surrogate (forged JSON/API): the Windows component
+        # check encoded utf-16-le and leaked a raw
+        # UnicodeEncodeError instead of a named ValueError.
+        raise ValueError(
+            f"{label} must be encodable text (no lone surrogates): "
+            f"{text!r}") from error
     if any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
         # A newline/ESC in a path breaks the FFmpeg filtergraph parse
         # (subtitles=/tmp/a<LF>b.ass) and smuggles terminal escapes.
@@ -1072,6 +1081,27 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
         if count > MAX_WORDS:
             raise ValueError(
                 f"too many words: >{MAX_WORDS} (cap {MAX_WORDS})")
+        if word.end == word.start:
+            # Zero-duration word (Whisper emits them): the piece
+            # scan below needs end > start, so it vanished silently
+            # even inside kept footage. Keep it as a 10ms piece
+            # [t, t+0.01] clamped inside its segment (shifted back
+            # at the segment end, whole segment when it is shorter
+            # than 10ms); outside every segment it is cut, as before.
+            index = bisect.bisect_right(starts, word.start) - 1
+            if index >= 0 and word.start <= ordered[index].end:
+                segment = ordered[index]
+                if segment.duration <= 0.01:
+                    piece = (offsets[index],
+                             offsets[index] + segment.duration)
+                else:
+                    local = min(word.start - segment.start,
+                                segment.duration - 0.01)
+                    piece = (offsets[index] + local,
+                             offsets[index] + local + 0.01)
+                remapped.append(Word(word.text, round(piece[0], 3),
+                                     round(piece[1], 3)))
+            continue
         # Clamp at segment edges: a word that starts in kept footage
         # and ends inside a removed pause is still heard (partly), so
         # it keeps its caption clipped to the segment instead of
@@ -1172,20 +1202,51 @@ def _check_seconds(seconds: float) -> float:
     return value
 
 
-def srt_timestamp(seconds: float) -> str:
-    milliseconds = int(round(_check_seconds(seconds) * 1000))
+def _format_srt_ms(milliseconds: int) -> str:
     hours, milliseconds = divmod(milliseconds, 3_600_000)
     minutes, milliseconds = divmod(milliseconds, 60_000)
     secs, milliseconds = divmod(milliseconds, 1000)
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{milliseconds:03d}"
 
 
-def ass_timestamp(seconds: float) -> str:
-    centiseconds = int(round(_check_seconds(seconds) * 100))
+def srt_timestamp(seconds: float) -> str:
+    return _format_srt_ms(int(round(_check_seconds(seconds) * 1000)))
+
+
+def _srt_time_range(start: float, end: float) -> tuple[str, str]:
+    """Formatted (start, end) with end strictly after start.
+
+    Round-half-even can collapse a real interval onto one tick
+    (0.0155-0.0165s both round to 16ms; ASS 0.015-0.020s both to
+    2cs): a cue whose formatted end equals its start never renders.
+    Bump the formatted end by one tick instead of emitting an
+    invisible cue."""
+    start_ms = int(round(_check_seconds(start) * 1000))
+    end_ms = int(round(_check_seconds(end) * 1000))
+    if end_ms <= start_ms:
+        end_ms = start_ms + 1
+    return _format_srt_ms(start_ms), _format_srt_ms(end_ms)
+
+
+def _format_ass_cs(centiseconds: int) -> str:
     hours, centiseconds = divmod(centiseconds, 360_000)
     minutes, centiseconds = divmod(centiseconds, 6_000)
     secs, centiseconds = divmod(centiseconds, 100)
     return f"{hours}:{minutes:02d}:{secs:02d}.{centiseconds:02d}"
+
+
+def ass_timestamp(seconds: float) -> str:
+    return _format_ass_cs(int(round(_check_seconds(seconds) * 100)))
+
+
+def _ass_time_range(start: float, end: float) -> tuple[str, str]:
+    """Formatted (start, end) with end at least 1cs after start;
+    see _srt_time_range for the round-half-even collapse."""
+    start_cs = int(round(_check_seconds(start) * 100))
+    end_cs = int(round(_check_seconds(end) * 100))
+    if end_cs <= start_cs:
+        end_cs = start_cs + 1
+    return _format_ass_cs(start_cs), _format_ass_cs(end_cs)
 
 
 def _require_encodable(text: str, label: str = "text") -> str:
@@ -1225,9 +1286,9 @@ def to_srt(words: Iterable[Word], **grouping: Any) -> str:
             # Overlapping Whisper timings: clamp like ASS so cues
             # never stack on screen at once.
             end = min(end, max(groups[index][0].start, start + 0.001))
+        start_text, end_text = _srt_time_range(start, end)
         blocks.append(
-            f"{index}\n{srt_timestamp(start)} --> "
-            f"{srt_timestamp(end)}\n"
+            f"{index}\n{start_text} --> {end_text}\n"
             + " ".join(_escape_srt(word.text) for word in group)
         )
     return "\n\n".join(blocks) + "\n"
@@ -1319,7 +1380,7 @@ def _fit_fs(text: str, base: int, avail_px: float,
 
 def _caption_event_text(group: list[Word], active_index: int | None, *,
                         primary: str, accent: str, size: int,
-                        width: int) -> str:
+                        width: int, height: int = 1920) -> str:
     """One caption event's text, shrunk/wrapped to stay on canvas.
 
     WrapStyle 2 never wraps and the style font is fixed, so a single
@@ -1370,6 +1431,23 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
             line_units += added
     if line or not lines:
         lines.append(line)
+    # Line cap by canvas height, like kinetic/title: a 1000-char
+    # token hard-broke into 16 fs18 lines climbing over the face,
+    # and 500 chars on 320x240 made 42. A caption block anchored
+    # above the bottom safe zone gets at most ~1 line per 320px of
+    # height (6 at 1920, floor 4 so small canvases keep normal
+    # 2-4 line cards); beyond that the transcript token is not a
+    # caption, so refuse naming the longest word.
+    max_lines = max(4, height // 320)
+    if len(lines) > max_lines:
+        longest = max(texts, key=len)
+        raise ValueError(
+            f"caption wraps to {len(lines)} lines on a "
+            f"{width}x{height} canvas (max {max_lines} fit above "
+            f"the bottom safe zone); longest word "
+            f"{longest[:60]!r} ({len(longest)} chars) — shorten "
+            "or split it instead of rendering a wall of text "
+            "over the picture")
     return "{\\fs18}" + "\\N".join(lines)
 
 def to_ass(
@@ -1424,12 +1502,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 end = max(active.end, active.start + 0.01)
                 text = _caption_event_text(
                     group, index, primary=primary, accent=accent,
-                    size=size, width=width)
+                    size=size, width=width, height=height)
                 raw.append((active.start, end, text))
         else:
             text = _caption_event_text(
                 group, None, primary=primary, accent=accent,
-                size=size, width=width)
+                size=size, width=width, height=height)
             end = max(max(w.end for w in group), group[0].start + 0.01)
             raw.append((group[0].start, end, text))
     events = []
@@ -1446,9 +1524,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if i + 1 < len(raw):
             nxt = raw[i + 1][0]
             end = min(end, max(nxt, start + 0.01))
+        start_text, end_text = _ass_time_range(start, end)
         events.append(
             "Dialogue: 0,"
-            f"{ass_timestamp(start)},{ass_timestamp(end)},"
+            f"{start_text},{end_text},"
             f"ReelForge,,0,0,0,,{text}")
     return header + "\n".join(events) + "\n"
 
@@ -1733,8 +1812,13 @@ def to_title_ass(
     subtitle_y = title_y + sum(math.ceil(fs * 1.2) for fs in title_fs) + 24
     # Refuse a block that cannot fit above the brand/safe zone
     # instead of rendering overlapped text.
+    # Invisible-only subtitle/brand (e.g. U+200B) used to emit an
+    # empty Dialogue and reserve layout lines for nothing: treat
+    # them as absent, event and block math alike.
+    subtitle_visible = has_visible_text(subtitle)
+    brand_visible = has_visible_text(brand)
     _sub_lines = 0
-    if subtitle:
+    if subtitle_visible:
         _cur = ""
         for _w in subtitle.split():
             if _cur and len(_cur) + 1 + len(_w) > 38:
@@ -1756,6 +1840,7 @@ def to_title_ass(
     # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
     # at 1920 tall (scaled with the canvas), never inside the UI band.
     brand_margin_v = max(int(height * 0.22) + 1, int(460 * height / 1920))
+    _title_start, _title_end = _ass_time_range(0, duration)
     lines = [
         "[Script Info]",
         "Title: ReelForge title",
@@ -1779,20 +1864,20 @@ def to_title_ass(
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-        f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},Title,,0,0,0,,"
+        f"Dialogue: 0,{_title_start},{_title_end},Title,,0,0,0,,"
         + title_text,
     ]
-    if subtitle:
+    if subtitle_visible:
         lines.append(
-            f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
+            f"Dialogue: 0,{_title_start},{_title_end},"
             "Subtitle,,0,0,0,," + _wrap_ass_lines(
                 subtitle, max_chars=38, max_lines=4,
                 label="title subtitle", base_fs=subtitle_fs,
                 avail_px=width - 120)
         )
-    if brand:
+    if brand_visible:
         lines.append(
-            f"Dialogue: 0,{ass_timestamp(0)},{ass_timestamp(duration)},"
+            f"Dialogue: 0,{_title_start},{_title_end},"
             "Brand,,0,0,0,," + _wrap_ass_lines(
                 brand.upper(), max_chars=44, max_lines=2,
                 label="title brand", base_fs=brand_fs,

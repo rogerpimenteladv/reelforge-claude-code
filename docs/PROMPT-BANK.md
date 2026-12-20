@@ -265,7 +265,7 @@ Renderize duas versões mudando só uma variável (max-gap ou estilo de legenda)
 _Setup guiado com winget ou brew_
 
 ```text
-Me guie pela instalação no meu sistema. Primeiro, só verificações manuais, sem instalar nada: rode git --version, python --version (no Windows, tente também py --version), ffmpeg -version e, se o ReelForge já estiver instalado, reelforge doctor; me diga o que falta e o que cada comando mostrou. Não rode install.ps1 nem install.sh nessa etapa de check — o instalador instala de verdade, ele não é um modo de verificação. Só depois do meu ok explícito, rode o instalador do meu sistema (install.ps1 no Windows, install.sh no Mac). No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
+Me guie pela instalação no meu sistema. Primeiro, só verificações manuais, sem instalar nada: rode git --version, py --version (Windows) ou python3 --version (Mac), ffmpeg -version e, se o ReelForge já estiver instalado, reelforge doctor; me diga o que falta e o que cada comando mostrou. Não rode install.ps1 nem install.sh nessa etapa de check — o instalador instala de verdade, ele não é um modo de verificação. Só depois do meu ok explícito, rode o instalador do meu sistema (install.ps1 no Windows, install.sh no Mac). No fim, doctor verde e lembrete de reabrir o app (Claude Code ou Codex Desktop).
 ```
 
 ### Pasta com espaços e acentos (`pasta-com-espacos`)

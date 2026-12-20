@@ -12,6 +12,7 @@ import os
 import secrets
 from contextlib import contextmanager
 import shutil
+import stat
 import sys
 import subprocess
 from pathlib import Path
@@ -160,6 +161,48 @@ def probe(path: str | Path) -> dict[str, Any]:
     def _codec(value: object) -> str | None:
         return value if isinstance(value, str) and value else None
 
+    def _sample_aspect_ratio(value: object) -> float:
+        # ffprobe reports "4:3" / "N/A". Anamorphic sources must
+        # expose SAR: tracking plans crops in display space and
+        # the render graph stretches iw*sar, so hiding it cropped
+        # against the coded width. Absent/invalid means square
+        # pixels; an implausible ratio is refused naming the field
+        # (forged probe JSON), like giant dimensions.
+        if value is None or isinstance(value, bool):
+            return 1.0
+        ratio = None
+        if isinstance(value, (int, float)):
+            ratio = finite_float(value,
+                                 field="video.sample_aspect_ratio")
+        elif isinstance(value, str):
+            text = value.strip()
+            if text in ("", "N/A", "0:1", "1:1"):
+                return 1.0
+            parts = text.replace("/", ":").split(":")
+            if len(parts) == 2 and all(
+                    part.strip().isascii()
+                    and part.strip().isdigit() for part in parts):
+                if any(len(part.strip().lstrip("0")) > 7
+                       for part in parts):
+                    # >4300 digits made int() raise Python's raw
+                    # conversion-limit error; name the field.
+                    raise ValueError(
+                        "video.sample_aspect_ratio components must "
+                        f"be plausible: {value!r}")
+                numerator, denominator = (int(part) for part in parts)
+                if numerator > 0 and denominator > 0:
+                    ratio = numerator / denominator
+        if ratio is None:
+            return 1.0
+        if not 1 / 16 <= ratio <= 16:
+            # Floor mirrors the ceiling: 1:2000000 rounded to 0.0,
+            # which tracking then refused -- probe must not emit a
+            # SAR its own pipeline rejects.
+            raise ValueError(
+                "video.sample_aspect_ratio must be within "
+                f"[1/16, 16]: {value!r}")
+        return round(ratio, 6)
+
     format_duration = _seconds(fmt.get("duration"), "format.duration")
     # Segment/EDL checks must use the VIDEO stream duration: a file
     # whose audio track runs longer than the picture would otherwise
@@ -226,6 +269,8 @@ def probe(path: str | Path) -> dict[str, Any]:
         "audio_duration": round(audio_duration, 3),
         "width": _dimension(video.get("width"), "video.width"),
         "height": _dimension(video.get("height"), "video.height"),
+        "sample_aspect_ratio": _sample_aspect_ratio(
+            video.get("sample_aspect_ratio")),
         "video_codec": _codec(video.get("codec_name")),
         "audio_codec": _codec(audio.get("codec_name")),
         "has_audio": bool(audio),
@@ -636,12 +681,25 @@ def atomic_media_output(output: str | Path, verify=None):
     """
     target = Path(output)
     validate_windows_output_path(target, label="media output")
-    if target.exists() and not target.is_file():
-        # Fail before the render, not after it (os.replace onto a
-        # directory only fails once the whole encode is done).
-        raise ValueError(
-            f"media output exists and is not a regular file: {target}; "
-            "choose another output path")
+
+    def _refuse_non_regular() -> None:
+        # lstat, not exists/is_file: a symlink to a regular file
+        # passed is_file() and os.replace silently destroyed the
+        # link itself. Refuse any non-regular existing output by
+        # name, like atomic_write_text.
+        try:
+            existing = target.lstat()
+        except OSError:
+            return
+        if not stat.S_ISREG(existing.st_mode):
+            raise ValueError(
+                f"media output {target} exists and is not a "
+                "regular file (symlink/FIFO/device/directory); "
+                "remove it first instead of replacing it silently")
+
+    # Fail before the render, not after it (os.replace onto a
+    # directory only fails once the whole encode is done).
+    _refuse_non_regular()
     target.parent.mkdir(parents=True, exist_ok=True)
     # Render inside a private 0700 subdir of the target's parent: a
     # predictable temp sibling in a shared directory could be swapped
@@ -665,6 +723,9 @@ def atomic_media_output(output: str | Path, verify=None):
         # copying a 0444 target mode onto the temp first made the
         # render itself unwritable, and setuid/setgid bits must
         # never carry over to a fresh render.
+        # A symlink/FIFO planted during the render must not be
+        # silently replaced either (checked again at replace time).
+        _refuse_non_regular()
         try:
             if target.is_file():
                 os.chmod(tmp, target.stat().st_mode & 0o777)

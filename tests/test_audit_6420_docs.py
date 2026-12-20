@@ -39,9 +39,12 @@ class Docs6420(unittest.TestCase):
 
     def test_unittest_discover_documented_no_bare(self):
         for name in ("README.md", "README.pt-BR.md", "CLAUDE.md"):
-            self.assertIn("python -m unittest discover -s tests",
+            # v6.4.45: python3 (Mac) / py (Windows), never bare python.
+            self.assertIn("python3 -m unittest discover -s tests",
                           read(name), name)
-        bare = re.compile(r"python -m unittest(?!\s+discover)")
+            self.assertIn("py -m unittest discover -s tests",
+                          read(name), name)
+        bare = re.compile(r"(?<!py )(?<!python3 )python -m unittest(?!\s+discover)")
         for name in SCOPE:
             self.assertIsNone(bare.search(read(name)),
                               f"bare 'python -m unittest' in {name}")

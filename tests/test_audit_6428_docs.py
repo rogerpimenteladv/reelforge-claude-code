@@ -22,7 +22,9 @@ class TestMacBrewQualified(unittest.TestCase):
         for rel in ("README.md", "docs/FLOW.md", "CLAUDE.md"):
             t = flat(rel)
             self.assertIn("only needed if usable Git", t, rel)
-            self.assertIn("on a clean Mac both are missing", t, rel)
+            # v6.4.45: antecedent explicit (was ambiguous "both")
+            self.assertIn("on a clean Mac Python 3.11+ and FFmpeg "
+                          "are missing", t, rel)
             self.assertIn("https://brew.sh", t, rel)
             self.assertIn("does not install Homebrew itself", t, rel)
             self.assertIn("Command Line Tools", t, rel)

@@ -45,7 +45,7 @@ RF_VERSION=$("$REELFORGE" --version)
 if [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
   echo "reelforge version skew: '$REELFORGE' reports $RF_VERSION but this clone is $CLONE_VERSION."
   if [ "$REELFORGE" = ".venv/bin/reelforge" ]; then
-    echo "Reinstall into that venv: source .venv/bin/activate && ./install.sh  (or .venv/bin/python -m pip install -e .) -- plain ./install.sh without the venv active installs elsewhere and this script keeps preferring .venv."
+    echo "Reinstall into that venv: .venv/bin/python -m pip install -e . -- ./install.sh does not fix this venv's skew (without the venv active it installs the pinned package elsewhere, and with it active it ends INCOMPLETE), and this script keeps preferring .venv."
   else
     echo "Reinstall it (./install.sh) so the smoke tests this code."
   fi
@@ -64,6 +64,9 @@ mkdir -p input work output
 # A symlinked smoke output (extracted zip, prepared clone) would make
 # ffmpeg -y / the render truncate the LINK TARGET: remove the link
 # itself (never its target) before writing any of them.
+if [ -f "output/example-final.mp4" ]; then
+  echo "WARNING: output/example-final.mp4 already exists and will be overwritten by this smoke render."
+fi
 for smoke_out in work/example.mp4 work/example-edl.json work/example-captions.ass output/example-final.mp4; do
   if [ -L "$smoke_out" ]; then
     echo "WARNING: $smoke_out is a symlink; removing the link (not its target) before the smoke render."
@@ -84,9 +87,6 @@ ffmpeg -hide_banner -y \
   -f lavfi -i "sine=frequency=220:duration=8" \
   -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest \
   "work/example.mp4"
-if [ -s "output/example-final.mp4" ]; then
-  echo "WARNING: output/example-final.mp4 already exists and will be overwritten by this smoke render."
-fi
 
 "$REELFORGE" probe "work/example.mp4"
 "$REELFORGE" plan "examples/transcript.json" --source "work/example.mp4" -o "work/example-edl.json"

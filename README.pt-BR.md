@@ -15,7 +15,7 @@ arquivo que você lê, compara e versiona no Git.
 [Read in English](README.md) ·
 **[Dashboard interativo](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
 [Guia do Studio](docs/STUDIO.md) · [Benchmark](docs/BENCHMARK.md) · [Biblioteca de cenas](docs/SCENE-LIBRARY.md) · [Banco de prompts](docs/PROMPT-BANK.md) · [Comparação honesta](docs/COMPARISON.md) ·
-[Brainstorm](docs/BRAINSTORM.md) · [Fluxo completo](docs/FLOW.md) · [Ecossistema](docs/ECOSYSTEM.md) · [Cinema](docs/CINEMA.md)
+[Brainstorm](docs/BRAINSTORM.md) · [Fluxo completo](docs/FLOW.md) · [Ecossistema](docs/ECOSYSTEM.md) · [Cinema](docs/CINEMA.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Tracking-áudio](docs/TRACKING-AUDIO.md) · [Guia Windows](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="Pipeline do ReelForge" width="100%"></p>
 
@@ -117,7 +117,9 @@ Sequência completa: [docs/FLOW.md](docs/FLOW.md).
 No Claude Code Desktop, inicie um modo pelo comando slash abaixo.
 No Codex Desktop não há slash commands do ReelForge: escolha o modo
 no chat e descreva — o `AGENTS.md` carrega os mesmos 3 modos/regras
-e o `.codex/config.toml` registra o servidor MCP.
+e, neste clone, o `.codex/config.toml` registra o servidor MCP
+(no seu projeto próprio não há `.codex/config.toml` — registre o
+servidor MCP globalmente, ver rota B em docs/FLOW.md).
 
 1. **Referência + narração** — envie vídeo(s) de referência, texto da
    narração e amostra de voz (consentimento); o agente constrói
@@ -231,7 +233,8 @@ ponto: **a timeline é código.**
 - **Nativo para Claude Code e Codex Desktop** — no Claude Code, o
   plugin carrega 15 comandos, 6 skills, 6 agentes, hook de QA e MCP
   com 9 ferramentas; no Codex, o `AGENTS.md` (mesmos 3 modos e
-  regras) + MCP via `.codex/config.toml` — comandos/skills/agentes/
+  regras) + MCP (via `.codex/config.toml` neste clone, ou registro
+  global do MCP no seu projeto próprio) — comandos/skills/agentes/
   hook são componentes do plugin do Claude Code.
 - **Primeira interação em 3 modos** — (1) referência + narração + clone
   de voz com consentimento, (2) editar com referência, (3) editar do
@@ -427,13 +430,13 @@ scripts/macos/        Render de exemplo no Mac (bash)
 install.ps1 / .sh     Setup de um comando Windows (winget) / Mac (brew)
 examples/             Transcrição, projeto e studio plan de exemplo
 docs/                 Dashboard + FLOW, ECOSYSTEM, STUDIO, VOICE, arquitetura, roadmap e mais
-tests/                Testes unitários (PYTHONPATH=src python -m unittest discover -s tests;
-                      PowerShell: $env:PYTHONPATH='src'; python -m unittest discover -s tests)
+tests/                Testes unitários (PYTHONPATH=src python3 -m unittest discover -s tests;
+                      PowerShell: $env:PYTHONPATH='src'; py -m unittest discover -s tests)
 ```
 
 ## Status honesto
 
-O ReelForge está na **v6.4.43**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1137 testes passando.
+O ReelForge está na **v6.4.45**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1220 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

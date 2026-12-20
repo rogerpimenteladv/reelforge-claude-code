@@ -25,7 +25,30 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+# Resolve a symlinked invocation before deriving the root: a link
+# or stray copy outside the clone would create .venv / pip-install
+# editable into another tree (or die with a raw path error).
+$scriptPath = $PSCommandPath
+if ($scriptPath) {
+    # Loop: a link -> link -> clone chain must resolve fully.
+    for ($hop = 0; $hop -lt 40; $hop++) {
+        $scriptItem = Get-Item -LiteralPath $scriptPath -Force
+        if (-not ($scriptItem.LinkType -and $scriptItem.Target)) { break }
+        $target = @($scriptItem.Target)[0]
+        if (-not [System.IO.Path]::IsPathRooted($target)) {
+            $target = Join-Path (Split-Path -Parent $scriptPath) $target
+        }
+        $scriptPath = $target
+    }
+    $scriptDir = Split-Path -Parent $scriptPath
+} else {
+    $scriptDir = $PSScriptRoot
+}
+$RepoRoot = Resolve-Path -LiteralPath (Join-Path $scriptDir "..\..")
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "pyproject.toml")) -or
+    -not (Test-Path -LiteralPath (Join-Path $RepoRoot "install.ps1"))) {
+    throw "Setup-ReelForge: pyproject.toml/install.ps1 not found under $RepoRoot - run it from a ReelForge clone (scripts\windows\Setup-ReelForge.ps1), not via a stray copy or broken symlink."
+}
 
 # Refuse to run inside the Claude Code plugin cache: an editable
 # install + .venv there is wiped/replaced on plugin updates and the
@@ -85,7 +108,24 @@ function Test-VenvPython($exe) {
         return ($LASTEXITCODE -eq 0)
     } catch { return $false } finally { $ErrorActionPreference = $prev }
 }
-function Get-RealPython {
+function Test-StorePython($exe) {
+    # A real Microsoft Store Python runs, but its user site is
+    # redirected under LocalCache\local-packages: pip --user puts
+    # reelforge.exe outside the nt_user Scripts dir this installer
+    # persists on PATH, leaving a phantom PATH entry. Never treat
+    # it as a permanent install; winget/python.org Python instead.
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $exe -c "import sys; p=(sys.executable+'|'+sys.base_prefix).lower().replace('/','\\'); raise SystemExit(0 if '\\microsoft\\windowsapps\\' in p else 1)" 2>$null
+        return ($LASTEXITCODE -eq 0)
+} catch {
+        return $false
+} finally {
+        $ErrorActionPreference = $prev
+}
+}
+    function Get-RealPython {
     # Collect EVERY candidate (py launcher + every python on PATH)
     # before choosing: returning the launcher's 3.13/3.14 first used
     # to skip a permanent 3.12/3.11 that only exists on PATH, forcing
@@ -119,6 +159,10 @@ function Get-RealPython {
             if ($LASTEXITCODE -eq 0 -and $out) { $version = "$out".Trim() }
         } catch { } finally { $ErrorActionPreference = $prev }
         if (-not $version) { continue }
+        if (Test-StorePython $candidate) {
+            Write-Host "Skipping Microsoft Store Python ($candidate): its redirected user site would leave a phantom PATH entry. Install Python 3.12 via winget or python.org for a permanent install." -ForegroundColor Yellow
+            continue
+        }
         if ((Test-VenvPython $candidate) -or (Test-CondaPython $candidate)) {
             if (-not $fallback) { $fallback = $candidate }
             continue
@@ -515,7 +559,7 @@ if (-not $Install) {
         Write-Host "[session] $tool resolves only via this session's PATH, not the persisted Machine/User PATH; new terminals/apps will not find it. Add its directory to your user PATH." -ForegroundColor Yellow
     }
     if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $condaOk -and $sessionOnly.Count -eq 0) {
-        Write-Host "`nEverything ReelForge needs is installed."
+        Write-Host "`nEverything ReelForge needs is installed (CLI/engine check only: this script does not install or verify the Claude Code plugin, so the namespaced /reelforge-claude-code:* commands and the QA hook exist only after /plugin marketplace add rogerpimenteladv/reelforge-claude-code and /plugin install reelforge-claude-code@reelforge inside Claude Code)."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
     }
@@ -730,9 +774,12 @@ try {
 Write-Host "`nDone. The CLI lives in .venv\Scripts\reelforge.exe; the plugin commands call plain 'reelforge',"
 Write-Host "so either add .venv\Scripts to your PATH or also run install.ps1 (pip --user + persistent PATH)."
 Write-Host "Close and reopen Claude Code Desktop and open this folder. Inside this clone the"
-Write-Host "short form works: /edit-video. For the ReelForge check use the namespaced"
-Write-Host "/reelforge-claude-code:doctor (plain /doctor is Claude Code's built-in diagnostic,"
-Write-Host "NOT ReelForge), and /reelforge-claude-code:onboard for first-run onboarding."
+Write-Host "short form works: /edit-video (plain /doctor is Claude Code's built-in diagnostic,"
+Write-Host "NOT ReelForge; in clone-only mode run '.venv\Scripts\reelforge.exe doctor' instead)."
+Write-Host "The namespaced commands and the QA hook are plugin components this script does"
+Write-Host "NOT install: inside Claude Code run /plugin marketplace add rogerpimenteladv/reelforge-claude-code"
+Write-Host "then /plugin install reelforge-claude-code@reelforge, and only then"
+Write-Host "/reelforge-claude-code:doctor and /reelforge-claude-code:onboard exist."
 if ($doctorExit -ne 0) {
     $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun '.venv\Scripts\reelforge.exe doctor'."
 }

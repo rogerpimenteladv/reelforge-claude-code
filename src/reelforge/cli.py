@@ -489,11 +489,13 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     # Every filter the builders emit, not just the headline ones:
     # grades need eq/colorbalance/hue/unsharp/gblur, framing needs
     # setsar/format/fps/setpts, audio chains need aresample/asetpts/
-    # volume/anull and the synth SFX need sine/anoisesrc/bandpass/
+    # volume/anull/null and the synth SFX need sine/anoisesrc/bandpass/
     # highpass/afade. A build missing one of these passed doctor
     # and then failed mid-render with "No such filter".
     capabilities = {"libx264": False, "aac": False, "png": False,
                     "mjpeg": False, "pcm_s16le": False, "libass": False,
+                    "libwebp": False, "libmp3lame": False,
+                    "flac": False, "libvorbis": False, "null": False,
                     "gradients": False, "loudnorm": False,
                     "sidechaincompress": False, "drawtext": False,
                     "subtitles": False, "xfade": False, "overlay": False,
@@ -522,10 +524,12 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                 filter_names.add(parts[1])
         capabilities["libx264"] = rc_enc == 0 and bool(
             re.search(r"(?m)^\s*\S+\s+libx264\s", encoders))
-        for _enc in ("aac", "png", "mjpeg", "pcm_s16le"):
-            # Preview PNG, approval JPG and WAV extract/join need
-            # these encoders; libx264+aac alone passed doctor and
-            # then failed mid-command.
+        for _enc in ("aac", "png", "mjpeg", "pcm_s16le",
+                     "libwebp", "libmp3lame", "flac", "libvorbis"):
+            # Preview PNG/WebP, approval JPG, WAV extract/join and
+            # the .mp3/.flac/.ogg audio outputs the CLI accepts
+            # need these encoders; libx264+aac alone passed doctor
+            # and then failed mid-command.
             capabilities[_enc] = rc_enc == 0 and bool(
                 re.search(rf"(?m)^\s*\S+\s+{_enc}\s", encoders))
         capabilities["libass"] = (
@@ -539,7 +543,7 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                      "aresample", "asetpts", "bandpass",
                      "colorbalance", "eq", "format", "fps", "gblur",
                      "highpass", "hue", "setpts", "setsar", "sine",
-                     "unsharp", "volume"):
+                     "unsharp", "volume", "null"):
             capabilities[name] = rc_fil == 0 and name in filter_names
     checks["capabilities"] = capabilities
     # Only a probed FFmpeg can be missing capabilities: a present but
@@ -1466,6 +1470,10 @@ def cmd_tracking(args: argparse.Namespace) -> int:
         # agree with the coded dimensions above): dropping it there
         # cropped rotated phone video against the wrong axes.
         rotation=(info.get("rotation") if args.source else None),
+        # Anamorphic source: crop in display space (coded width
+        # stretched by SAR), like rotation swaps the axes.
+        sample_aspect_ratio=(info.get("sample_aspect_ratio")
+                             if args.source else None),
         duration=(_video_duration(info) or None) if args.source else None)
     if args.action == "plan":
         if args.dry_run:

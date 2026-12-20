@@ -90,8 +90,15 @@ def _validate_catalog_asset(asset: Any) -> Any:
             f"b-roll catalog entry must be an object with 'path' and "
             f"'license' fields: {asset!r}; regenerate it with "
             "`reelforge broll scan`")
-    for field in ("path", "license"):
+    for field, cap in (("path", 4096), ("license", 2000)):
         value = asset.get(field)
+        if isinstance(value, str) and len(value) > cap:
+            # scan caps sidecar license at 2000; a forged catalog
+            # copied a 1 MiB license into every match/plan.
+            raise ValueError(
+                f"b-roll catalog entry field '{field}' too long "
+                f"({len(value)} chars, cap {cap}); regenerate it "
+                "with `reelforge broll scan`")
         if not isinstance(value, str) or not value.strip():
             raise ValueError(
                 f"b-roll catalog entry field '{field}' must be a "
@@ -316,7 +323,15 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
             continue
         overlap = {t for t in tokens if t in wanted}
         if overlap:
-            scored.append({**asset, "score": len(overlap), "matched": sorted(overlap)})
+            # Whitelist: forged extra fields (giant blobs) must not
+            # ride verbatim into matches/plans; scan emits exactly
+            # these keys (+ optional sidecar_error).
+            scored.append({
+                **{key: asset[key] for key in
+                   ("path", "kind", "title", "tags", "license",
+                    "source", "credit", "tokens", "sidecar_error")
+                   if key in asset},
+                "score": len(overlap), "matched": sorted(overlap)})
             if len(scored) > max(limit * 4, 1024):
                 # Top-k pruning: never materialize a scored copy of
                 # the whole catalog just to keep `limit` rows.

@@ -119,7 +119,7 @@ def search_scenes(term: str) -> list[dict[str, Any]]:
     if len(term) > 200:
         raise ValueError(
             f"scene search term too long: {len(term)} chars (cap 200)")
-    needle = _fold(term)
+    needle = _fold(term.strip())
     if not needle.strip():
         # A term of only combining marks folds to "" and "" in
         # anything is True: it returned the whole library.

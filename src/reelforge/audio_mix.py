@@ -77,14 +77,20 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
         _number("scene start", scene["start"], 0, 7 * 24 * 3600)
         if isinstance(scene["index"], bool) \
                 or not isinstance(scene["index"], int) \
-                or scene["index"] < 0:
+                or not 0 <= scene["index"] < 10_000:
             raise ValueError(
-                f"studio scene index must be an integer >= 0: "
-                f"{scene['index']!r}")
+                "studio scene index must be an integer in "
+                f"[0, 10000): {scene['index']!r}")
         if "sfx" in scene and scene["sfx"] is not None \
                 and not isinstance(scene["sfx"], str):
             raise ValueError(
                 f"studio scene sfx must be a string: {scene['sfx']!r}")
+        if isinstance(scene.get("sfx"), str) and len(scene["sfx"]) > 200:
+            # Copied verbatim into the cue label: a forged 1 MiB
+            # sfx rode into the cue sheet unbounded.
+            raise ValueError(
+                "studio scene sfx too long "
+                f"({len(scene['sfx'])} chars, cap 200)")
         label = str(scene.get("sfx") or "").lower()
         for needle, kind in mapping:
             # Whole-token match: "popular" is not a pop and
@@ -153,7 +159,11 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             _safe(cue["path"])  # reject URL/protocol/UNC cue paths early
         at = _number("cue at", cue.get("at"), 0, 7 * 24 * 3600)
         _number("cue gain", cue.get("gain", 0.8), 0, 4)
-        if duration is not None and at >= duration:
+        if duration is not None and (
+                at >= duration
+                or round(at * 1000) >= round(duration * 1000)):
+            # at=9.9999/duration=10 passed, then adelay rounded to
+            # exactly the end: an inaudible cue reported as placed.
             raise ValueError(
                 f"SFX cue at {at}s is beyond the video duration {duration}s")
     from .core import validate_local_path

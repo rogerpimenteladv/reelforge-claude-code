@@ -274,7 +274,7 @@ class CliTests(unittest.TestCase):
                     cmd, 0, stdout="v1\n", stderr="")
             if "-encoders" in cmd:
                 return subprocess.CompletedProcess(
-                    cmd, 0, stdout=" V..... libx264 x\n A..... aac x\n V..... png x\n V..... mjpeg x\n A..... pcm_s16le x\n",
+                    cmd, 0, stdout=" V..... libx264 x\n A..... aac x\n V..... png x\n V..... mjpeg x\n A..... pcm_s16le x\n V..... libwebp x\n A..... libmp3lame x\n A..... flac x\n A..... libvorbis x\n",
                     stderr="")
             if "-filters" in cmd:
                 names = ("gradients loudnorm sidechaincompress drawtext "
@@ -282,7 +282,7 @@ class CliTests(unittest.TestCase):
                          "boxblur trim atrim apad scale crop pad split asplit "
                          "afade anoisesrc anull aresample asetpts bandpass "
                          "colorbalance eq format fps gblur highpass hue "
-                         "setpts setsar sine unsharp volume")
+                         "setpts setsar sine unsharp volume null")
                 return subprocess.CompletedProcess(
                     cmd, 0,
                     stdout="".join(f" ... {n} A->A x\n"

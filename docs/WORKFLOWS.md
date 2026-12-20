@@ -22,11 +22,13 @@ PostToolUse hook reminds QA after `reelforge render|batch` and `reelforge broll|
 
 ## MCP / plugins
 - MCP server: 9 tools (`reelforge mcp`), Claude Code via `.mcp.json`,
-  Codex via `.codex/config.toml`.
+  Codex via `.codex/config.toml` in this clone (global MCP
+  registration in your own project).
 - Plugin (Claude Code Desktop, Windows/Mac): marketplace.json +
   plugin.json, 15 commands, 6 skills, 6 agents, QA hook.
 - Codex Desktop (Windows/Mac): open the repo — `AGENTS.md` (3 modes
-  and rules) + MCP via `.codex/config.toml`; it does not load the
+  and rules) + MCP via `.codex/config.toml` (in your own project:
+  global MCP registration, no `.codex/config.toml`); it does not load the
   Claude plugin's commands/skills/agents/hook. In your own project,
   install the engine first — `pip install reelforge-claude-code`
   or the one-command installer — before registering the MCP server:

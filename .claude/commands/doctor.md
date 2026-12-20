@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.43): if they differ, say so plainly — commands may call
+version (6.4.45): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.43` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.45` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet, falling back further to the
 latest unpinned release), and persist PATH changes (the Windows
@@ -24,8 +24,11 @@ Also disclose: if a venv or Conda environment is active, the
 package installs into that environment instead of a permanent
 user install; on Windows the winget no-scope retry may prompt
 for administrator approval and winget source/package agreements
-are auto-accepted; on Mac Homebrew must already be installed
-(the installer does not install Homebrew, it fails without it);
+are auto-accepted; on Mac Homebrew (`brew`) is only needed if
+usable Git (via brew or Apple's Command Line Tools), Python 3.11+
+or FFmpeg is missing (the installer uses `brew` but does not install Homebrew
+itself; with everything present it completes
+without brew, and missing Git alone ends INCOMPLETE, exit 2);
 and pip is bootstrapped with ensurepip (the Python-bundled pip,
 not the latest) when absent, or upgraded unpinned when older
 than 23. The permission
@@ -54,25 +57,32 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `"<python_executable>" -m pip install "reelforge-claude-code[transcribe]==6.4.43"`,
+  `"<python_executable>" -m pip install "reelforge-claude-code[transcribe]==6.4.45"`,
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
   (PEP 668); never bare `pip`/`py -3`/`python3` (Store stub or a
   too-new Python on Windows, 3.9 on Mac). If doctor does not report
   `python_executable` (older CLI) or that interpreter is not
   3.11-3.12, do NOT improvise another Python — be honest about
-  the installer: it installs Python 3.12 only when NO Python
-  >= 3.11 exists; on a machine with only 3.13/3.14 it will use
-  that Python and [transcribe] falls back to core-only
-  INCOMPLETE, and rerunning it repeats that. The fix there is
-  installing Python 3.12 manually (with the user's consent),
-  then rerunning the installer so it can select 3.12. The
+  the installer: it installs Python 3.12 only when NO usable
+  Python >= 3.11 exists; on a machine with only a non-Store
+  3.13/3.14 (python.org/winget on Windows, Homebrew/framework
+  on Mac) it will use that Python and [transcribe] falls back
+  to core-only INCOMPLETE, and rerunning it repeats that. The
+  fix there is installing Python 3.12 manually (with the user's
+  consent), then rerunning the installer so it can select 3.12.
+  Windows exception: if the only Python >= 3.11 is the Microsoft
+  Store build, the installer skips it (its redirected user site
+  is not a permanent install) and brings Python 3.12 via winget
+  instead, so rerunning the installer there does resolve it —
+  no manual 3.12 install needed. The
   installers above already include it, falling back to the core
   package with a clear warning if the extra cannot install.
 - The QA hook needs a POSIX shell on Windows (Git Bash, bundled with
   Git for Windows); without it the hook may error — install Git or
   ignore/disable the hook, renders are unaffected. Its matcher is
-  `Bash|PowerShell`: on hosts that expose only the Bash tool the
+  `Bash|PowerShell|mcp__.*reelforge.*` (CLI and MCP renders): on hosts
+  that expose only the Bash tool the
   PowerShell alternative simply never fires.
 - The MCP server (`.mcp.json` / `.codex/config.toml`) calls plain
   `reelforge` from the app's PATH. A GUI/launchd-launched app may not

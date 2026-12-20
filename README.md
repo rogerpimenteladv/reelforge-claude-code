@@ -16,7 +16,7 @@ diff and version in Git.
 [Leia em português](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
 [Studio guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/STUDIO.md) · [Benchmark](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md) · [Scene library](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/SCENE-LIBRARY.md) · [Prompt bank](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/PROMPT-BANK.md) · [Comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) ·
-[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md) · [Complete flow](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md) · [Ecosystem](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md) · [Cinema](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/CINEMA.md)
+[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md) · [Complete flow](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md) · [Ecosystem](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md) · [Cinema](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/CINEMA.md) · [Architecture](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ARCHITECTURE.md) · [Tracking-audio](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/TRACKING-AUDIO.md) · [Windows guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
 
@@ -46,7 +46,8 @@ irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/mai
 
 Mac (checks Git — it may come with Apple's Command Line Tools — and
 installs Python 3.11+ and FFmpeg via brew if missing). Homebrew (`brew`) is only needed if usable Git (via brew or Apple's Command Line Tools), Python 3.11+ or FFmpeg is
-missing — on a clean Mac both are missing, so in practice install
+missing — on a clean Mac Python 3.11+ and FFmpeg are missing, so
+in practice install
 Homebrew first from https://brew.sh before running the installer.
 The installer uses `brew` but does not install Homebrew itself.
 Git may already come with Apple's Command Line Tools:
@@ -112,7 +113,9 @@ final video + caption pack (the `reelforge seo` pack — title,
 In Claude Code Desktop, start a mode with its slash command below.
 In Codex Desktop there are no ReelForge slash commands: pick the mode
 in chat and describe it — `AGENTS.md` carries the same 3 modes/rules
-and `.codex/config.toml` registers the MCP server.
+and, in this clone, `.codex/config.toml` registers the MCP server
+(in your own project there is no `.codex/config.toml` — register
+the MCP server globally instead, see docs/FLOW.md route B).
 
 1. **Reference + narration** — send reference video(s), narration text
    and a voice sample (consent); the agent builds to surpass the references (Claude Code subagents; in Codex, the same flow in chat via `AGENTS.md` + MCP; superiority matrix measured in the QA loop, never guaranteed) and
@@ -215,7 +218,8 @@ not like, you edit one number and re-render. That is the whole point:
 - **Claude Code + Codex native** — Claude Code Desktop loads the
   plugin (15 slash commands, 6 skills, 6 agents, QA hook, MCP);
   Codex Desktop loads `AGENTS.md` (same 3 modes and rules) plus the
-  MCP server via `.codex/config.toml` — the slash commands, skills,
+  MCP server (via `.codex/config.toml` in this clone, or a global
+  MCP registration in your own project) — the slash commands, skills,
   agents and hook are Claude Code plugin components.
 - **First interaction in 3 modes** — (1) reference + narration +
   voice clone with consent, (2) edit with reference, (3) edit from
@@ -400,13 +404,13 @@ scripts/macos/        Mac example render (bash)
 install.ps1 / .sh      Windows (winget) / Mac (brew) one-command setup
 examples/             Example transcript, project file and studio plan
 docs/                 Dashboard + FLOW, ECOSYSTEM, STUDIO, VOICE, architecture, roadmap and more
-tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s tests;
-                      PowerShell: $env:PYTHONPATH='src'; python -m unittest discover -s tests)
+tests/                Unit tests (PYTHONPATH=src python3 -m unittest discover -s tests;
+                      PowerShell: $env:PYTHONPATH='src'; py -m unittest discover -s tests)
 ```
 
 ## Honest status
 
-ReelForge is at **v6.4.43**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1137 unit tests passing.
+ReelForge is at **v6.4.45**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1220 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

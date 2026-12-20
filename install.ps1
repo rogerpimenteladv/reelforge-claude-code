@@ -163,6 +163,23 @@ $__reelforgeInstaller = {
             $ErrorActionPreference = $prev
         }
     }
+    function Test-StorePython($exe) {
+        # A real Microsoft Store Python runs, but its user site is
+        # redirected under LocalCache\local-packages: pip --user puts
+        # reelforge.exe outside the nt_user Scripts dir this installer
+        # persists on PATH, leaving a phantom PATH entry. Never treat
+        # it as a permanent install; winget/python.org Python instead.
+        $prev = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            & $exe -c "import sys; p=(sys.executable+'|'+sys.base_prefix).lower().replace('/','\\'); raise SystemExit(0 if '\\microsoft\\windowsapps\\' in p else 1)" 2>$null
+            return ($LASTEXITCODE -eq 0)
+        } catch {
+            return $false
+        } finally {
+            $ErrorActionPreference = $prev
+        }
+    }
     function Get-RealPython {
         # Collect EVERY candidate (py launcher + every python on PATH)
         # before choosing: returning the launcher's 3.13/3.14 first used
@@ -197,6 +214,10 @@ $__reelforgeInstaller = {
                 if ($LASTEXITCODE -eq 0 -and $out) { $version = "$out".Trim() }
             } catch { } finally { $ErrorActionPreference = $prev }
             if (-not $version) { continue }
+            if (Test-StorePython $candidate) {
+                Write-Host "Skipping Microsoft Store Python ($candidate): its redirected user site would leave a phantom PATH entry. Install Python 3.12 via winget or python.org for a permanent install." -ForegroundColor Yellow
+                continue
+            }
             if ((Test-VenvPython $candidate) -or (Test-CondaPython $candidate)) {
                 if (-not $fallback) { $fallback = $candidate }
                 continue
@@ -459,11 +480,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.43"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.45"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.43 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.45 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -483,9 +504,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.43"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.45"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.43 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.45 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -639,11 +660,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.43") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.43 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.43; rerun the installer once 6.4.43 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.45") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.45 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.45; rerun the installer once 6.4.45 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.43)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.45)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

@@ -33,6 +33,14 @@ SFX cues come from the studio cue sheet; whoosh/pop/hit/tick/riser/
 chime can be synthesized with FFmpeg (`reelforge mix sfx --kind pop -o pop.wav`), no sample pack needed. Final
 loudnorm -14 LUFS.
 
+Prerequisite: `assets/music.mp3` does not ship with the repo — it is
+your own licensed music file, so place it there first (create
+`assets/` if needed: `mkdir -p assets` on Mac/Linux, or
+`New-Item -ItemType Directory -Force assets` in PowerShell).
+Likewise `work/base.mp4` is your rendered base video and
+`work/studio.json` is your studio cue sheet (from `reelforge studio`);
+neither ships with the repo.
+
 ```text
 reelforge mix render --video work/base.mp4 --music assets/music.mp3 --studio work/studio.json -o output/final.mp4
 ```

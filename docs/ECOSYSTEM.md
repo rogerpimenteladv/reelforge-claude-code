@@ -3,7 +3,8 @@
 ReelForge runs inside **Claude Code Desktop and Codex Desktop, Windows
 and Mac**. Claude Code loads the plugin (15 slash commands (namespaced as `/reelforge-claude-code:<name>` when installed as a plugin), 6 skills,
 6 agents, QA hook, MCP); Codex loads `AGENTS.md` (3 modes and rules)
-+ the MCP server via `.codex/config.toml` — it does not load the
++ the MCP server (via `.codex/config.toml` in this clone, or a
+global MCP registration in your own project) — it does not load the
 Claude Code plugin components. In your own project instead of the
 clone, install the engine first — `pip install reelforge-claude-code`
 or the one-command installer — before registering the MCP server:

@@ -170,8 +170,29 @@ def main() -> int:
     if isinstance(response, dict) and response.get("is_error"):
         return 0  # failed render: no QA reminder for output that is not there
     tool_input = data.get("tool_input")
-    command = str(tool_input.get("command", "")
-                  if isinstance(tool_input, dict) else "")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    # MCP renders (a reelforge MCP tool whose name/input says render
+    # or batch) get the same reminder as CLI renders; the current
+    # MCP tools are search/plan-only, so this fires only if a render
+    # tool is added. Dry runs never fire.
+    tool_name = str(data.get("tool_name") or "")
+    if tool_name.startswith("mcp__") and "reelforge" in tool_name:
+        action = str(tool_input.get("action") or tool_input.get("command") or "")
+        if (tool_input.get("dry_run") or tool_input.get("dryRun")
+                or "--dry-run" in action):
+            return 0
+        if not re.search(r"render|batch", tool_name + " " + action,
+                         re.IGNORECASE):
+            return 0
+        cwd = str(data.get("cwd") or os.getcwd())
+        print(json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PostToolUse",
+                "additionalContext": _message(cwd),
+            }}))
+        return 0
+    command = str(tool_input.get("command", ""))
     # Per segment: a --dry-run/--help render must not mask a real render
     # later in the same compound command (and vice versa).
     segments = _split_segments(command)

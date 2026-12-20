@@ -17,7 +17,8 @@ Windows: Requires winget (App Installer from the Microsoft Store, standard
 on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first.
 Mac: Homebrew (`brew`) is only needed if usable Git (via brew or Apple's Command Line Tools), Python 3.11+ or FFmpeg is
-missing — on a clean Mac both are missing, so in practice install
+missing — on a clean Mac Python 3.11+ and FFmpeg are missing, so
+in practice install
 Homebrew first from https://brew.sh before running the installer.
 The installer uses `brew` but does not install Homebrew itself.
 Git may already come with Apple's Command Line Tools.

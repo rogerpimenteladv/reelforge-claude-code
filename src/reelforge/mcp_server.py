@@ -54,6 +54,7 @@ TOOLS = [
 
 
 MAX_TERM_CHARS = 200
+MAX_BATCH_ITEMS = 100
 MAX_LINE_CHARS = 1_000_000
 MAX_LINE_BYTES = 4 * MAX_LINE_CHARS  # UTF-8 worst case
 
@@ -154,10 +155,24 @@ def handle(request: Any) -> dict[str, Any] | list | None:
     if isinstance(request, list):
         # JSON-RPC batch (announced protocol versions predate its
         # removal): answer each, notifications get no entry.
+        # Capped: an unbounded batch (a 1MB line holds ~50k pings)
+        # amplified one line into unbounded work/output, and a
+        # nested list item recursed handle() without limit.
         if not request:
             return {"jsonrpc": "2.0", "id": None,
                     "error": {"code": -32600,
                               "message": "invalid request: empty batch"}}
+        if len(request) > MAX_BATCH_ITEMS:
+            return {"jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600,
+                              "message": "invalid request: batch too "
+                                         f"large ({len(request)} items, "
+                                         f"cap {MAX_BATCH_ITEMS})"}}
+        if any(isinstance(item, list) for item in request):
+            return {"jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600,
+                              "message": "invalid request: nested "
+                                         "batch is not allowed"}}
         responses = [handle(item) for item in request]
         return [r for r in responses if r is not None]
     if not isinstance(request, dict):
