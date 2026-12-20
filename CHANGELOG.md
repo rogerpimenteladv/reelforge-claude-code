@@ -1,5 +1,37 @@
 # Changelog
 
+## 6.4.47
+
+- Audit loop (6 parallel fronts; docs and publication clean at
+  6.4.46 -- main = release = PyPI = Pages verified live; CI #82
+  red, same known cause: hardened local workflows cannot be
+  pushed through the GitHub integration (no workflows
+  permission) while guard tests require them on the remote;
+  Publish #50 green; dependabot PRs #6/#7/#8 open). Dashboard 2:
+  print stylesheet left gold/cyan/near-white text on white
+  (badges, chips, selects invisible without background graphics);
+  scene modal canvas squashed 9:16 previews on short viewports.
+  Code 7: b-roll sub-ms slot generated a never-true enable window
+  with a success exit; callout_anchor clamped a wholly-outside
+  detection into a plausible anchor; empty/invisible caption
+  words emitted blank SRT/ASS cues; approval-sheet title carried
+  raw ESC/control chars into the HTML; short motion callout fades
+  made rings/label invisible; title-card brand reserve counted
+  one line for a two-line brand (subtitle overlap); cinema
+  palette with >3 colours passed FFmpeg but broke the player.
+  Plugin 7: PYTHONINSPECT (REPL hang), PYTHONVERBOSE and friends,
+  PY_PYTHON* and PIP_EXISTS_ACTION/PIP_NO_COMPILE now cleared and
+  disclosed in all installers; arch mismatch is INCOMPLETE
+  everywhere (installers, Setup creation and check mode) and
+  FFmpeg arch is verified (PE header on Windows, file on Mac);
+  find_brew prefers the native prefix over a Rosetta brew on
+  PATH; install.sh drops relative/empty PATH entries so a planted
+  ./python3.12 cannot execute; winget pinned to --source winget;
+  render-example warns before removing each work file; QA hook
+  suppresses interrupted Bash renders and caps its stdin read.
+  Guards tests/test_audit_6447_{code,dashboard,plugin}.py;
+  1276 tests.
+
 ## 6.4.46
 
 - Audit loop (6 parallel fronts; docs and publication clean at

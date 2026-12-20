@@ -1290,10 +1290,16 @@ def _escape_srt(text: str) -> str:
 
 def to_srt(words: Iterable[Word], **grouping: Any) -> str:
     groups = group_words(words, **grouping)
-    if not groups:
+    if not groups or any(
+            not any(has_visible_text(word.text) for word in group)
+            for group in groups):
+        # An empty/invisible-only word group emitted a blank cue
+        # with a success exit; a caption nobody can read is a
+        # broken transcript, not a caption.
         raise ValueError(
-            "cannot build SRT captions without words; the transcript "
-            "is empty or no words survive the EDL")
+            "cannot build SRT captions without visible words; the "
+            "transcript is empty, no words survive the EDL, or a "
+            "word group has no visible text")
     blocks = []
     for index, group in enumerate(groups, start=1):
         start = group[0].start
@@ -1510,10 +1516,13 @@ Style: ReelForge,{font},{size},{primary},{accent},{outline},{back},{bold},0,0,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     groups = group_words(words, **grouping)
-    if not groups:
+    if not groups or any(
+            not any(has_visible_text(word.text) for word in group)
+            for group in groups):
         raise ValueError(
-            "cannot build ASS captions without words; the transcript "
-            "is empty or no words survive the EDL")
+            "cannot build ASS captions without visible words; the "
+            "transcript is empty, no words survive the EDL, or a "
+            "word group has no visible text")
     raw: list[tuple[float, float, str]] = []
     for group in groups:
         if highlight:
@@ -1856,9 +1865,23 @@ def to_title_ass(
                 _cur = f"{_cur} {_w}".strip()
         _sub_lines += 1 if _cur else 0
     _block_bottom = subtitle_y + _sub_lines * math.ceil(subtitle_fs * 1.2)
+    # The brand wraps to up to 2 lines (44 chars, bottom-anchored):
+    # reserving one line let a 2-line brand climb into the
+    # subtitle block. Count its real wrapped lines.
+    _brand_lines = 0
+    if brand_visible:
+        _cur = ""
+        for _w in brand.upper().split():
+            if _cur and len(_cur) + 1 + len(_w) > 44:
+                _brand_lines += 1
+                _cur = _w
+            else:
+                _cur = f"{_cur} {_w}".strip()
+        _brand_lines += 1 if _cur else 0
+        _brand_lines = min(_brand_lines, 2)
     _brand_top = height - max(int(height * 0.22) + 1,
                               int(460 * height / 1920)) \
-        - math.ceil(brand_fs * 1.2)
+        - _brand_lines * math.ceil(brand_fs * 1.2)
     if _block_bottom > _brand_top:
         raise ValueError(
             f"title/subtitle block ends at {_block_bottom}px on a "

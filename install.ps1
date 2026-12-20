@@ -57,7 +57,7 @@ $__reelforgeInstaller = {
         # module in the cwd cannot hijack probes/pip/reelforge)
         # and restored to its saved value afterwards.
         $saved = @{}
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
             if (Test-Path "Env:$name") {
                 $saved[$name] = (Get-Item "Env:$name").Value
                 Remove-Item "Env:$name"
@@ -70,7 +70,7 @@ $__reelforgeInstaller = {
     }
     function Restore-InstallerPipEnv($saved) {
         if (-not $saved) { return }
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
             if ($null -eq $saved[$name]) {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
             } else {
@@ -83,7 +83,7 @@ $__reelforgeInstaller = {
         # from (a private mirror, or a stale/dead one): warn with the
         # effective value -- credentials in the URL redacted -- but do not
         # block: a deliberate corporate mirror is legitimate.
-        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONUSERBASE")) {
+        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
@@ -236,6 +236,23 @@ $__reelforgeInstaller = {
                 Bits = $bits; ArchRank = $archRank; HostArch = $hostArch }
         } catch { return $null } finally { $ErrorActionPreference = $prev }
     }
+    function Get-ExeMachine($path) {
+        # PE header machine type (0x8664 amd64, 0xAA64 arm64,
+        # 0x14c x86): an x64 ffmpeg on ARM64 Windows runs emulated
+        # and nothing else in this installer would ever say so.
+        try {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            if ($bytes.Length -lt 512 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { return $null }
+            $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
+            if ($pe -lt 0 -or $pe + 6 -gt $bytes.Length) { return $null }
+            switch ([System.BitConverter]::ToUInt16($bytes, $pe + 4)) {
+                0x8664 { return "amd64" }
+                0xAA64 { return "arm64" }
+                0x14C { return "x86" }
+                default { return $null }
+            }
+        } catch { return $null }
+    }
     function Get-RealPython {
         # Collect EVERY candidate (py launcher + every python on PATH)
         # before choosing: returning the launcher's 3.13/3.14 first used
@@ -244,6 +261,7 @@ $__reelforgeInstaller = {
         # first, then permanent 3.12, then 3.11 (the [transcribe]
         # wheel range), then the newest permanent; venv/Conda only
         # as a last resort, ranked the same way (never first-found).
+        $script:ArchMismatch = $null
         $permanent = @()
         $fallback = @()
         $seen = @{}
@@ -283,6 +301,7 @@ $__reelforgeInstaller = {
         $chosen = $pool | Sort-Object ArchRank, Rank, @{ Expression = "Version"; Descending = $true } | Select-Object -First 1
         if ($chosen.ArchRank -eq 1) {
             Write-Host "WARNING: the selected Python ($($chosen.Path), $($chosen.Machine)/$($chosen.Bits)-bit) does not match this machine's architecture ($($chosen.HostArch)): it runs via emulation, pip will install $($chosen.Machine) wheels, and native dependencies may mismatch. Prefer a native $($chosen.HostArch) Python 3.12/3.11 and rerun." -ForegroundColor Yellow
+            $script:ArchMismatch = "Python architecture $($chosen.Machine)/$($chosen.Bits)-bit does not match this machine ($($chosen.HostArch)): it runs via emulation and pip installed $($chosen.Machine) wheels; rerun with a native $($chosen.HostArch) Python 3.12/3.11."
         }
         return $chosen.Path
     }
@@ -291,7 +310,7 @@ $__reelforgeInstaller = {
             throw "winget not found, so $label cannot be installed automatically. Install 'App Installer' from the Microsoft Store (or $label manually), then rerun this installer."
         }
         # Out-Host: keep winget's stdout out of this function's return value.
-        $wingetArgs = @("install", "-e", "--id", $id,
+        $wingetArgs = @("install", "-e", "--id", $id, "--source", "winget",
             "--accept-source-agreements", "--accept-package-agreements")
         if ($scope) { $wingetArgs += @("--scope", $scope) }
         winget @wingetArgs | Out-Host
@@ -331,7 +350,7 @@ $__reelforgeInstaller = {
             # --scope user is not supported by every package/installer:
             # retry once without a scope before giving up on $label.
             Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
-            winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host
+            winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements | Out-Host
             $exitCode = $LASTEXITCODE
             Refresh-Path
         } elseif ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $shadowedTools.Count -gt 0) {
@@ -443,6 +462,7 @@ $__reelforgeInstaller = {
         $venvInfo = Get-PythonInfo $python
         if ($venvInfo -and $venvInfo.ArchRank -eq 1) {
             Write-Host "WARNING: that venv Python is $($venvInfo.Machine)/$($venvInfo.Bits)-bit but this machine is $($venvInfo.HostArch) (emulation): pip will install $($venvInfo.Machine) wheels and native dependencies may mismatch. Prefer a native $($venvInfo.HostArch) Python 3.12/3.11." -ForegroundColor Yellow
+            $script:ArchMismatch = "venv Python architecture $($venvInfo.Machine)/$($venvInfo.Bits)-bit does not match this machine ($($venvInfo.HostArch)): it runs via emulation and pip installed $($venvInfo.Machine) wheels; rerun with a native $($venvInfo.HostArch) Python 3.12/3.11."
         }
     } else {
         $python = Get-RealPython
@@ -482,6 +502,18 @@ $__reelforgeInstaller = {
             throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
         }
         if ($wingetExit -ne 0) { Write-Host "FFmpeg already present (winget exit $wingetExit); continuing because ffmpeg and ffprobe resolve." }
+    }
+    if ($script:ArchMismatch) { $incomplete += $script:ArchMismatch }
+    foreach ($tool in @("ffmpeg", "ffprobe")) {
+        $toolCmd = Get-Command $tool -ErrorAction SilentlyContinue
+        if ($toolCmd) {
+            $toolMachine = Get-ExeMachine $toolCmd.Source
+            $hostArch = Get-HostArch
+            if ($toolMachine -and $hostArch -and $toolMachine -ne $hostArch) {
+                Write-Host "WARNING: $tool ($($toolCmd.Source)) is $toolMachine but this machine is $hostArch (emulation)." -ForegroundColor Yellow
+                $incomplete += "$tool architecture $toolMachine does not match this machine ($hostArch): it runs via emulation; install a native $hostArch FFmpeg and rerun."
+            }
+        }
     }
     foreach ($tool in @("git", "ffmpeg", "ffprobe")) {
         $toolArgs = if ($tool -eq "git") { @("--version") } else { @("-version") }
@@ -561,11 +593,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.46"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.47"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.46 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.47 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -585,9 +617,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.46"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.47"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.46 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.47 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -741,11 +773,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.46") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.46 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.46; rerun the installer once 6.4.46 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.47") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.47 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.47; rerun the installer once 6.4.47 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.46)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.47)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

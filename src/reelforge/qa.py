@@ -203,7 +203,13 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
     except (UnicodeEncodeError, AttributeError) as error:
         raise ValueError(
             f"approval title/frames must be encodable text: {error}")
-    if not isinstance(title, str) or len(title) > 200:
+    # html.escape does not remove C0: an ESC in the title went raw
+    # into <title> (terminal escape in the file). Strip like every
+    # other HTML surface, and refuse an invisible-only title.
+    if isinstance(title, str):
+        title = strip_c0(title)
+    if not isinstance(title, str) or len(title) > 200 \
+            or not has_visible_text(title):
         raise ValueError(
             f"approval title must be a string up to 200 chars: "
             f"{str(title)[:80]!r}")

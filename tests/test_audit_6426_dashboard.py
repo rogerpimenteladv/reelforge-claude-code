@@ -22,7 +22,7 @@ class Dashboard6426(unittest.TestCase):
         self.assertNotIn('bold 66px Arial";c.textAlign="left";c.fillText("ganância"', DASH)
 
     def test_narrow_viewport_modal_and_grid(self):
-        self.assertIn("max-width:92vw;height:auto", DASH)
+        self.assertIn("width:auto;height:auto;max-width:92vw", DASH)
         self.assertIn("minmax(min(240px,100%),1fr)", DASH)
 
     def test_lang_stays_pt_br_and_aria_translates(self):

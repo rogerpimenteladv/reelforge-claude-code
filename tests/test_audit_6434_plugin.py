@@ -228,9 +228,13 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                     '"PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", '
                     '"PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", '
                     '"PIP_NO_BINARY", "PIP_PREFER_BINARY", '
-                    '"PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", '
+                    '"PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", '
+                    '"PIP_NO_COMPILE", "PYTHONNOUSERSITE", '
                     '"PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", '
-                    '"PYTHONSAFEPATH")'),
+                    '"PYTHONSAFEPATH", "PYTHONINSPECT", '
+                    '"PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", '
+                    '"PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", '
+                    '"PY_PYTHON3")'),
                 2, rel)
         ps = read("install.ps1")
         # Cleared before the first Python probe, not just before pip.

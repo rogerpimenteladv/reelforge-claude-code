@@ -236,9 +236,9 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         if not isinstance(s, dict):
             raise ValueError(f"cinema scene #{i} is not an object: {s!r}")
         palette = s.get("palette")
-        if not isinstance(palette, (list, tuple)) or len(palette) < 3 or not all(
+        if not isinstance(palette, (list, tuple)) or len(palette) != 3 or not all(
                 isinstance(c, str) and _re.fullmatch(r"#[0-9a-fA-F]{6}", c)
-                for c in palette[:3]):
+                for c in palette):
             raise ValueError(
                 f"cinema scene #{i} palette must be 3 #rrggbb colours: {palette!r}")
         duration = s.get("duration")

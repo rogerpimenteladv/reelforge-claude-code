@@ -566,6 +566,19 @@ def callout_anchor(detection: dict[str, float], *, source_width: int,
     source_width, source_height = _display_dimensions(
         source_width, source_height, rotation, sample_aspect_ratio)
     detection = _validate_detection(detection, duration=duration)
+    if detection["x"] + detection["w"] <= 0 \
+            or detection["x"] >= source_width \
+            or detection["y"] + detection["h"] <= 0 \
+            or detection["y"] >= source_height:
+        # Wholly outside the frame = a detection from another
+        # video/dimensions; clamping invented a plausible anchor
+        # (same refusal crop_path already makes). Partially
+        # outside still clamps below.
+        raise ValueError(
+            f"detection ({detection['x']:g},{detection['y']:g} "
+            f"{detection['w']:g}x{detection['h']:g}) does not "
+            f"intersect the {source_width}x{source_height} frame; "
+            "the detection does not match this source")
     x = (detection["x"] + detection["w"]) / source_width
     y = (detection["y"] + detection["h"] * 0.4) / source_height
     return {"x": round(min(max(x + 0.06, 0.08), 0.92), 3),

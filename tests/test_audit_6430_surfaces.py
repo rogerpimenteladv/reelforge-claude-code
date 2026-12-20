@@ -98,7 +98,8 @@ class PluginTest(unittest.TestCase):
 
     def test_hook_reads_utf8_stdin_buffer(self):
         text = _read("hooks/qa_reminder.py")
-        self.assertIn('sys.stdin.buffer.read().decode("utf-8")', text)
+        self.assertIn(
+            'sys.stdin.buffer.read(1_000_001).decode("utf-8")', text)
         self.assertNotIn("json.load(sys.stdin)", text)
 
     def test_hook_handles_accented_utf8_payload(self):

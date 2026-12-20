@@ -264,7 +264,7 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     # caller tolerates a non-zero exit only after verifying the
     # binary actually resolves on the refreshed PATH.
     # Out-Host: keep winget's stdout out of this function's return value.
-    $wingetArgs = @("install", "--id", $id, "--exact",
+    $wingetArgs = @("install", "--id", $id, "--exact", "--source", "winget",
         "--accept-source-agreements", "--accept-package-agreements")
     if ($scope) { $wingetArgs += @("--scope", $scope) }
     winget @wingetArgs | Out-Host
@@ -302,13 +302,28 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     }
     if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $retryUseful) {
         Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
-        winget install --id $id --exact --accept-source-agreements --accept-package-agreements | Out-Host
+        winget install --id $id --exact --source winget --accept-source-agreements --accept-package-agreements | Out-Host
         $exitCode = $LASTEXITCODE
         Refresh-Path
     } elseif ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $shadowedTools.Count -gt 0) {
         Write-Host "Not retrying winget without a scope for $label`: a working $($shadowedTools -join ', ') already exists on PATH, shadowed by a broken shim earlier on PATH (see the warning above). Remove/reorder the broken PATH entry - reinstalling, even as administrator, will not fix the shadow." -ForegroundColor Yellow
     }
     return $exitCode
+}
+function Get-ExeMachine($path) {
+    # PE header machine type (0x8664 amd64, 0xAA64 arm64, 0x14c x86).
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        if ($bytes.Length -lt 512 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { return $null }
+        $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
+        if ($pe -lt 0 -or $pe + 6 -gt $bytes.Length) { return $null }
+        switch ([System.BitConverter]::ToUInt16($bytes, $pe + 4)) {
+            0x8664 { return "amd64" }
+            0xAA64 { return "arm64" }
+            0x14C { return "x86" }
+            default { return $null }
+        }
+    } catch { return $null }
 }
 function Get-PythonVersion($exe) {
     $prev = $ErrorActionPreference
@@ -334,7 +349,7 @@ function Clear-InstallerPipEnv {
     # `python -P`, so a module in the cwd cannot hijack
     # probes/pip/reelforge) and restored afterwards.
     $saved = @{}
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -347,7 +362,7 @@ function Clear-InstallerPipEnv {
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {
@@ -500,7 +515,7 @@ function Show-CustomPipIndexWarning {
     # from (a private mirror, or a stale/dead one): warn with the
     # effective value -- credentials in the URL redacted -- but do not
     # block: a deliberate corporate mirror is legitimate.
-    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONUSERBASE")) {
+    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PY_PYTHON", "PY_PYTHON3")) {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
@@ -632,6 +647,28 @@ if (-not $Install) {
     if (-not $reparseOk) {
         Write-Host "[link]    .venv contains junctions/symlinks inside it (e.g. $($innerReparse[0].FullName)); pip would write into the link target, outside the clone. Remove .venv manually (not the link targets) and rerun with -Install." -ForegroundColor Yellow
     }
+    # Arch is part of green: an emulated .venv Python or ffmpeg
+    # used to pass check mode while -Install called it INCOMPLETE.
+    $archOk = $true
+    $venvPythonArch = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+    if (Test-Path -LiteralPath $venvPythonArch) {
+        $archInfo = Get-PythonInfo $venvPythonArch
+        if ($archInfo -and $archInfo.ArchRank -eq 1) {
+            $archOk = $false
+            Write-Host "[arch]    .venv Python is $($archInfo.Machine)/$($archInfo.Bits)-bit but this machine is $($archInfo.HostArch) (emulation); delete .venv and rerun with -Install using a native Python 3.12/3.11." -ForegroundColor Yellow
+        }
+    }
+    foreach ($tool in @("ffmpeg", "ffprobe")) {
+        $toolCmd = Get-Command $tool -ErrorAction SilentlyContinue
+        if ($toolCmd) {
+            $toolMachine = Get-ExeMachine $toolCmd.Source
+            $hostArch = Get-HostArch
+            if ($toolMachine -and $hostArch -and $toolMachine -ne $hostArch) {
+                $archOk = $false
+                Write-Host "[arch]    $tool ($($toolCmd.Source)) is $toolMachine but this machine is $hostArch (emulation); install a native $hostArch FFmpeg." -ForegroundColor Yellow
+            }
+        }
+    }
     $plain = Test-PlainReelforge $cloneVersion
     $plainOk = $plain.Ok
     if ($plain.Status -eq "missing") {
@@ -652,7 +689,7 @@ if (-not $Install) {
     foreach ($tool in $sessionOnly) {
         Write-Host "[session] $tool resolves via this session's PATH, but simulating a new process's persisted PATH (Machine entries first, then User) does not resolve to that same file; new terminals/apps will run a different copy or none. Add its directory to your user PATH ahead of any shadowing entry." -ForegroundColor Yellow
     }
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $condaOk -and $reparseOk -and $sessionOnly.Count -eq 0) {
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $condaOk -and $reparseOk -and $archOk -and $sessionOnly.Count -eq 0) {
         Write-Host "`nEverything ReelForge needs is installed (CLI/engine check only: this script does not install or verify the Claude Code plugin, so the namespaced /reelforge-claude-code:* commands and the QA hook exist only after /plugin marketplace add rogerpimenteladv/reelforge-claude-code and /plugin install reelforge-claude-code@reelforge inside Claude Code)."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
@@ -662,6 +699,10 @@ if (-not $Install) {
             Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
         } elseif (-not $versionOk) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
+        } elseif ($doctorOk -and $transcribeOk -and $plainOk -and -not $archOk) {
+            Write-Host "`nINCOMPLETE: architecture mismatch (see [arch] above); use native-arch Python/FFmpeg, then rerun this check."
+            Restore-InstallerPipEnv $savedPipEnv
+            exit 2
         } elseif ($doctorOk -and $transcribeOk -and $plainOk -and -not $condaOk) {
             Write-Host "`nINCOMPLETE: .venv depends on a Conda environment (see [conda] above); delete .venv and rerun with -Install outside Conda."
             Restore-InstallerPipEnv $savedPipEnv
@@ -764,6 +805,11 @@ try {
         $pythonExe = Get-RealPython
         if (-not $pythonExe) {
             throw "Python 3.11+ was installed but is not on PATH yet. Close and reopen PowerShell, then rerun with -Install."
+        }
+        $createdInfo = Get-PythonInfo $pythonExe
+        if ($createdInfo -and $createdInfo.ArchRank -eq 1) {
+            Write-Host "WARNING: creating .venv from a $($createdInfo.Machine)/$($createdInfo.Bits)-bit Python on this $($createdInfo.HostArch) machine (emulation): pip will install $($createdInfo.Machine) wheels and native dependencies may mismatch." -ForegroundColor Yellow
+            $incomplete += ".venv was created from a $($createdInfo.Machine)/$($createdInfo.Bits)-bit Python that does not match this machine ($($createdInfo.HostArch)); delete .venv and rerun with -Install using a native Python 3.12/3.11."
         }
         if (Test-CondaPython $pythonExe) {
             Write-Host "WARNING: creating .venv from a Conda Python ($pythonExe): this .venv depends on that Conda environment and breaks if it is deleted/recreated. Prefer a non-Conda Python 3.12/3.11 (rerun outside any Conda environment)." -ForegroundColor Yellow
@@ -910,6 +956,16 @@ if ($plain.Status -eq "missing") {
     $incomplete += "[broken] Plain 'reelforge' -> $($plain.Source) exists on PATH but 'reelforge --version' fails, and the plugin commands call it: fix/remove that shim, add .venv\Scripts first on your PATH or also run install.ps1, then reopen the app."
 } elseif ($plain.Status -eq "stale") {
     $incomplete += "[stale] Plain 'reelforge' -> $($plain.Source) reports $($plain.Version) != clone version $cloneVersion, and the plugin commands call it: add .venv\Scripts first on your PATH or also run install.ps1, then reopen the app."
+}
+foreach ($tool in @("ffmpeg", "ffprobe")) {
+    $toolCmd = Get-Command $tool -ErrorAction SilentlyContinue
+    if ($toolCmd) {
+        $toolMachine = Get-ExeMachine $toolCmd.Source
+        $hostArch = Get-HostArch
+        if ($toolMachine -and $hostArch -and $toolMachine -ne $hostArch) {
+            $incomplete += "$tool architecture $toolMachine does not match this machine ($hostArch): it runs via emulation; install a native $hostArch FFmpeg and rerun with -Install."
+        }
+    }
 }
 if ($incomplete.Count -gt 0) {
     Write-Host "`nINCOMPLETE SETUP - if doctor failed above, the CLI is NOT fully working yet; these items still need attention:" -ForegroundColor Yellow

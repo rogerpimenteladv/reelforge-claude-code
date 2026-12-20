@@ -607,10 +607,12 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 or not (_finite(start) and _finite(end)) \
                 or start < 0 or start > 7 * 24 * 3600 \
                 or end <= start or end - start > 3600 \
-                or round(end - start, 3) <= 0:
+                or round(end - start, 3) <= 0 \
+                or round(end, 3) <= round(start, 3):
             raise ValueError(
                 "b-roll slot must satisfy 0 <= start <= 7d < end "
-                f"(finite, <=1h long): {raw_slot!r}")
+                "(finite, <=1h long, at least 1ms at the printed "
+                f"millisecond resolution): {raw_slot!r}")
         if base_duration is not None and end > float(base_duration) + 0.05:
             raise ValueError(
                 f"b-roll slot ends at {end}s, beyond the base duration "

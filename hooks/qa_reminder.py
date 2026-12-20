@@ -178,13 +178,22 @@ def main() -> int:
     try:
         # Hook payloads are UTF-8; decoding via sys.stdin's locale
         # encoding (cp1252 on Windows) corrupts accented paths.
-        data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        # Cap the read: a hook payload is small JSON; an unbounded
+        # read lets a huge payload exhaust memory before the 10s
+        # hook timeout is the only guard.
+        data = json.loads(
+            sys.stdin.buffer.read(1_000_001).decode("utf-8"))
     except (ValueError, OSError):
         return 0
     if not isinstance(data, dict):
         return 0
     response = data.get("tool_response") or {}
-    if isinstance(response, dict) and response.get("is_error"):
+    if isinstance(response, dict) and (
+            response.get("is_error") or response.get("interrupted")):
+        # is_error is the MCP shape; Bash tool_response carries
+        # stdout/stderr/interrupted and no exit code, so an
+        # interrupted render is the detectable failure. A render
+        # that merely exited non-zero is not distinguishable here.
         return 0  # failed render: no QA reminder for output that is not there
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):

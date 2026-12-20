@@ -9,6 +9,20 @@ set -e
 # rejected by the version probes). Exported only inside this
 # installer process, never in the user's shell.
 export PYTHONSAFEPATH=1
+# Drop relative/empty PATH entries before resolving anything by
+# bare name: with PATH=.:... a planted ./python3.12 or ./ffmpeg in
+# the download directory would execute before any validation
+# (PYTHONSAFEPATH only protects module imports, not executables).
+_clean_path=""; _old_ifs="$IFS"; IFS=:
+set -f
+for _p in $PATH; do
+  case "$_p" in
+    /*) _clean_path="${_clean_path:+$_clean_path:}$_p" ;;
+  esac
+done
+set +f
+IFS="$_old_ifs"; PATH="$_clean_path"; export PATH
+unset _clean_path _old_ifs _p
 # Inherited variables that silently redirect/break the install:
 # PYTHONUSERBASE moves the user site (reelforge lands where the
 # persisted PATH does not point); PIP_CONSTRAINT /
@@ -20,7 +34,7 @@ export PYTHONSAFEPATH=1
 # PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
 # deliberate corporate mirror/proxy is legitimate and may be the
 # only route to an index.
-for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE; do
+for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
     echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
@@ -32,9 +46,15 @@ for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS 
     esac
   fi
 done
+# PYTHONINSPECT would drop probes into a REPL and hang the
+# installer; PYTHONVERBOSE/PROFILEIMPORTTIME pollute probe output;
+# PIP_EXISTS_ACTION=ignore keeps stale files under a pip "success".
 unset PYTHONUSERBASE PIP_CONSTRAINT PIP_BUILD_CONSTRAINT \
   PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY \
-  PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION
+  PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION \
+  PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME \
+  PYTHONOPTIMIZE PYTHONDEBUG PY_PYTHON PY_PYTHON3 \
+  PIP_EXISTS_ACTION PIP_NO_COMPILE
 # Canonicalize a relative executable path to absolute BEFORE it is
 # persisted (profile shellenv line, MCP registration): a relative
 # PY/BREW (relative PATH entry, relative VIRTUAL_ENV) would be
@@ -71,7 +91,14 @@ find_brew() {
   # Validate by execution: a broken Intel brew left on PATH after an
   # Apple Silicon migration must not shadow the working prefix brew.
   BREW=""; BREW_BIN=""
-  for cand in "$(command -v brew 2>/dev/null)" /opt/homebrew/bin/brew /usr/local/bin/brew; do
+  # Native prefix first: an Intel brew earlier on PATH (Rosetta
+  # terminal/migration) must not shadow the native one and install
+  # x86_64 Python/FFmpeg on Apple Silicon.
+  case "$(uname -m 2>/dev/null)" in
+    arm64|aarch64) _brew_order="/opt/homebrew/bin/brew /usr/local/bin/brew" ;;
+    *) _brew_order="/usr/local/bin/brew /opt/homebrew/bin/brew" ;;
+  esac
+  for cand in $_brew_order "$(command -v brew 2>/dev/null)"; do
     if [ -n "$cand" ] && [ -x "$cand" ] && "$cand" --version >/dev/null 2>&1; then
       BREW="$cand"; break
     fi
@@ -130,6 +157,7 @@ if [ -n "$VIRTUAL_ENV" ]; then
   if [ -n "$venv_machine" ] && [ -n "$host_arch_now" ] \
       && [ "$venv_machine" != "$host_arch_now" ]; then
     echo "WARNING: that venv Python is $venv_machine but this machine is $host_arch_now (emulation/Rosetta): pip will install $venv_machine wheels and native dependencies may mismatch. Prefer a native $host_arch_now Python 3.12/3.11."
+    ARCH_MISMATCH="Python architecture $venv_machine does not match this machine ($host_arch_now): it runs via emulation and pip installed $venv_machine wheels; rerun with a native $host_arch_now Python 3.12/3.11."
   fi
 else
   # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default,
@@ -227,6 +255,7 @@ else
   fi
   if [ -n "$PY" ] && [ "${PY_BEST_ARCH:-0}" -eq 1 ]; then
     echo "WARNING: the selected Python ($PY, $PY_ARCH_DESC) does not match this machine's architecture ($HOST_ARCH): it runs via emulation (Rosetta), pip will install $PY_ARCH_DESC wheels, and native dependencies may mismatch. Prefer a native $HOST_ARCH Python 3.12/3.11 and rerun."
+    ARCH_MISMATCH="Python architecture $PY_ARCH_DESC does not match this machine ($HOST_ARCH): it runs via emulation and pip installed $PY_ARCH_DESC wheels; rerun with a native $HOST_ARCH Python 3.12/3.11."
   fi
 fi
 # Pin the validated interpreter to an absolute path NOW: later
@@ -296,6 +325,9 @@ ffmpeg_ok() {
     && command -v ffprobe >/dev/null && ffprobe -version >/dev/null 2>&1
 }
 
+if [ -n "${ARCH_MISMATCH:-}" ]; then
+  note_incomplete "$ARCH_MISMATCH"
+fi
 if [ -n "${VENV_INSTALL:-}" ]; then
   note_incomplete "Installed into a venv: PATH was not persisted, so plain 'reelforge' will not resolve in new terminals/apps and the absolute MCP registration points inside a deletable venv. Deactivate (or 'conda deactivate', outside any Conda environment) and rerun for a permanent user install."
 fi
@@ -314,6 +346,29 @@ ffmpeg_ok || {
   echo "ffmpeg/ffprobe still not on PATH after install; open a new terminal and rerun the installer (./install.sh, or the curl command from the README)"
   exit 1
 }
+# FFmpeg arch: an Intel ffmpeg on Apple Silicon runs via Rosetta
+# and native deps mismatch; a universal binary lists both arches.
+_ff_host="$(uname -m 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+case "$_ff_host" in amd64) _ff_host="x86_64" ;; aarch64) _ff_host="arm64" ;; esac
+for _ff_tool in ffmpeg ffprobe; do
+  _ff_path="$(command -v "$_ff_tool" 2>/dev/null)" || continue
+  _ff_desc="$(file "$_ff_path" 2>/dev/null)" || continue
+  case "$_ff_host:$_ff_desc" in
+    arm64:*x86_64*)
+      case "$_ff_desc" in
+        *arm64*) ;;
+        *) echo "WARNING: $_ff_tool ($_ff_path) is x86_64 on an arm64 machine (Rosetta emulation)."
+           note_incomplete "$_ff_tool is x86_64 on this arm64 machine (Rosetta); install a native arm64 FFmpeg (brew install ffmpeg with the /opt/homebrew brew) and rerun." ;;
+      esac ;;
+    x86_64:*arm64*)
+      case "$_ff_desc" in
+        *x86_64*) ;;
+        *) echo "WARNING: $_ff_tool ($_ff_path) is arm64 on an x86_64 machine."
+           note_incomplete "$_ff_tool is arm64 on this x86_64 machine; install a native x86_64 FFmpeg and rerun." ;;
+      esac ;;
+  esac
+done
+unset _ff_host _ff_tool _ff_path _ff_desc
 # /usr/bin/git is a Command Line Tools stub on a clean Mac: it exists
 # but fails (or prompts) until CLT is installed. Validate by running it.
 git_ok() {
@@ -423,10 +478,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.46"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.47"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.46 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.47 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -445,15 +500,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.46'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.47'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.46"; then
+  if pip_install "reelforge-claude-code==6.4.47"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.46 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.47 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.46"
+    pip_fail_incomplete "reelforge-claude-code==6.4.47"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -465,7 +520,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.46"
+PIN = "6.4.47"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -827,11 +882,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.46" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.46 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.46; rerun the installer once 6.4.46 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.47" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.47 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.47; rerun the installer once 6.4.47 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.46)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.47)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.46): if they differ, say so plainly — commands may call
+version (6.4.47): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.46` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.47` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet, falling back further to the
 latest unpinned release), and persist PATH changes (the Windows
@@ -37,11 +37,14 @@ on Mac `brew install` may also upgrade outdated dependencies of
 the packages it installs (Python/FFmpeg/Git), not only add the
 named package; the installers warn about (values redacted) and
 clear, for the install only, `PYTHONUSERBASE` (which would move
-the user site away from the persisted PATH) and the pip
+the user site away from the persisted PATH), the pip
 constraint/binary variables `PIP_CONSTRAINT`,
 `PIP_BUILD_CONSTRAINT`, `PIP_REQUIRE_HASHES`, `PIP_ONLY_BINARY`,
-`PIP_NO_BINARY`, `PIP_PREFER_BINARY` and
-`PIP_NO_BUILD_ISOLATION`, set `PYTHONSAFEPATH=1` (the env form
+`PIP_NO_BINARY`, `PIP_PREFER_BINARY`, `PIP_NO_BUILD_ISOLATION`,
+`PIP_EXISTS_ACTION` and `PIP_NO_COMPILE`, and the interpreter
+variables `PYTHONINSPECT` (which would hang probes in a REPL),
+`PYTHONVERBOSE`, `PYTHONPROFILEIMPORTTIME`, `PYTHONOPTIMIZE`,
+`PYTHONDEBUG`, `PY_PYTHON` and `PY_PYTHON3`, set `PYTHONSAFEPATH=1` (the env form
 of `python -P`, so a module in the current directory cannot
 hijack probes/pip) for their own Python invocations, and warn
 about but keep any custom pip index/proxy (`PIP_INDEX_URL`,
@@ -78,7 +81,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.46'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.47'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -86,7 +89,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.46 — if it differs, warn about the
+  matches this plugin's 6.4.47 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python

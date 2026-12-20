@@ -411,9 +411,15 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     ring_cx = min(max(cx, 86), width - 86)
     ring_cy = min(max(cy, 86), height - 86)
     lines = [_header(width, height, "ReelForge callout")]
+    # Scale fades to the duration like lower-third/bar-chart: fixed
+    # 180ms-stagger/300ms-out fades on a 50ms callout meant rings
+    # 2-3 and the label never became visible at all.
+    _dur_ms = max(1, int(duration * 1000))
+    _fade_out = min(300, _dur_ms // 3)
     for i, radius in enumerate((46, 66, 86)):
+        _fade_in = min(i * 180, max(0, _dur_ms - _fade_out) // 2)
         ring = (r"{\an5\p1\c" + GOLD + r"\bord5\shad0\alpha&H40&"
-                rf"\pos({ring_cx},{ring_cy})\fad({i * 180},300)}}"
+                rf"\pos({ring_cx},{ring_cy})\fad({_fade_in},{_fade_out})}}"
                 + _circle_path(radius))
         lines.append(_event(3, start, start + duration, "Motion", ring))
     # Word-wrap the RAW text (max 28 chars/line, 3 lines), then
@@ -481,7 +487,7 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     label_y = int(min(max(label_y, _half + 10),
                       _safe_bottom - _half))
     lines.append(_event(4, start, start + duration, "MotionSmall",
-                        rf"{{\an5\pos({label_x},{label_y})\fad(250,250)\bord3\fs{callout_fs}}}" + callout_text))
+                        rf"{{\an5\pos({label_x},{label_y})\fad({min(250, _dur_ms // 3)},{min(250, _dur_ms // 3)})\bord3\fs{callout_fs}}}" + callout_text))
     return "\n".join(lines) + "\n"
 
 
