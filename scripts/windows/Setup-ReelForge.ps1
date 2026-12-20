@@ -40,6 +40,10 @@ if ($scriptPath) {
         }
         $scriptPath = $target
     }
+    $finalItem = Get-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
+    if ($finalItem -and $finalItem.LinkType -and $finalItem.Target) {
+        throw "Setup-ReelForge: too many symlink hops (>40) resolving '$PSCommandPath' - symlink loop? Fix the link chain and rerun."
+    }
     $scriptDir = Split-Path -Parent $scriptPath
 } else {
     $scriptDir = $PSScriptRoot
@@ -125,15 +129,59 @@ function Test-StorePython($exe) {
         $ErrorActionPreference = $prev
 }
 }
+function Get-HostArch {
+    $arch = $null
+    try {
+        $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    } catch { }
+    if (-not $arch) {
+        $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    }
+    switch ("$arch".ToLower()) {
+        "x64" { return "amd64" }
+        "amd64" { return "amd64" }
+        "arm64" { return "arm64" }
+        "x86" { return "x86" }
+        default { return "$arch".ToLower() }
+    }
+}
+function Get-PythonInfo($exe) {
+    # Version + machine + bitness in one probe: an x86 Python on
+    # ARM64 Windows (or 32-bit anywhere) runs via emulation, but
+    # pip installs matching-arch wheels and native deps can
+    # mismatch. ArchRank 0 = native 64-bit (or unknown), 1 = not.
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $out = & $exe -c "import platform,struct,sys; print('{0}.{1}|{2}|{3}'.format(sys.version_info.major,sys.version_info.minor,platform.machine(),struct.calcsize('P')*8))" 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $out) { return $null }
+        $parts = "$out".Trim() -split "\|"
+        if ($parts.Count -lt 1 -or -not $parts[0]) { return $null }
+        $machine = if ($parts.Count -gt 1) { $parts[1].Trim().ToLower() } else { "" }
+        if ($machine -eq "x86_64") { $machine = "amd64" }
+        if ($machine -eq "aarch64") { $machine = "arm64" }
+        $bits = if ($parts.Count -gt 2) { $parts[2].Trim() } else { "" }
+        $hostArch = Get-HostArch
+        $archRank = 0
+        if ($machine -and $hostArch -and
+            ($machine -ne $hostArch -or ($bits -and $bits -ne "64"))) {
+            $archRank = 1
+        }
+        return [pscustomobject]@{
+            Version = $parts[0].Trim(); Machine = $machine
+            Bits = $bits; ArchRank = $archRank; HostArch = $hostArch }
+    } catch { return $null } finally { $ErrorActionPreference = $prev }
+}
     function Get-RealPython {
     # Collect EVERY candidate (py launcher + every python on PATH)
     # before choosing: returning the launcher's 3.13/3.14 first used
     # to skip a permanent 3.12/3.11 that only exists on PATH, forcing
-    # the core-only [transcribe] fallback. Preference: permanent
-    # 3.12, then 3.11 (the [transcribe] wheel range), then the newest
-    # permanent; venv/Conda only as a last resort.
+    # the core-only [transcribe] fallback. Preference: native-arch
+    # first, then permanent 3.12, then 3.11 (the [transcribe]
+    # wheel range), then the newest permanent; venv/Conda only
+    # as a last resort, ranked the same way (never first-found).
     $permanent = @()
-    $fallback = $null
+    $fallback = @()
     $seen = @{}
     $candidates = @()
     if (Get-Command py -ErrorAction SilentlyContinue) {
@@ -151,29 +199,28 @@ function Test-StorePython($exe) {
         if (-not $candidate -or $seen.ContainsKey($candidate.ToLower())) { continue }
         $seen[$candidate.ToLower()] = $true
         if (-not (Test-PythonExe $candidate @())) { continue }
-        $prev = $ErrorActionPreference
-        $version = $null
-        try {
-            $ErrorActionPreference = "Continue"
-            $out = & $candidate -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $out) { $version = "$out".Trim() }
-        } catch { } finally { $ErrorActionPreference = $prev }
-        if (-not $version) { continue }
+        $info = Get-PythonInfo $candidate
+        if (-not $info) { continue }
+        $version = $info.Version
         if (Test-StorePython $candidate) {
             Write-Host "Skipping Microsoft Store Python ($candidate): its redirected user site would leave a phantom PATH entry. Install Python 3.12 via winget or python.org for a permanent install." -ForegroundColor Yellow
             continue
         }
+        $rank = if ($version -eq "3.12") { 0 } elseif ($version -eq "3.11") { 1 } else { 2 }
+        $entry = [pscustomobject]@{ Path = $candidate; Rank = $rank; Version = [version]$version; ArchRank = $info.ArchRank; Machine = $info.Machine; Bits = $info.Bits; HostArch = $info.HostArch }
         if ((Test-VenvPython $candidate) -or (Test-CondaPython $candidate)) {
-            if (-not $fallback) { $fallback = $candidate }
+            $fallback += $entry
             continue
         }
-        $rank = if ($version -eq "3.12") { 0 } elseif ($version -eq "3.11") { 1 } else { 2 }
-        $permanent += [pscustomobject]@{ Path = $candidate; Rank = $rank; Version = [version]$version }
+        $permanent += $entry
     }
-    if ($permanent.Count -gt 0) {
-        return ($permanent | Sort-Object Rank, @{ Expression = "Version"; Descending = $true } | Select-Object -First 1).Path
+    $pool = if ($permanent.Count -gt 0) { $permanent } else { $fallback }
+    if ($pool.Count -eq 0) { return $null }
+    $chosen = $pool | Sort-Object ArchRank, Rank, @{ Expression = "Version"; Descending = $true } | Select-Object -First 1
+    if ($chosen.ArchRank -eq 1) {
+        Write-Host "WARNING: the selected Python ($($chosen.Path), $($chosen.Machine)/$($chosen.Bits)-bit) does not match this machine's architecture ($($chosen.HostArch)): it runs via emulation, pip will install $($chosen.Machine) wheels, and native dependencies may mismatch. Prefer a native $($chosen.HostArch) Python 3.12/3.11 and rerun." -ForegroundColor Yellow
     }
-    return $fallback
+    return $chosen.Path
 }
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
@@ -281,8 +328,13 @@ function Get-PythonVersion($exe) {
 # for the installer's own pip invocations only, then
 # restore them exactly (unset stays unset) (throw paths included, via the finally below).
 function Clear-InstallerPipEnv {
+    # Also PYTHONUSERBASE (moves the user site) and the pip
+    # constraint/binary variables that can break or redirect the
+    # install. PYTHONSAFEPATH is SET to 1 (env form of
+    # `python -P`, so a module in the cwd cannot hijack
+    # probes/pip/reelforge) and restored afterwards.
     $saved = @{}
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -290,11 +342,12 @@ function Clear-InstallerPipEnv {
             $saved[$name] = $null
         }
     }
+    Set-Item "Env:PYTHONSAFEPATH" "1"
     return $saved
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {
@@ -334,23 +387,53 @@ function Test-ToolRuns($name, $versionArgs) {
         return $false
     } finally { $ErrorActionPreference = $prev }
 }
-function Test-PersistedToolDir($name) {
-    # True when the FIRST $name on this session's PATH lives in a
-    # directory persisted in the Machine/User PATH (registry): a
-    # tool that only resolves via a PATH entry exported in this
-    # session (VS Code terminal, manual $env:Path prepend) vanishes
-    # in new terminals/apps, so it must not read as installed.
-    $cmd = Get-Command $name -ErrorAction SilentlyContinue
-    if (-not $cmd) { return $false }
-    $dir = (Split-Path -Parent $cmd.Source).Trim().TrimEnd("\").ToLower()
+function Get-PersistedToolResolution($name) {
+    # Simulate a NEW process's PATH: Machine entries first, then
+    # User entries (that is the order Windows builds), expanding
+    # %VAR% and honoring PATHEXT (plus .PS1, which PowerShell
+    # resolves regardless). Returns the first candidate file a
+    # new terminal/app would actually run, or $null. Mere
+    # presence of the session tool's directory somewhere in the
+    # persisted PATH is not enough: an earlier persisted entry
+    # with a broken/stale copy shadows it in every new process.
+    $exts = @($env:PATHEXT -split ";" | Where-Object { $_ })
+    if ($exts.Count -eq 0) { $exts = @(".EXE", ".CMD", ".BAT") }
+    if ($exts -notcontains ".PS1") { $exts += ".PS1" }
     foreach ($chunk in @([System.Environment]::GetEnvironmentVariable("Path", "Machine"),
             [System.Environment]::GetEnvironmentVariable("Path", "User"))) {
         foreach ($entry in ($chunk -split ";")) {
-            $e = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).Trim().TrimEnd("\").ToLower()
-            if ($e -and $e -eq $dir) { return $true }
+            $e = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).Trim()
+            if (-not $e) { continue }
+            foreach ($ext in $exts) {
+                $candidate = Join-Path $e ($name + $ext.ToLower())
+                if (Test-Path -LiteralPath $candidate) { return $candidate }
+            }
         }
     }
-    return $false
+    return $null
+}
+function Test-PersistedToolDir($name) {
+    # True only when the simulated persisted resolution (Machine
+    # then User, in order) is the same file this session runs:
+    # a tool that only resolves via a session PATH entry (VS
+    # Code terminal, manual $env:Path prepend) vanishes in new
+    # terminals/apps, and one shadowed by an earlier persisted
+    # entry is not the copy new processes will run.
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $false }
+    $persisted = Get-PersistedToolResolution $name
+    if (-not $persisted) { return $false }
+    $normFile = { param($p) $p.Trim().TrimEnd("\").ToLower() }
+    return ((& $normFile $persisted) -eq (& $normFile $cmd.Source))
+}
+function Get-VenvInnerReparse($root) {
+    # Junctions/symlinks INSIDE a reused .venv (site-packages,
+    # Scripts) make pip write into the link target, outside the
+    # clone, and make the .venv not self-contained. Scan the
+    # whole tree; return the reparse items found (maybe none).
+    $venvDir = Join-Path $root ".venv"
+    if (-not (Test-Path -LiteralPath $venvDir)) { return @() }
+    return @(Get-ChildItem -LiteralPath $venvDir -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue)
 }
 function Test-PlainReelforge($expectedVersion) {
     # Plugin commands call plain 'reelforge': existence on PATH is
@@ -417,13 +500,17 @@ function Show-CustomPipIndexWarning {
     # from (a private mirror, or a stale/dead one): warn with the
     # effective value -- credentials in the URL redacted -- but do not
     # block: a deliberate corporate mirror is legitimate.
-    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST")) {
+    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PYTHONUSERBASE")) {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
                 $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
-                Write-Host "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
+                if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY")) {
+                    Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
+                } else {
+                    Write-Host "It is cleared for this install only (your session value is restored afterwards); if you need it, adjust any manual pip command yourself." -ForegroundColor Yellow
+                }
             }
         }
     }
@@ -451,8 +538,10 @@ function Show-PipConfigFileWarning($pythonExe) {
 # Clear before the first Python probe (PYTHONHOME/PYTHONPATH break
 # the probes and `python -m venv`, not just pip); restored before the
 # check-mode exits below and in the install finally.
-$savedPipEnv = Clear-InstallerPipEnv
+# Warn BEFORE clearing, or the cleared variables could never be
+# reported; the warning only reads the environment.
 Show-CustomPipIndexWarning
+$savedPipEnv = Clear-InstallerPipEnv
 Write-Host "ReelForge setup check" -ForegroundColor Cyan
 $hasPython = Test-Tool "python"
 $hasFfmpeg = Test-Tool "ffmpeg"
@@ -538,6 +627,11 @@ if (-not $Install) {
     if (-not $condaOk) {
         Write-Host "[conda]   .venv was created from a Conda Python ($condaBase) and breaks if that environment is deleted; delete .venv and rerun with -Install outside Conda, using a non-Conda Python 3.12/3.11." -ForegroundColor Yellow
     }
+    $innerReparse = @(Get-VenvInnerReparse $RepoRoot)
+    $reparseOk = ($innerReparse.Count -eq 0)
+    if (-not $reparseOk) {
+        Write-Host "[link]    .venv contains junctions/symlinks inside it (e.g. $($innerReparse[0].FullName)); pip would write into the link target, outside the clone. Remove .venv manually (not the link targets) and rerun with -Install." -ForegroundColor Yellow
+    }
     $plain = Test-PlainReelforge $cloneVersion
     $plainOk = $plain.Ok
     if ($plain.Status -eq "missing") {
@@ -556,9 +650,9 @@ if (-not $Install) {
     }
     if ($plainOk -and -not (Test-PersistedToolDir "reelforge")) { $sessionOnly += "reelforge" }
     foreach ($tool in $sessionOnly) {
-        Write-Host "[session] $tool resolves only via this session's PATH, not the persisted Machine/User PATH; new terminals/apps will not find it. Add its directory to your user PATH." -ForegroundColor Yellow
+        Write-Host "[session] $tool resolves via this session's PATH, but simulating a new process's persisted PATH (Machine entries first, then User) does not resolve to that same file; new terminals/apps will run a different copy or none. Add its directory to your user PATH ahead of any shadowing entry." -ForegroundColor Yellow
     }
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $condaOk -and $sessionOnly.Count -eq 0) {
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $condaOk -and $reparseOk -and $sessionOnly.Count -eq 0) {
         Write-Host "`nEverything ReelForge needs is installed (CLI/engine check only: this script does not install or verify the Claude Code plugin, so the namespaced /reelforge-claude-code:* commands and the QA hook exist only after /plugin marketplace add rogerpimenteladv/reelforge-claude-code and /plugin install reelforge-claude-code@reelforge inside Claude Code)."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
@@ -570,6 +664,10 @@ if (-not $Install) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
         } elseif ($doctorOk -and $transcribeOk -and $plainOk -and -not $condaOk) {
             Write-Host "`nINCOMPLETE: .venv depends on a Conda environment (see [conda] above); delete .venv and rerun with -Install outside Conda."
+            Restore-InstallerPipEnv $savedPipEnv
+            exit 2
+        } elseif ($doctorOk -and $transcribeOk -and $plainOk -and -not $reparseOk) {
+            Write-Host "`nINCOMPLETE: .venv contains junctions/symlinks inside it (see [link] above); remove .venv manually and rerun with -Install."
             Restore-InstallerPipEnv $savedPipEnv
             exit 2
         } elseif ($doctorOk -and $transcribeOk -and $plainOk -and $sessionOnly.Count -gt 0) {
@@ -684,6 +782,20 @@ try {
             Write-Host "WARNING: this .venv was created from a Conda Python ($venvHome) and depends on that Conda environment; it breaks if that environment is deleted/recreated." -ForegroundColor Yellow
             $incomplete += ".venv depends on a Conda environment ($venvHome); delete .venv and rerun with -Install outside any Conda environment, using a non-Conda Python 3.12/3.11."
         }
+        # Reused .venv: scan for junctions/symlinks INSIDE it
+        # before pip writes through them into a target outside
+        # the clone (the top-level .venv link is refused above,
+        # and Remove-BrokenVenv already refuses inner links when
+        # deleting; a reused venv must not skip the scan).
+        $innerReparse = @(Get-VenvInnerReparse (Get-Location).Path)
+        if ($innerReparse.Count -gt 0) {
+            throw ".venv contains junctions/symlinks inside it (e.g. $($innerReparse[0].FullName)); pip would write into the link target, outside the clone. Remove .venv manually (not the link targets) and rerun with -Install."
+        }
+        $venvInfo = Get-PythonInfo ".venv\Scripts\python.exe"
+        if ($venvInfo -and $venvInfo.ArchRank -eq 1) {
+            Write-Host "WARNING: this .venv Python is $($venvInfo.Machine)/$($venvInfo.Bits)-bit but this machine is $($venvInfo.HostArch) (emulation): pip will install $($venvInfo.Machine) wheels and native dependencies may mismatch. Delete .venv and rerun with a native $($venvInfo.HostArch) Python 3.12/3.11." -ForegroundColor Yellow
+            $incomplete += ".venv Python architecture $($venvInfo.Machine)/$($venvInfo.Bits)-bit does not match this machine ($($venvInfo.HostArch)); delete .venv and rerun with -Install using a native Python 3.12/3.11."
+        }
     }
     $venvVer = Get-PythonVersion ".venv\Scripts\python.exe"
     if ($venvVer -and [version]$venvVer -gt [version]"3.12") {
@@ -785,11 +897,11 @@ if ($doctorExit -ne 0) {
 }
 $plain = Test-PlainReelforge $cloneVersion
 if ($plain.Ok -and -not (Test-PersistedToolDir "reelforge")) {
-    $incomplete += "Plain 'reelforge' ($($plain.Source)) resolves only via this session's PATH, not the persisted Machine/User PATH: add its directory to your user PATH or also run install.ps1, then reopen the app, or plugin commands will fail in new terminals/apps."
+    $incomplete += "Plain 'reelforge' ($($plain.Source)) does not resolve to that file under the persisted Machine-then-User PATH order: add its directory to your user PATH ahead of any shadowing entry or also run install.ps1, then reopen the app, or plugin commands will fail in new terminals/apps."
 }
 foreach ($tool in @("ffmpeg", "ffprobe", "git")) {
     if ((Get-Command $tool -ErrorAction SilentlyContinue) -and -not (Test-PersistedToolDir $tool)) {
-        $incomplete += "$tool resolves only via this session's PATH, not the persisted Machine/User PATH: add its directory to your user PATH or new terminals/apps will not find it."
+        $incomplete += "$tool does not resolve to this session's copy under the persisted Machine-then-User PATH order: add its directory to your user PATH ahead of any shadowing entry or new terminals/apps will run a different copy or none."
     }
 }
 if ($plain.Status -eq "missing") {

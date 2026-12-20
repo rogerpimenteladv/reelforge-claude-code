@@ -225,13 +225,19 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                 text.count(
                     '@("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", '
                     '"PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", '
-                    '"PYTHONNOUSERSITE", '
-                    '"PYTHONHOME", "PYTHONPATH")'),
+                    '"PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", '
+                    '"PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", '
+                    '"PIP_NO_BINARY", "PIP_PREFER_BINARY", '
+                    '"PIP_NO_BUILD_ISOLATION", "PYTHONNOUSERSITE", '
+                    '"PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", '
+                    '"PYTHONSAFEPATH")'),
                 2, rel)
         ps = read("install.ps1")
         # Cleared before the first Python probe, not just before pip.
-        self.assertLess(ps.index("Clear-InstallerPipEnv\n"
-                                 "    Show-CustomPipIndexWarning"),
+        # Warn (reads env) then clear, both before first probe.
+        self.assertLess(ps.index("Show-CustomPipIndexWarning\n"
+                                 "    $__reelforgeSavedPipEnv = "
+                                 "Clear-InstallerPipEnv"),
                         ps.index("function Test-Python"))
         setup = read("scripts/windows/Setup-ReelForge.ps1")
         self.assertLess(setup.index("$savedPipEnv = Clear-InstallerPipEnv"),

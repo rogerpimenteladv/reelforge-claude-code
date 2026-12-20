@@ -378,6 +378,13 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     _require_encodable(output, "voice output")
     if isinstance(script, str):
         _require_encodable(script, "voice script")
+    if os.path.islink(output):
+        # The join runs ffmpeg -y on this path: following a link
+        # truncates whatever it points at, like atomic outputs
+        # already refuse.
+        raise ValueError(
+            f"voice output is a symlink: {output}; pass a real "
+            "file path (not the link)")
     if Path(output).exists() and not Path(output).is_file():
         raise ValueError(
             f"voice output exists and is not a regular file: "

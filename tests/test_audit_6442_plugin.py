@@ -27,10 +27,10 @@ class InstallShTest(unittest.TestCase):
         self.assertIn('RF_DIR="$tool_dir" awk', self.sh)
 
     def test_py_pinned_absolute_before_brew_path_changes(self):
-        self.assertIn('PY="$(command -v "$PY")"', self.sh)
-        self.assertIn('PY_FALLBACK="$(command -v "$PY_FALLBACK")"',
+        self.assertIn('PY="$(abs_path "$PY")"', self.sh)
+        self.assertIn('PY_FALLBACK="$(abs_path "$PY_FALLBACK")"',
                       self.sh)
-        self.assertLess(self.sh.index('PY="$(command -v "$PY")"'),
+        self.assertLess(self.sh.index('PY="$(abs_path "$PY")"'),
                         self.sh.index("IN_VENV=\"\""))
 
     def test_mcp_commands_single_quoted(self):

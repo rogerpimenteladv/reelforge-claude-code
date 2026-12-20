@@ -107,15 +107,15 @@ class TestInstallers6422(unittest.TestCase):
             # never an assumed py -3.12/python3.12 (v6.4.41).
             self.assertIn("python_executable", text, rel)
             self.assertIn(
-                f'"<python_executable>" -m pip install '
-                f'"reelforge-claude-code[{extra}]=={VERSION}"', text, rel)
+                f"'<python_executable>' -P -m pip install "
+                f"'reelforge-claude-code[{extra}]=={VERSION}'", text, rel)
             self.assertNotIn("py -3.12 -m pip install", text, rel)
             self.assertNotIn("python3.12 -m pip install", text, rel)
             self.assertNotIn("py -3 -m pip", text, rel)
             self.assertNotIn("python3 -m pip", text, rel)
         self.assertIn(
-            '\\"$PY\\" -m pip install '
-            f'\\"reelforge-claude-code[transcribe]=={VERSION}\\"',
+            "$PY_SQ -P -m pip install "
+            f"'reelforge-claude-code[transcribe]=={VERSION}'",
             read("install.sh"))
 
     def test_zprofile_commented_line_does_not_count(self):

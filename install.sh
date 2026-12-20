@@ -1,6 +1,63 @@
 #!/bin/sh
 # ReelForge setup for macOS (Claude Code Desktop / Codex Desktop)
 set -e
+# Safe-path for EVERY Python this installer runs (probes, pip,
+# ensurepip, the installed reelforge entry point): without it a
+# module in the current directory (pip.py, site.py, json.py...)
+# hijacks the interpreter. PYTHONSAFEPATH=1 is the env form of
+# `python -P` (3.11+; older interpreters ignore it and are then
+# rejected by the version probes). Exported only inside this
+# installer process, never in the user's shell.
+export PYTHONSAFEPATH=1
+# Inherited variables that silently redirect/break the install:
+# PYTHONUSERBASE moves the user site (reelforge lands where the
+# persisted PATH does not point); PIP_CONSTRAINT /
+# PIP_BUILD_CONSTRAINT / PIP_REQUIRE_HASHES / PIP_ONLY_BINARY /
+# PIP_NO_BINARY / PIP_PREFER_BINARY / PIP_NO_BUILD_ISOLATION can
+# make the pinned install fail or build differently. Warn (values
+# redacted) and clear them for this installer process only.
+# PIP_INDEX_URL / PIP_EXTRA_INDEX_URL / PIP_CONFIG_FILE /
+# PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
+# deliberate corporate mirror/proxy is legitimate and may be the
+# only route to an index.
+for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE; do
+  eval "pip_val=\${$pip_var:-}"
+  if [ -n "$pip_val" ]; then
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    case "$pip_var" in
+      PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|PIP_CONFIG_FILE|PIP_FIND_LINKS|PIP_TRUSTED_HOST|PIP_PROXY)
+        echo "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." ;;
+      *)
+        echo "It is cleared for this install only (your shell is unchanged); if you need it, the manual pip command printed later must be adjusted by you." ;;
+    esac
+  fi
+done
+unset PYTHONUSERBASE PIP_CONSTRAINT PIP_BUILD_CONSTRAINT \
+  PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY \
+  PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION
+# Canonicalize a relative executable path to absolute BEFORE it is
+# persisted (profile shellenv line, MCP registration): a relative
+# PY/BREW (relative PATH entry, relative VIRTUAL_ENV) would be
+# re-resolved against whatever cwd a future shell/app starts in.
+abs_path() {
+  _ap="$1"
+  case "$_ap" in
+    /*) printf '%s' "$_ap"; return 0 ;;
+    */*) ;;
+    *) _ap="$(command -v "$_ap" 2>/dev/null || printf '%s' "$_ap")" ;;
+  esac
+  case "$_ap" in
+    /*) printf '%s' "$_ap" ;;
+    */*)
+      _ap_dir="$(dirname "$_ap")"; _ap_base="$(basename "$_ap")"
+      if [ -d "$_ap_dir" ]; then
+        printf '%s/%s' "$(cd "$_ap_dir" && pwd)" "$_ap_base"
+      else
+        printf '%s' "$_ap"
+      fi ;;
+    *) printf '%s' "$_ap" ;;
+  esac
+}
 # A clean Mac (or an app launched from Finder) often has Homebrew
 # installed but NOT on PATH: probe the two standard prefixes and put
 # the brew prefix on this session's PATH before checking anything.
@@ -22,6 +79,9 @@ find_brew() {
   if [ -z "$BREW" ]; then
     return 0
   fi
+  # A relative PATH entry can make command -v print a relative
+  # brew; the shellenv line persisted below must be absolute.
+  BREW="$(abs_path "$BREW")"
   BREW_BIN="$(dirname "$BREW")"
   # shellenv also exports HOMEBREW_PREFIX etc.; if it fails or prints
   # nothing, at least prepend the prefix's bin dir so brew-installed
@@ -62,6 +122,15 @@ if [ -n "$VIRTUAL_ENV" ]; then
   echo "into $PY and its bin/ will NOT be persisted to your shell profile; deactivate"
   echo "and rerun for a permanent user install."
   VENV_INSTALL=1
+  venv_arch=$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c 'import platform, struct; print("{0}|{1}".format(platform.machine(), struct.calcsize("P") * 8))' 2>/dev/null) || venv_arch=""
+  venv_machine=$(printf '%s' "${venv_arch%%|*}" | tr '[:upper:]' '[:lower:]')
+  case "$venv_machine" in amd64) venv_machine="x86_64" ;; aarch64) venv_machine="arm64" ;; esac
+  host_arch_now="$(uname -m 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  case "$host_arch_now" in amd64) host_arch_now="x86_64" ;; aarch64) host_arch_now="arm64" ;; esac
+  if [ -n "$venv_machine" ] && [ -n "$host_arch_now" ] \
+      && [ "$venv_machine" != "$host_arch_now" ]; then
+    echo "WARNING: that venv Python is $venv_machine but this machine is $host_arch_now (emulation/Rosetta): pip will install $venv_machine wheels and native dependencies may mismatch. Prefer a native $host_arch_now Python 3.12/3.11."
+  fi
 else
   # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer default,
   # and a permanent Python over a venv one: a venv python3.12 on PATH
@@ -73,11 +142,41 @@ else
   # earlier python3.13/python3.14 and force the core-only fallback.
   # Ties keep the earlier candidate name.
   PY_FALLBACK=""
-  PY_BEST_RANK=99; PY_BEST_VER=-1
-  PY_FALLBACK_RANK=99; PY_FALLBACK_VER=-1
+  PY_BEST_RANK=99; PY_BEST_VER=-1; PY_BEST_ARCH=99; PY_ARCH_DESC=""
+  PY_FALLBACK_RANK=99; PY_FALLBACK_VER=-1; PY_FALLBACK_ARCH=99
+  PY_FALLBACK_DESC=""
+  # Host architecture: a Rosetta (x86_64) Python on Apple Silicon
+  # runs, but pip then installs x86_64 wheels and native deps can
+  # mismatch the arm64 ffmpeg. Rank a native-arch 64-bit candidate
+  # first; unknown arch (probe printed none) counts as compatible.
+  HOST_ARCH="$(uname -m 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  case "$HOST_ARCH" in
+    amd64) HOST_ARCH="x86_64" ;;
+    aarch64) HOST_ARCH="arm64" ;;
+  esac
   for cand in python3.12 python3.11 python3.13 python3.14 python3; do
     command -v "$cand" >/dev/null 2>&1 || continue
-    cand_ver=$(env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; print("{0}.{1}".format(sys.version_info.major, sys.version_info.minor))' 2>/dev/null) || cand_ver=""
+    cand_probe=$(env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import platform, struct, sys; print("{0}.{1}|{2}|{3}".format(sys.version_info.major, sys.version_info.minor, platform.machine(), struct.calcsize("P") * 8))' 2>/dev/null) || cand_probe=""
+    cand_ver=${cand_probe%%|*}
+    cand_rest=${cand_probe#*|}
+    if [ "$cand_rest" = "$cand_probe" ]; then cand_rest=""; fi
+    cand_machine=${cand_rest%%|*}
+    cand_bits=${cand_rest#*|}
+    if [ "$cand_bits" = "$cand_rest" ]; then cand_bits=""; fi
+    cand_machine=$(printf '%s' "$cand_machine" | tr '[:upper:]' '[:lower:]')
+    case "$cand_machine" in
+      amd64) cand_machine="x86_64" ;;
+      aarch64) cand_machine="arm64" ;;
+    esac
+    if [ -z "$cand_machine" ] || [ -z "$HOST_ARCH" ]; then
+      cand_arch=0
+    elif [ "$cand_machine" = "$HOST_ARCH" ] \
+        && { [ -z "$cand_bits" ] || [ "$cand_bits" = "64" ]; }; then
+      cand_arch=0
+    else
+      cand_arch=1
+    fi
+    cand_desc="$cand_machine/${cand_bits:-?}-bit"
     case "$cand_ver" in
       [0-9]*.[0-9]*) ;;
       *) continue ;;
@@ -101,31 +200,47 @@ else
     # environment (conda-meta under the prefix, or the prefix is
     # the active $CONDA_PREFIX), so it is only a last resort.
     if env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import os, sys; conda = os.path.isdir(os.path.join(sys.prefix, "conda-meta")) or (os.environ.get("CONDA_PREFIX") and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ["CONDA_PREFIX"]))); raise SystemExit(0 if sys.prefix == sys.base_prefix and not conda else 1)' 2>/dev/null; then
-      if [ "$cand_rank" -lt "$PY_BEST_RANK" ] \
-          || { [ "$cand_rank" -eq "$PY_BEST_RANK" ] \
-               && [ "$cand_ver_num" -gt "$PY_BEST_VER" ]; }; then
+      # Lexicographic: native arch first, then 3.12 > 3.11 > newest.
+      if [ "$cand_arch" -lt "$PY_BEST_ARCH" ] \
+          || { [ "$cand_arch" -eq "$PY_BEST_ARCH" ] \
+               && { [ "$cand_rank" -lt "$PY_BEST_RANK" ] \
+                    || { [ "$cand_rank" -eq "$PY_BEST_RANK" ] \
+                         && [ "$cand_ver_num" -gt "$PY_BEST_VER" ]; }; }; }; then
         PY="$cand"; PY_BEST_RANK=$cand_rank; PY_BEST_VER=$cand_ver_num
+        PY_BEST_ARCH=$cand_arch; PY_ARCH_DESC="$cand_desc"
       fi
-    elif [ "$cand_rank" -lt "$PY_FALLBACK_RANK" ] \
-        || { [ "$cand_rank" -eq "$PY_FALLBACK_RANK" ] \
-             && [ "$cand_ver_num" -gt "$PY_FALLBACK_VER" ]; }; then
+    elif [ "$cand_arch" -lt "$PY_FALLBACK_ARCH" ] \
+        || { [ "$cand_arch" -eq "$PY_FALLBACK_ARCH" ] \
+             && { [ "$cand_rank" -lt "$PY_FALLBACK_RANK" ] \
+                  || { [ "$cand_rank" -eq "$PY_FALLBACK_RANK" ] \
+                       && [ "$cand_ver_num" -gt "$PY_FALLBACK_VER" ]; }; }; }; then
+      # Fallback (venv/Conda) is ranked by arch+version too, not
+      # first-found: a 3.13 venv must not beat a native 3.12 venv.
       PY_FALLBACK="$cand"
       PY_FALLBACK_RANK=$cand_rank; PY_FALLBACK_VER=$cand_ver_num
+      PY_FALLBACK_ARCH=$cand_arch; PY_FALLBACK_DESC="$cand_desc"
     fi
   done
   [ -n "$PY" ] || PY="$PY_FALLBACK"
+  if [ "$PY_BEST_ARCH" -eq 99 ] && [ -n "$PY_FALLBACK" ]; then
+    PY_BEST_ARCH=$PY_FALLBACK_ARCH; PY_ARCH_DESC="$PY_FALLBACK_DESC"
+  fi
+  if [ -n "$PY" ] && [ "${PY_BEST_ARCH:-0}" -eq 1 ]; then
+    echo "WARNING: the selected Python ($PY, $PY_ARCH_DESC) does not match this machine's architecture ($HOST_ARCH): it runs via emulation (Rosetta), pip will install $PY_ARCH_DESC wheels, and native dependencies may mismatch. Prefer a native $HOST_ARCH Python 3.12/3.11 and rerun."
+  fi
 fi
 # Pin the validated interpreter to an absolute path NOW: later
 # find_brew calls prepend the Homebrew prefix and a bare
 # python3.12/python3 would re-resolve to a different, unvalidated
 # interpreter (other version/PEP 668/venv) for pip and repairs.
 if [ -n "$PY" ]; then
-  case "$PY" in /*) ;; *) PY="$(command -v "$PY")" ;; esac
+  # abs_path, not bare command -v: a relative VIRTUAL_ENV or a
+  # relative PATH entry makes command -v print a relative path,
+  # which must never be persisted (MCP registration, profile).
+  PY="$(abs_path "$PY")"
 fi
 if [ -n "${PY_FALLBACK:-}" ]; then
-  case "$PY_FALLBACK" in
-    /*) ;; *) PY_FALLBACK="$(command -v "$PY_FALLBACK")" ;;
-  esac
+  PY_FALLBACK="$(abs_path "$PY_FALLBACK")"
 fi
 # A venv can be on PATH without VIRTUAL_ENV set (activated in another
 # shell, or python3.12 pointing into one): detect by prefix, not env var,
@@ -237,17 +352,8 @@ if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages
 # Upgrade pip ONLY when it is absent or older than 23 (the flag above
 # needs pip >= 23.0; older pip rejects it). An ensurepip failure is
 # propagated, never swallowed into a later, confusing pip error.
-# A custom pip index/config silently redirects where packages come
-# from (a private mirror, or a stale/dead one): warn with the effective
-# value -- credentials in the URL redacted -- but do not block: a
-# deliberate corporate mirror is legitimate.
-for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST; do
-  eval "pip_val=\${$pip_var:-}"
-  if [ -n "$pip_val" ]; then
-    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
-    echo "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun."
-  fi
-done
+# (Custom pip index/config/proxy and the cleared constraint/binary
+# variables were already warned about, redacted, at the top.)
 # A pip config FILE (pip.conf) can set index-url/no-deps/find-links with
 # no env var at all: surface whatever pip itself reports as configured.
 # If pip is not installed yet this probe fails; it is repeated after
@@ -317,10 +423,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.45"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.46"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.45 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.46 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -331,15 +437,23 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  \"$PY\" -m pip install \"reelforge-claude-code[transcribe]==6.4.45\"  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  # Single-quoted for the login shell: a $ or backtick in the path
+  # would expand inside double quotes when pasted. -P = safe-path,
+  # so a module in the cwd cannot hijack pip.
+  if [ "$(basename "${SHELL:-zsh}")" = "fish" ]; then
+    PY_SQ="'$(printf '%s' "$PY" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")'"
+  else
+    PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
+  fi
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.46'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.45"; then
+  if pip_install "reelforge-claude-code==6.4.46"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.45 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.46 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.45"
+    pip_fail_incomplete "reelforge-claude-code==6.4.46"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -351,7 +465,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.45"
+PIN = "6.4.46"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -629,16 +743,26 @@ for tool in ffmpeg ffprobe git; do
   case "$tool_dir" in
     /usr/bin|/bin|/usr/sbin|/sbin|"$BREW_BIN"|"$SCRIPTS") continue ;;
   esac
-  # Only the LOGIN shell's profile counts, and only a
-  # non-commented line naming the dir as an exact PATH segment
-  # (quoted or colon/space bounded): a substring in a comment, a
-  # longer path containing it, or another shell's profile is a
+  # Only the LOGIN shell's profile counts, and only a REACHABLE
+  # line in a form that actually puts the dir on PATH:
+  # `export PATH=...dir...`, `fish_add_path ...dir...` (or fish
+  # `set ... PATH ...dir...`), or a brew `shellenv` line for the
+  # prefix bin. A mere mention (echo, a comment, FOO=dir, a longer
+  # path containing it), another shell's profile, or a line after
+  # a top-level return/exit (never executed when sourced) is a
   # false green -- new terminals still cannot find the tool.
   tool_persisted=""
   if [ -n "${PROFILE:-}" ] && [ -f "$PROFILE" ] && RF_DIR="$tool_dir" awk '
     BEGIN { dir = ENVIRON["RF_DIR"] }
     { s = $0; sub(/\r$/, "", s); sub(/^[ \t]+/, "", s)
+      if (s ~ /^(return|exit)([ \t;]|$)/) exit
       if (substr(s, 1, 1) == "#") next
+      form = (s ~ /^export[ \t]+PATH=/ || s ~ /^PATH=/ \
+              || s ~ /^fish_add_path([ \t]|$)/ \
+              || s ~ /^set[ \t]+(-[A-Za-z]+[ \t]+)*PATH([ \t]|$)/)
+      shellenv = (s ~ /shellenv/ && index(s, dir "/brew") > 0)
+      if (!form && !shellenv) next
+      if (shellenv) { found = 1; next }
       rest = s
       while ((i = index(rest, dir)) > 0) {
         before = (i > 1) ? substr(rest, i - 1, 1) : " "
@@ -703,11 +827,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.45" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.45 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.45; rerun the installer once 6.4.45 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.46" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.46 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.46; rerun the installer once 6.4.46 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.45)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.46)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

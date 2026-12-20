@@ -6,6 +6,11 @@ description: 'Distribution pack: cover typography, SEO keywords, caption with ex
 
 # Distribution
 
+Scope note: this skill's `allowed-tools` pre-approves only the
+exact `reelforge` subcommands and `input/**`/`work/**`/
+`output/**` reads listed in the frontmatter; anything else
+still prompts for the user's consent.
+
 1. `reelforge cover "TITLE" --subtitle "promise" -o work/cover.ass` —
    scene-in-action cover, never a serious posed portrait.
 2. `reelforge seo work/transcript.json -o work/seo.json` — hook, keywords,

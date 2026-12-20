@@ -14,7 +14,7 @@ class TestAudit6441Plugin(unittest.TestCase):
     def test_get_real_python_collects_all_candidates(self):
         for rel in ("install.ps1", "scripts/windows/Setup-ReelForge.ps1"):
             text = read(rel)
-            body = text.split("function Get-RealPython", 1)[1].split("\nfunction ", 1)[0]
+            body = text.split("function Get-RealPython", 1)[1].split("\n    function ", 1)[0].split("\nfunction ", 1)[0]
             self.assertIn("$candidates", body, rel)
             self.assertIn('$rank = if ($version -eq "3.12")', body, rel)
             # No early return of a launcher candidate before PATH scan.

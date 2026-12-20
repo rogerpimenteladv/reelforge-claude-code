@@ -1,10 +1,17 @@
 ---
 name: caption-qa
-allowed-tools: Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Read(input/**), Read(work/**), Read(output/**)
 description: 'Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.'
 ---
 
 # Caption QA
+
+Scope note: this skill's `allowed-tools` pre-approves only the
+exact `reelforge` subcommands and `input/**`/`work/**`/
+`output/**` reads listed in the frontmatter (the same list the
+reelforge-qa agent's scope mirrors, `doctor` included).
+Anything else — caption regeneration, pip, installers — still
+prompts for the user's consent.
 
 1. Captions MUST be remapped after cuts (regeneration is NOT pre-approved
    by this skill -- it prompts for consent, and the reelforge-qa agent

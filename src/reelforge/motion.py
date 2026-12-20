@@ -524,7 +524,9 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     if not words or not any(has_visible_text(w.text) for w in words):
         raise ValueError("kinetic typography needs at least one word")
     for i, word in enumerate(words):
-        clean = word.text.strip()
+        # Collapse internal breaks: "a\n"*100 became 101 \N lines
+        # the height cap never counted.
+        clean = " ".join(word.text.split())
         if not clean:
             continue
         emphatic = clean.lower().strip(".,!?…") in EMPHASIS or bool(re.search(r"\d", clean))
@@ -597,7 +599,9 @@ def progress_ring_ass(*, duration: float, width: int = 1080, height: int = 1920)
     _require_canvas_floor("progress_ring_ass", width, height, 320, 240)
     total = 12
     lines = [_header(width, height, "ReelForge progress")]
-    y = int(height * 0.75)  # above the bottom-22% platform UI zone
+    # Centre above the bottom-22% zone INCLUDING the 13px radius:
+    # at the 240px floor, 0.75h+13 crossed into the zone.
+    y = min(int(height * 0.75), int(height * 0.78) - 13)
     for i in range(total):
         x = int(width * (0.14 + 0.72 * i / (total - 1)))
         start = duration * i / total

@@ -231,6 +231,7 @@ def ffmpeg_filtergraph(plan: dict) -> str:
     import re as _re
     fontfile = _drawtext_fontfile()
     parts = []
+    expected_start = 0.0
     for i, s in enumerate(plan["scenes"]):
         if not isinstance(s, dict):
             raise ValueError(f"cinema scene #{i} is not an object: {s!r}")
@@ -249,6 +250,23 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         # plan must not push an unbounded, controls-only or
         # surrogate title into drawtext (text='' / encode crash).
         _require_title(s.get("title"), f"cinema scene #{i} title")
+        if "start" in s:
+            # Same crossfade timeline the player enforces: a forged
+            # start the graph ignores would diverge from the player.
+            start = s.get("start")
+            if isinstance(start, bool) \
+                    or not isinstance(start, (int, float)) \
+                    or not _finite(start):
+                raise ValueError(
+                    f"cinema scene #{i} start must be finite: {start!r}")
+            expected = 0.0 if i == 0 else expected_start
+            if abs(float(start) - expected) > 0.05:
+                raise ValueError(
+                    f"cinema scene #{i} starts at {float(start):.3f}s "
+                    f"but the crossfade timeline expects "
+                    f"{expected:.3f}s; regenerate the plan")
+        expected_start = (float(s.get("start", expected_start if i else 0.0))
+                          + float(duration) - 0.5)
         c = s["palette"][1].lstrip("#")
         # Fixed fontsize=92 ran a long title (cap 200 chars) off both
         # edges: shrink by the 0.62 glyph model over the usable
@@ -329,6 +347,7 @@ def _validate_player_plan(plan: dict) -> dict:
             f"{total!r}")
     scenes = []
     previous_start = 0.0
+    previous_duration = 0.0
     computed_end = 0.0
     for i, scene in enumerate(plan["scenes"]):
         if not isinstance(scene, dict):
@@ -368,12 +387,22 @@ def _validate_player_plan(plan: dict) -> dict:
             raise ValueError(
                 "cinema first scene must start at 0s: "
                 f"got {float(start):.3f}s")
-        if i > 0 and float(start) > computed_end + 0.05:
-            raise ValueError(
-                f"cinema scene #{i} leaves a gap (starts "
-                f"{float(start):.3f}s, previous ends {computed_end:.3f}s)")
+        if i > 0:
+            # build_plan starts each scene 0.5s (the crossfade)
+            # before the previous ends; anything else makes the
+            # player (start-driven) and FFmpeg (duration-driven)
+            # show different timelines -- a fully overlapped scene
+            # never appeared in the player at all.
+            expected = previous_start + previous_duration - 0.5
+            if abs(float(start) - expected) > 0.05:
+                raise ValueError(
+                    f"cinema scene #{i} starts at {float(start):.3f}s "
+                    f"but the crossfade timeline expects "
+                    f"{expected:.3f}s (gap/overlap beyond the 0.5s "
+                    "crossfade); regenerate the plan")
         previous_start = float(start)
-        computed_end = max(computed_end, float(start) + float(duration))
+        previous_duration = float(duration)
+        computed_end = float(start) + float(duration)
         scenes.append({"template": template, "title": scene_title,
                        "start": float(start), "duration": float(duration),
                        "palette": list(palette)})

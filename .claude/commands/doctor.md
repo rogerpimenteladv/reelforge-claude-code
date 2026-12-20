@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.45): if they differ, say so plainly — commands may call
+version (6.4.46): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.45` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.46` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet, falling back further to the
 latest unpinned release), and persist PATH changes (the Windows
@@ -24,7 +24,28 @@ Also disclose: if a venv or Conda environment is active, the
 package installs into that environment instead of a permanent
 user install; on Windows the winget no-scope retry may prompt
 for administrator approval and winget source/package agreements
-are auto-accepted; on Mac Homebrew (`brew`) is only needed if
+are auto-accepted; under the Windows `irm ... | iex` flow the
+installer also prepends the scripts dir to the CURRENT PowerShell
+session's PATH (that session only — already-open apps and other
+terminals keep their old PATH until reopened, and in file mode
+only new processes see the persisted user PATH); on Mac with a
+fish login shell, the persisted `fish_add_path --move` line sets
+a fish UNIVERSAL variable (`fish_user_paths`, stored in
+`~/.config/fish/fish_variables`) when it runs, so it applies to
+every fish session, not just shells that read `config.fish`;
+on Mac `brew install` may also upgrade outdated dependencies of
+the packages it installs (Python/FFmpeg/Git), not only add the
+named package; the installers warn about (values redacted) and
+clear, for the install only, `PYTHONUSERBASE` (which would move
+the user site away from the persisted PATH) and the pip
+constraint/binary variables `PIP_CONSTRAINT`,
+`PIP_BUILD_CONSTRAINT`, `PIP_REQUIRE_HASHES`, `PIP_ONLY_BINARY`,
+`PIP_NO_BINARY`, `PIP_PREFER_BINARY` and
+`PIP_NO_BUILD_ISOLATION`, set `PYTHONSAFEPATH=1` (the env form
+of `python -P`, so a module in the current directory cannot
+hijack probes/pip) for their own Python invocations, and warn
+about but keep any custom pip index/proxy (`PIP_INDEX_URL`,
+`PIP_PROXY`, ...); on Mac Homebrew (`brew`) is only needed if
 usable Git (via brew or Apple's Command Line Tools), Python 3.11+
 or FFmpeg is missing (the installer uses `brew` but does not install Homebrew
 itself; with everything present it completes
@@ -57,7 +78,16 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `"<python_executable>" -m pip install "reelforge-claude-code[transcribe]==6.4.45"`,
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.46'`
+  (single-quote the interpreter path exactly like that: a `$` or
+  backtick in the path expands inside double quotes in both
+  PowerShell and POSIX shells, and an apostrophe in the path is
+  escaped as `''` in PowerShell / `'\''` in POSIX shells /
+  `\'` in fish; `-P` is safe-path, so a module in the current
+  directory cannot hijack pip; afterwards re-run
+  `reelforge doctor` and confirm the reported version still
+  matches this plugin's 6.4.46 — if it differs, warn about the
+  CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
   (PEP 668); never bare `pip`/`py -3`/`python3` (Store stub or a
@@ -99,5 +129,14 @@ prompt is not a substitute for explaining this scope first.
   BOTH connect (9 tools twice; the plugin one may fail in a GUI app
   without PATH). If you see duplicates in `/mcp`, disable the plugin
   server there and keep the absolute-path registration.
+
+Scope note: this command's `allowed-tools` pre-approves only
+`reelforge doctor` (Bash/PowerShell). It does not pre-approve the
+installers, pip, or any other command named above — those still
+prompt for the user's consent, and that prompt is not a
+substitute for disclosing the scope first. The same applies to
+the skills: their `allowed-tools` lists pre-approve only the
+exact `reelforge` subcommands and `input/**`/`work/**`/
+`output/**` reads listed there; anything else prompts.
 
 Do not install anything without my approval.

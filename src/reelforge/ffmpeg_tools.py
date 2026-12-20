@@ -431,6 +431,22 @@ def build_filter_graph(
                     f"segments[{_i}] {_seg.start}-{_seg.end}s is "
                     "below the 1ms timeline resolution; it would "
                     "render an empty trim")
+    if segments:
+        for _prev, _cur in zip(segments, segments[1:]):
+            if _cur.start < _prev.end:
+                raise ValueError(
+                    f"segments overlap or are out of order "
+                    f"({_prev.start}-{_prev.end}s then "
+                    f"{_cur.start}-{_cur.end}s); the concat graph "
+                    "would duplicate source time")
+        if edited_duration is not None and abs(
+                edited_duration
+                - sum(s.end - s.start for s in segments)) > 0.05:
+            raise ValueError(
+                f"edited_duration {edited_duration}s disagrees with "
+                f"the segments' total "
+                f"{sum(s.end - s.start for s in segments):.3f}s; "
+                "progress/audio trim would use the wrong timeline")
     if segments is not None and len(segments) == 0:
         raise ValueError("EDL has no segments; refusing to render the whole video")
     if segments is not None and len(segments) > MAX_RENDER_SEGMENTS:

@@ -104,6 +104,31 @@ def _validate_catalog_asset(asset: Any) -> Any:
                 f"b-roll catalog entry field '{field}' must be a "
                 f"non-empty string: {asset!r}; regenerate it with "
                 "`reelforge broll scan`")
+    # Every whitelisted field match_assets copies verbatim gets the
+    # same type/cap scan_catalog emits (kind/title/tags/source/
+    # credit/sidecar_error were forged-blob carriers).
+    if "kind" in asset and asset["kind"] not in ("image", "video"):
+        raise ValueError(
+            f"b-roll catalog entry field 'kind' must be 'image' or "
+            f"'video': {asset['kind']!r}; regenerate it with "
+            "`reelforge broll scan`")
+    for field, cap in (("title", 2000), ("source", 2000),
+                       ("credit", 2000), ("sidecar_error", 8192)):
+        if field in asset and (not isinstance(asset[field], str)
+                               or len(asset[field]) > cap):
+            raise ValueError(
+                f"b-roll catalog entry field '{field}' must be a "
+                f"string up to {cap} chars; regenerate it with "
+                "`reelforge broll scan`")
+    if "tags" in asset:
+        tags = asset["tags"]
+        if isinstance(tags, str) or not isinstance(tags, (list, tuple)) \
+                or len(tags) > 1000 or not all(
+                    isinstance(t, str) and len(t) <= 200 for t in tags):
+            raise ValueError(
+                "b-roll catalog entry field 'tags' must be a list of "
+                "up to 1000 strings of up to 200 chars; regenerate "
+                "it with `reelforge broll scan`")
     tokens = asset.get("tokens", [])
     if isinstance(tokens, str) \
             or not isinstance(tokens, (list, tuple, set)):

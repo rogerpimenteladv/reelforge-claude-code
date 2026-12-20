@@ -6,6 +6,11 @@ description: 'Surpass reference videos technique by technique: shot analysis, ma
 
 # Reference superiority
 
+Scope note: this skill's `allowed-tools` pre-approves only the
+exact `reelforge` subcommands and `input/**`/`work/**`/
+`output/**` reads listed in the frontmatter; anything else
+still prompts for the user's consent.
+
 1. Analyze each reference shot by shot (rea-video/video-remake-kit only with the user's explicit consent after checking its license; never install third-party tools silently, never copy their code).
 2. Build a technique matrix: where the reference is strong, where our render must beat it (hook second 1, kinetic type, camera movement, B-roll, SFX sync, caption design).
 3. Storyboard original scenes — surpass techniques, never copy footage or text.

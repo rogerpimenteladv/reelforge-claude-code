@@ -29,6 +29,10 @@ if ($scriptPath) {
         }
         $scriptPath = $target
     }
+    $finalItem = Get-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
+    if ($finalItem -and $finalItem.LinkType -and $finalItem.Target) {
+        throw "render-example: too many symlink hops (>40) resolving '$PSCommandPath' - symlink loop? Fix the link chain and rerun."
+    }
     $scriptDir = Split-Path -Parent $scriptPath
 } else {
     $scriptDir = $PSScriptRoot
@@ -98,6 +102,11 @@ try {
             if ($dirItem.LinkType -or ($dirItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
                 Write-Host "WARNING: $smokeDir is a link ($($dirItem.LinkType)); removing the link (not its target) before the smoke render."
                 Remove-Item -LiteralPath $smokeDir -Force
+            } elseif (-not $dirItem.PSIsContainer) {
+                # A regular file named input/work/output: New-Item
+                # would die with a raw error; name it instead and
+                # never delete the user's file.
+                throw "render-example: '$smokeDir' exists but is not a directory (regular file). Rename/remove it yourself, then rerun; nothing was overwritten."
             }
         }
     }

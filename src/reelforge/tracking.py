@@ -305,6 +305,19 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
             raise ValueError("too many detections: >200000 (cap 200000)")
     if not collected:
         raise ValueError("crop_path needs at least one detection")
+    for _i, _row in enumerate(collected):
+        _det = _validate_detection(_row, _i, duration=duration)
+        if _det["x"] + _det["w"] <= 0 or _det["x"] >= source_width \
+                or _det["y"] + _det["h"] <= 0 \
+                or _det["y"] >= source_height:
+            # Wholly outside the frame = detections from another
+            # video/dimensions; clamping invented an edge crop.
+            # Partially outside still clamps.
+            raise ValueError(
+                f"detection #{_i} ({_det['x']:g},{_det['y']:g} "
+                f"{_det['w']:g}x{_det['h']:g}) does not intersect "
+                f"the {source_width}x{source_height} frame; the "
+                "detections do not match this source")
     ordered = sorted(
         collected,
         key=lambda d: _validate_detection(d, duration=duration)["t"])

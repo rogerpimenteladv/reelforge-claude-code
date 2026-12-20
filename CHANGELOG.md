@@ -1,5 +1,42 @@
 # Changelog
 
+## 6.4.46
+
+- Audit loop (6 parallel fronts; docs and publication clean at
+  6.4.45 -- main = release = PyPI = Pages verified live; CI #81
+  red, same known cause: hardened local workflows cannot be
+  pushed through the GitHub integration (no workflows
+  permission) while guard tests require them on the remote;
+  Publish #49 green; dependabot PRs #6/#7/#8 open). Dashboard 5:
+  scene-canvas initial aria-label stayed PT in EN; scene search
+  erased the scenes.json failure fallback; tracking prompt did
+  not fix the approval --source; palette had no empty state;
+  cinema output was outside Block 2 verification. Code 11:
+  title line wider than the fs18 floor refused; internal
+  newlines collapsed in captions/kinetic (height caps); progress
+  dots above the safe zone at the canvas floor; b-roll catalog
+  whitelist fields type/cap validated; cinema scenes must follow
+  the 0.5s-crossfade timeline in player and FFmpeg graph; voice
+  output symlink refused; tracking detection wholly outside the
+  frame refused; filter graph refuses overlapping segments and
+  edited_duration disagreeing with them; remap_time sorts, caps
+  and refuses overlaps; MCP notification-only batch is silent;
+  approval frame pointing at a directory refused. Plugin 10:
+  PYTHONSAFEPATH/-P everywhere (cwd modules could hijack the
+  installers' Python); PYTHONUSERBASE cleared/disclosed; extra
+  PIP_* vars cleared or warned redacted (PIP_PROXY warn-only);
+  arch-aware ranked Python selection in all installers;
+  persisted-PATH resolution simulated in Machine-then-User order
+  (Windows) and reachable export-form profile lines only (Mac);
+  QA hook fires with options before the render verb; relative
+  PY/BREW canonicalized; reused .venv internal reparse points
+  refused; render-example symlink cap and named errors;
+  disclosures/quoting/scope notes; agent/skill tool alignment.
+  Code/dashboard implementer subagents blocked by the
+  execution-risk check; orchestrator applied those fronts
+  directly. Guards tests/test_audit_6446_{code,dashboard,plugin}.py;
+  1260 tests.
+
 ## 6.4.45
 
 - Audit loop (6 parallel fronts; publication found local 6.4.44

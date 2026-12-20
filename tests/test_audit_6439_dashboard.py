@@ -68,7 +68,7 @@ class FetchScenesGuard6439(unittest.TestCase):
             'fetch("scenes.json").then(async r=>{const d=r.ok?await r.json():null;'
             'if(!r.ok||!d||!Array.isArray(d.scenes))'
             'throw new Error("scenes.json inválido");'
-            'SCENES=d.scenes;renderScenes()})', HTML)
+            'SCENES=d.scenes;scenesState="ready";renderScenes()})', HTML)
         # the throw lands in the existing CLI fallback
         catch = HTML.index(".catch(", HTML.index('fetch("scenes.json")'))
         self.assertIn("Biblioteca disponível via CLI: reelforge scenes list",
@@ -133,7 +133,7 @@ const $=s=>mk(s.slice(1));
 const window={__rfLang:"pt"};
 const document={querySelectorAll:()=>[]};
 const fold=s=>String(s).toLowerCase();
-let SCENES=[],sceneLimit=60;
+let SCENES=[],sceneLimit=60,scenesState="ready";
 const renderFn=eval(%s+"\\nrenderScenes;");
 const scene=i=>({id:"s"+i,title:"Cena "+i,category:"legal",technique:"loop",
  archetype:"hero",palette:"gold",camera:"push",format:"9:16",duration:5,

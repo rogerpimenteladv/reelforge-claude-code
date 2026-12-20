@@ -6,6 +6,11 @@ description: Create cinematic product films with the 52 original ReelForge cinem
 
 # Cinema films with ReelForge
 
+Scope note: this skill's `allowed-tools` pre-approves only the
+exact `reelforge` subcommands and `input/**`/`work/**`/
+`output/**` reads listed in the frontmatter; anything else
+still prompts for the user's consent.
+
 1. `reelforge cinema templates` — 52 original templates (morph-blob-hero,
    prompt-to-product, kinetic-manifesto, chat-to-calendar, clock-spiral,
    fear-greed, file-rain, mono-collage-story, ...).

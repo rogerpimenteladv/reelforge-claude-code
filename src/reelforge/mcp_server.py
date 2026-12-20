@@ -174,7 +174,10 @@ def handle(request: Any) -> dict[str, Any] | list | None:
                               "message": "invalid request: nested "
                                          "batch is not allowed"}}
         responses = [handle(item) for item in request]
-        return [r for r in responses if r is not None]
+        answered = [r for r in responses if r is not None]
+        # Batch of notifications only: JSON-RPC sends nothing,
+        # never a literal [].
+        return answered or None
     if not isinstance(request, dict):
         return {"jsonrpc": "2.0", "id": None,
                 "error": {"code": -32600, "message": "invalid request: expected object"}}

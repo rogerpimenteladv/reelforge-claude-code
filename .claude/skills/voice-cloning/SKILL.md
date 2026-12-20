@@ -6,6 +6,11 @@ description: Clone the user's voice with consent using VoiceStudio/Qwen3-TTS cla
 
 # Voice cloning
 
+Scope note: this skill's `allowed-tools` pre-approves only the
+exact `reelforge` subcommands and `input/**`/`work/**`/
+`output/**` reads listed in the frontmatter; anything else
+(voice consent included) still prompts for the user's consent.
+
 1. Consent manifest first:
    `reelforge voice consent --speaker "<name>" --owner "<name>"
    --purpose "<purpose>" --sample work/voice-sample.wav

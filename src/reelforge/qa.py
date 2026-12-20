@@ -225,6 +225,7 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
         # the approval sheet into an external/tracking load.
         if not frame.strip() or "\\" in frame or frame.startswith("/") \
                 or ".." in frame.split("/") \
+                or any(part in ("", ".") for part in frame.split("/")) \
                 or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", frame) \
                 or any(ord(c) < 0x20 for c in frame):
             raise ValueError(

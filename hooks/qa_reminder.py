@@ -56,7 +56,24 @@ _POSITION = (r"(?:^|[;&|\n({])\s*(?:[&|]\s*)?"
              r"(?:case\s+[^;&|]*?\bin\s+[^;&|()]+\)\s*)?"
              r"(?:[^\s;&|()]+\s*\)\s*)?"
              r"(?:" + _ASSIGN + r"|" + _PREFIX + r")*")
-_SUBCOMMAND = r"(?:render|batch|(?:broll|mix|tracking|cinema)\s+render)\b"
+# Options may precede the render verb, at the top level
+# (`reelforge --verbose render`, `reelforge --config x batch`) and
+# between a group and its render (`reelforge mix --sfx y render`,
+# `reelforge cinema --template z render`). An option value must not
+# swallow the verb itself (`--verbose render` is flag + verb, not
+# flag-with-value-render); --dry-run/--help suppression below still
+# applies, and quoted mentions are masked before matching.
+_OPTS = (
+    r"(?:--[\w-]+(?:=[^\s]+)?"
+    r"(?:\s+(?!--|render\b|batch\b|broll\b|mix\b|tracking\b"
+    r"|cinema\b)[^\s]+)?"
+    r"|-[A-Za-z](?:[^\s]+)?"
+    r"(?:\s+(?!--|render\b|batch\b|broll\b|mix\b|tracking\b"
+    r"|cinema\b)[^\s]+)?)")
+_SUBCOMMAND = (
+    r"(?:(?:" + _OPTS + r"\s+)*(?:render|batch)"
+    r"|(?:" + _OPTS + r"\s+)*(?:broll|mix|tracking|cinema)"
+    r"(?:\s+" + _OPTS + r")*\s+render)\b")
 _EXE = (
     r"(?:\"[^\"]*reelforge(?:\.exe)?\""
     r"|'[^']*reelforge(?:\.exe)?'"
@@ -70,7 +87,7 @@ _PYTHON = (
 # -X utf8 -m ...): no-arg bundles plus -X/-W with a separate or
 # attached argument. -c/-h are deliberately absent: they do not run
 # the module that follows.
-_PYOPT = (r"(?:-[bBdEiIOqsuvx]+|-X(?:\s+\S+|\S+)|-W(?:\s+\S+|\S+)"
+_PYOPT = (r"(?:-[bBdEiIOPqsuvx]+|-X(?:\s+\S+|\S+)|-W(?:\s+\S+|\S+)"
           r"|--check-hash-based-pycs(?:=\S+|\s+\S+))")
 RENDER = re.compile(
     _POSITION + _EXE + r"\s+" + _SUBCOMMAND

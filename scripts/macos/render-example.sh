@@ -12,7 +12,13 @@ case "$SCRIPT_PATH" in
   */*) ;;
   *) SCRIPT_PATH="$(command -v "$SCRIPT_PATH" 2>/dev/null || printf '%s' "$SCRIPT_PATH")" ;;
 esac
+LINK_HOPS=0
 while [ -L "$SCRIPT_PATH" ]; do
+  LINK_HOPS=$((LINK_HOPS + 1))
+  if [ "$LINK_HOPS" -gt 40 ]; then
+    echo "render-example: too many symlink hops (>40) resolving '$0' - symlink loop? Fix the link chain and rerun." >&2
+    exit 1
+  fi
   LINK_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
   LINK_TARGET="$(readlink "$SCRIPT_PATH")"
   case "$LINK_TARGET" in
@@ -58,6 +64,12 @@ for smoke_dir in input work output; do
   if [ -L "$smoke_dir" ]; then
     echo "WARNING: $smoke_dir is a symlink; removing the link (not its target) before the smoke render."
     rm -f "$smoke_dir"
+  elif [ -e "$smoke_dir" ] && [ ! -d "$smoke_dir" ]; then
+    # A regular file (or fifo/device) named input/work/output:
+    # mkdir -p would die with a raw error; name it instead and
+    # never delete the user's file.
+    echo "render-example: '$smoke_dir' exists but is not a directory (regular file or special file). Rename/remove it yourself, then rerun; nothing was overwritten." >&2
+    exit 1
   fi
 done
 mkdir -p input work output

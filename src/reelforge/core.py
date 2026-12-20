@@ -1029,9 +1029,25 @@ def remap_time(time: float, segments: list[Segment]) -> float | None:
     if segments is None or isinstance(segments, (str, bytes, dict)) \
             or not hasattr(segments, "__iter__"):
         raise ValueError(f"segments must be a list of Segment: {segments!r}")
-    offset = 0.0
+    # Same discipline as remap_words: cap while collecting, sort
+    # chronologically (out-of-order input mapped 0.5s to 1.5s),
+    # refuse overlaps instead of first-match ambiguity.
+    collected: list[Segment] = []
     for _i, segment in enumerate(segments):
-        segment = _revalidate_segment(segment, _i)
+        collected.append(_revalidate_segment(segment, _i))
+        if len(collected) > MAX_SEGMENTS:
+            raise ValueError(
+                f"too many segments: >{MAX_SEGMENTS} "
+                f"(cap {MAX_SEGMENTS})")
+    ordered = sorted(collected, key=lambda seg: (seg.start, seg.end))
+    for previous, current in zip(ordered, ordered[1:]):
+        if current.start < previous.end:
+            raise ValueError(
+                f"segments overlap ({previous.start}-{previous.end}s "
+                f"and {current.start}-{current.end}s); overlapping "
+                "cuts make remapping ambiguous")
+    offset = 0.0
+    for segment in ordered:
         if segment.start <= time <= segment.end:
             return offset + (time - segment.start)
         offset += segment.duration
@@ -1388,7 +1404,10 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
     edges. Shrink this event with a font-size tag first; when even the readable
     floor (18) cannot fit the line, wrap between words and hard-break
     a word longer than a whole line."""
-    texts = [word.text.upper() for word in group]
+    # Internal newlines in a transcript token became literal \N
+    # lines the height cap never counted (100 breaks = a wall):
+    # collapse all internal whitespace before measuring.
+    texts = [" ".join(word.text.split()).upper() for word in group]
     plain = " ".join(texts)
     avail = max(1, width - 140)  # style MarginL/MarginR are 70 each
     fs = _fit_fs(plain, size, avail)
@@ -1802,6 +1821,15 @@ def to_title_ass(
     brand_fs = max(14, round(36 * _hs))
     title_fs = [_fit_fs(line, base_title_fs, width - 120)
                 for line in lines_wrapped]
+    for _line in lines_wrapped:
+        if _text_units(_line) * 18 > width - 120:
+            # _fit_fs floors at fs18: a 20xW line on 320 wide still
+            # modelled 400px over the 200px usable -- refuse like
+            # cover/subtitle/brand already do.
+            raise ValueError(
+                f"title line {_line[:60]!r} cannot fit a "
+                f"{width}x{height} canvas even at the fs18 floor; "
+                "shorten it or use a wider preset")
     title_text = "\\N".join(
         (f"{{\\fs{fs}}}" if fs < base_title_fs else "")
         + _escape_ass(line)
