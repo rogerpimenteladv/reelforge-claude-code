@@ -91,7 +91,7 @@ Then you choose 1 of 3 modes:
 5. Render -> QA loop (approval sheet, safe zones, caption sync,
    loudness, reference-match) -> fix -> re-render until pass, max
    iterations reached, or the user stops.
-6. You receive the final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions --format srt`). AI label reminder.
+6. You receive the final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`). AI label reminder.
 
 ## Mode 2 — Edit with reference (you send 2 things only)
 1. You send: reference video(s) + your raw video.
@@ -99,13 +99,13 @@ Then you choose 1 of 3 modes:
 3. Raw video: probe, transcribe, cut pauses/retakes, plan punch-ins,
    captions in the chosen style, motion/B-roll built to surpass the references (measured in the QA loop, never guaranteed).
 4. Render -> QA loop until pass, max iterations reached, or the
-   user stops -> final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions --format srt`).
+   user stops -> final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`).
 
 ## Mode 3 — Edit from scratch (raw video + your choice)
 1. You send the raw video; the agent lists every possibility:
    24 styles, 52 cinema templates, 768 scenes, 100 prompts,
    kinetic type, motion graphics, B-roll, 3D, tracking, voice, mix.
-2. You pick; full pipeline runs; QA loop; final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions --format srt`).
+2. You pick; full pipeline runs; QA loop; final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`).
 
 ## Under the hood, always
 MCP 9 tools, loop engineering QA and every decision in Git-diffable

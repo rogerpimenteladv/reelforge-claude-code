@@ -105,7 +105,7 @@ what the mode asks -> the agent analyzes, builds to surpass (measured in the QA 
 user stops) ->
 final video + caption pack (the `reelforge seo` pack — title,
  description, hashtags, chapters — plus the remapped SRT from
- `reelforge captions --format srt`). Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
+ `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`). Full sequence: [docs/FLOW.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md).
 
 ## First interaction: choose 1 of 3 modes
 
@@ -397,7 +397,7 @@ tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s 
 
 ## Honest status
 
-ReelForge is at **v6.4.40**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1036 unit tests passing.
+ReelForge is at **v6.4.41**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1075 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

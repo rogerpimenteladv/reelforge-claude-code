@@ -503,9 +503,12 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
         raise ValueError(f"fps must be an integer 1-240: {fps!r}")
-    from .core import validate_output_extension
+    from .core import require_distinct_output, validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="b-roll output")
+    # -y would truncate the base/asset before FFmpeg reads it.
+    require_distinct_output(
+        [("b-roll base", base)], output, output_label="b-roll output")
     if not isinstance(plan, dict) or not isinstance(plan.get("slots", []), list):
         raise ValueError("b-roll plan must be an object with a slots list")
     width, height = PRESETS[preset]
@@ -518,10 +521,12 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             isinstance(base_duration, bool)
             or not isinstance(base_duration, (int, float))
             or not _finite(base_duration)
-            or not 0 < base_duration <= 7 * 24 * 3600):
+            or not 0.001 <= base_duration <= 7 * 24 * 3600):
+        # Sub-ms durations format as atrim=0:0.000 (empty audio);
+        # 1ms is the timeline resolution everywhere else too.
         raise ValueError(
-            f"b-roll base duration must be finite within (0, 7d]: "
-            f"{base_duration!r}")
+            f"b-roll base duration must be finite within "
+            f"[0.001, 7d] (at least 1ms): {base_duration!r}")
     if len(plan.get("slots", [])) > MAX_BROLL_SLOTS:
         raise ValueError(
             f"b-roll plan has too many slots: {len(plan['slots'])} "
@@ -584,6 +589,9 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             f"{unmatched} of {total_slots} b-roll slots have no "
             "asset and will render without B-roll",
             UserWarning, stacklevel=2)
+    require_distinct_output(
+        [("b-roll asset", slot["asset"]) for slot in slots],
+        output, output_label="b-roll output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     from .core import local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
@@ -681,8 +689,10 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         command += ["-an"]
     else:
         command += ["-map", audio_map, "-c:a", "aac", "-b:a", "192k"]
-        if base_duration is None:
-            command += ["-shortest"]
+        # Unknown base duration: NO -shortest substitute — it
+        # truncated the picture whenever the audio track ended
+        # first. The video runs its full length; apad/atrim only
+        # apply above, when the duration is actually known.
     command += [
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-movflags", "+faststart", safe_output,

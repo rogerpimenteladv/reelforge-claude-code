@@ -92,8 +92,8 @@ class TestCondaNotPermanent(unittest.TestCase):
             self.assertIn("function Test-CondaPython($exe)", text)
             self.assertIn("conda-meta", text)
             self.assertIn("CONDA_PREFIX", text)
-            self.assertIn("-not (Test-CondaPython $candidate)", text)
-            self.assertIn("$venvFallback", text)
+            self.assertIn("(Test-CondaPython $candidate)", text)
+            self.assertIn("$fallback", text)
 
     def test_install_ps_only_conda_is_venv(self):
         self.assertIn("} elseif (Test-CondaPython $python) {", PS)

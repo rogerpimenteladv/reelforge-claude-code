@@ -148,6 +148,19 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                 f"SFX cue at {at}s is beyond the video duration {duration}s")
     from .core import validate_local_path
     validate_local_path(sfx_dir, label="sfx directory")
+    # -y would truncate the video/music/cue before FFmpeg reads it
+    # (the CLI guards its paths; the public builder must too). Cue
+    # inputs include the derived <sfx_dir>/<kind>.wav path.
+    from .core import require_distinct_output
+    _inputs = [("mix video", video), ("music file", music)]
+    for cue in cues or []:
+        if cue.get("path"):
+            _inputs.append(("SFX cue file", cue["path"]))
+        elif cue.get("kind") in SFX_RECIPES:
+            _inputs.append(
+                ("SFX cue file",
+                 str(Path(sfx_dir) / f"{cue['kind']}.wav")))
+    require_distinct_output(_inputs, output, output_label="mix output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     from .core import local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
@@ -225,8 +238,18 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             + f":normalize=0,{loud}[aout]")
     graph = ";".join(parts)
     if not has_audio:
-        # Looping music must never outlive the (silent) base video.
-        command += ["-shortest"] if duration is None else ["-t", f"{duration:.3f}"]
+        if duration is not None:
+            command += ["-t", f"{duration:.3f}"]
+        elif music:
+            # Music is stream_loop=-1 (infinite), so the finite
+            # picture is the shortest stream and -shortest bounds
+            # the mix to the video — the one case where it cannot
+            # truncate the picture.
+            command += ["-shortest"]
+        # Silent base + finite cues only, unknown duration: no
+        # -shortest (it truncated the video to the last cue) and
+        # no apad/atrim without a known duration; the picture
+        # simply outlasts the cue audio.
     from .core import check_command_length, filter_complex_args
     # Validate the output BEFORE registering a filter script, and
     # unregister it if the length check refuses the command: a

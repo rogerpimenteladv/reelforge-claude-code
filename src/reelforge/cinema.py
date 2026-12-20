@@ -95,6 +95,32 @@ TEMPLATES = {
 CROSSFADE_SECONDS = 0.5
 
 
+def _require_title(title, label: str = "cinema title") -> str:
+    """A title that still has visible text after normalization.
+
+    strip() alone accepted a controls-only title ("\\x01\\x02"):
+    _escape_drawtext strips C0 and the render silently drew
+    text='' — a film with no title and no error. A lone surrogate
+    passed every check and only exploded when the player HTML /
+    filtergraph was encoded. Both are refused here, by name, on
+    every path (build_plan, ffmpeg_filtergraph, html_player).
+    """
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError(f"{label} must be a non-empty string")
+    if len(title) > 200:
+        raise ValueError(
+            f"{label} too long: {len(title)} chars (cap 200)")
+    from .core import _require_encodable, strip_c0
+    _require_encodable(title, label)
+    visible = strip_c0(title).replace("\r", " ").replace(
+        "\n", " ").replace("\t", " ").strip()
+    if not visible:
+        raise ValueError(
+            f"{label} must contain visible text: a control/"
+            "whitespace-only title renders as an empty title")
+    return title
+
+
 def build_plan(title: str, templates: list[str] | None = None, seconds_each: float = 3.0) -> dict:
     import math
     if isinstance(seconds_each, bool) or not isinstance(seconds_each, (int, float)) \
@@ -102,10 +128,7 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
         raise ValueError(
             "cinema --seconds must be finite and within (0.5, 120] "
             "(0.5s crossfade between scenes)")
-    if not isinstance(title, str) or not title.strip():
-        raise ValueError("cinema title must be a non-empty string")
-    if len(title) > 200:
-        raise ValueError(f"cinema title too long: {len(title)} chars (cap 200)")
+    _require_title(title)
     if templates is not None and (not isinstance(templates, list)
             or not templates
             or not all(isinstance(t, str) and t.strip() for t in templates)):
@@ -222,14 +245,10 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                 or not _finite(duration) or not 0.5 < duration <= 120:
             raise ValueError(
                 f"cinema scene #{i} duration must be within (0.5, 120]: {duration!r}")
-        if not isinstance(s.get("title"), str) or not s["title"].strip():
-            raise ValueError(f"cinema scene #{i} title must be a non-empty string")
-        if len(s["title"]) > 200:
-            # Same cap build_plan/html_player enforce: a forged plan
-            # must not push an unbounded title into drawtext.
-            raise ValueError(
-                f"cinema scene #{i} title too long: "
-                f"{len(s['title'])} chars (cap 200)")
+        # Same validation build_plan/html_player enforce: a forged
+        # plan must not push an unbounded, controls-only or
+        # surrogate title into drawtext (text='' / encode crash).
+        _require_title(s.get("title"), f"cinema scene #{i} title")
         c = s["palette"][1].lstrip("#")
         # Fixed fontsize=92 ran a long title (cap 200 chars) off both
         # edges: shrink by the 0.62 glyph model over the usable
@@ -300,9 +319,7 @@ def _validate_player_plan(plan: dict) -> dict:
         raise ValueError(
             f"cinema plan has too many scenes: {len(plan['scenes'])} "
             f"(cap {len(TEMPLATES)})")
-    title = plan.get("title")
-    if not isinstance(title, str) or not title.strip() or len(title) > 200:
-        raise ValueError("cinema plan title must be a string up to 200 chars")
+    title = _require_title(plan.get("title"), "cinema plan title")
     total = plan.get("duration")
     max_total = len(TEMPLATES) * 120
     if isinstance(total, bool) or not isinstance(total, (int, float)) \
@@ -316,15 +333,13 @@ def _validate_player_plan(plan: dict) -> dict:
     for i, scene in enumerate(plan["scenes"]):
         if not isinstance(scene, dict):
             raise ValueError(f"cinema scene #{i} is not an object: {scene!r}")
-        scene_title, template = scene.get("title"), scene.get("template")
-        if not isinstance(scene_title, str) or not scene_title.strip() \
-                or len(scene_title) > 200:
-            raise ValueError(
-                f"cinema scene #{i} title must be a string up to 200 chars")
-        if not isinstance(template, str) or not template.strip() \
-                or len(template) > 200:
-            raise ValueError(
-                f"cinema scene #{i} template must be a string up to 200 chars")
+        scene_title = _require_title(
+            scene.get("title"), f"cinema scene #{i} title")
+        # The template name is painted by the player too: same
+        # visible/encodable rule, or a surrogate template breaks
+        # the page encoding after validation claimed it clean.
+        template = _require_title(
+            scene.get("template"), f"cinema scene #{i} template")
         start, duration = scene.get("start"), scene.get("duration")
         if isinstance(start, bool) or not isinstance(start, (int, float)) \
                 or not _finite(start) or not 0 <= start <= max_total:

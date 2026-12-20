@@ -58,8 +58,9 @@ class TestPowerShell(unittest.TestCase):
 
     def test_python_prefers_non_venv(self):
         for text in (PS, SETUP):
-            self.assertIn("$venvFallback", text)
-            self.assertIn("sys.prefix == sys.base_prefix", text)
+            # v6.4.41: collect-all candidates, venv/Conda fallback only.
+            self.assertIn("$fallback", text)
+            self.assertIn("Test-VenvPython $candidate", text)
 
     def test_setup_no_false_green(self):
         self.assertIn("Setup does NOT change your PATH", SETUP)

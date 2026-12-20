@@ -279,7 +279,10 @@ class CliTests(unittest.TestCase):
             if "-filters" in cmd:
                 names = ("gradients loudnorm sidechaincompress drawtext "
                          "subtitles xfade overlay amix adelay concat drawbox "
-                         "boxblur trim atrim apad scale crop pad split asplit")
+                         "boxblur trim atrim apad scale crop pad split asplit "
+                         "afade anoisesrc anull aresample asetpts bandpass "
+                         "colorbalance eq format fps gblur highpass hue "
+                         "setpts setsar sine unsharp volume")
                 return subprocess.CompletedProcess(
                     cmd, 0,
                     stdout="".join(f" ... {n} A->A x\n"

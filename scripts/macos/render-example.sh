@@ -52,6 +52,15 @@ if [ "$RF_VERSION" != "$CLONE_VERSION" ]; then
   exit 1
 fi
 mkdir -p input work output
+# A symlinked smoke output (extracted zip, prepared clone) would make
+# ffmpeg -y / the render truncate the LINK TARGET: remove the link
+# itself (never its target) before writing any of them.
+for smoke_out in work/example.mp4 work/example-edl.json work/example-captions.ass output/example-final.mp4; do
+  if [ -L "$smoke_out" ]; then
+    echo "WARNING: $smoke_out is a symlink; removing the link (not its target) before the smoke render."
+    rm -f "$smoke_out"
+  fi
+done
 
 # Always synthesize the clip fresh in work/: reusing input/example.mp4
 # by size alone rendered a truncated clip (or the user's own file that

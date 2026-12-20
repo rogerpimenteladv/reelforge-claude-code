@@ -62,7 +62,7 @@ PROMPTS: list[dict[str, str]] = [
      "prompt": "Gere legendas minimal-mono sem destaque palavra a palavra (--no-highlight) e compare um frame com a cinematic-gold para eu escolher."},
     {"id": "srt-youtube", "category": "Legendas", "title": "SRT para YouTube",
      "goal": "Legenda enviável junto do vídeo",
-     "prompt": "Além do render youtube 16:9, gere work/captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube."},
+     "prompt": "Além do render youtube 16:9, gere o SRT remapeado pelo EDL com reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt, pronto para subir no YouTube."},
     # --- Hook e retenção ----------------------------------------------
     {"id": "hook-3-segundos", "category": "Hook e retenção", "title": "Auditoria dos 3 primeiros segundos",
      "goal": "O hook segura o dedo?",

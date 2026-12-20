@@ -103,16 +103,18 @@ class TestInstallers6422(unittest.TestCase):
         for rel, extra in ((".claude/commands/doctor.md", "transcribe"),
                            (".claude/commands/tracking.md", "tracking")):
             text = read(rel)
+            # Extra installs target the interpreter doctor reports,
+            # never an assumed py -3.12/python3.12 (v6.4.41).
+            self.assertIn("python_executable", text, rel)
             self.assertIn(
-                f'py -3.12 -m pip install --user '
+                f'"<python_executable>" -m pip install '
                 f'"reelforge-claude-code[{extra}]=={VERSION}"', text, rel)
-            self.assertIn(
-                f'python3.12 -m pip install --break-system-packages '
-                f'"reelforge-claude-code[{extra}]=={VERSION}"', text, rel)
+            self.assertNotIn("py -3.12 -m pip install", text, rel)
+            self.assertNotIn("python3.12 -m pip install", text, rel)
             self.assertNotIn("py -3 -m pip", text, rel)
             self.assertNotIn("python3 -m pip", text, rel)
         self.assertIn(
-            'python3.12 -m pip install --break-system-packages '
+            '\\"$PY\\" -m pip install '
             f'\\"reelforge-claude-code[transcribe]=={VERSION}\\"',
             read("install.sh"))
 
@@ -123,7 +125,7 @@ class TestInstallers6422(unittest.TestCase):
 
     def test_render_example_requires_nonempty_output(self):
         ps = read("scripts/windows/Render-Example.ps1")
-        self.assertIn('(Get-Item "output\\example-final.mp4").Length -le 0',
+        self.assertIn('(Get-Item -LiteralPath "output\\example-final.mp4").Length -le 0',
                       ps)
 
     def test_mcp_absolute_path_launchd_honest(self):

@@ -435,6 +435,61 @@ def validate_output_extension(path: str | Path, allowed: set[str],
     return text
 
 
+def require_distinct_output(inputs, output, *,
+                            output_label: str = "output") -> None:
+    """Refuse an output path that IS one of the inputs.
+
+    Every public FFmpeg builder renders with ``-y``: output == input
+    (or output == captions/music/asset/overlay) truncates the input
+    before FFmpeg reads it. The CLI already guards its own paths;
+    the builders must too, since they are public API. ``inputs`` is
+    an iterable of ``(label, path)`` pairs (a bare path is labelled
+    "input"); None/empty entries are skipped because the builders
+    validate those separately with their own named errors.
+
+    Comparison mirrors cli._check_distinct: resolved absolute path,
+    separators folded, NFC + casefold on every platform (Windows
+    and default macOS filesystems are case-insensitive and macOS is
+    normalization-insensitive, so "Video.mp4" == "video.mp4" there),
+    plus samefile when both exist (hardlink/symlink aliases that
+    resolve() alone can miss on case-sensitive filesystems).
+    """
+    if output is None or not str(output).strip():
+        return
+    out_path = Path(str(output))
+
+    def _fold(path: Path) -> str:
+        folded = os.path.normcase(
+            str(path.resolve()).replace("\\", "/"))
+        return unicodedata.normalize("NFC", folded).casefold()
+
+    folded_out = _fold(out_path)
+    for entry in inputs:
+        if isinstance(entry, (tuple, list)) and len(entry) == 2:
+            label, source = entry
+        else:
+            label, source = "input", entry
+        if source is None or not str(source).strip():
+            continue
+        src_path = Path(str(source))
+        same = _fold(src_path) == folded_out
+        if not same:
+            try:
+                # exists() itself raises ENAMETOOLONG on overlong
+                # paths (the command-length guard's territory):
+                # an unstat-able path cannot be a hardlink alias
+                # of an existing output either.
+                same = src_path.exists() and out_path.exists() \
+                    and os.path.samefile(src_path, out_path)
+            except OSError:
+                same = False
+        if same:
+            raise ValueError(
+                f"{output_label} must differ from {label}: {output} "
+                "(rendering with -y would overwrite the input "
+                "before it is read); choose another output path")
+
+
 def _check_canvas(width: int, height: int) -> None:
     for name, value in (("width", width), ("height", height)):
         if isinstance(value, bool) or not isinstance(value, int) \
@@ -514,6 +569,35 @@ def _collect_words(words: object, *, field: str = "words") -> list[Word]:
             raise TypeError(
                 f"{field}[{index}] must be a Word object, "
                 f"got {type(item).__name__}: {_short_repr(item)}")
+        # Revalidate the fields, not just the type: Word is frozen,
+        # but object.__setattr__ (or Word.__new__ without __init__)
+        # forges instances that skip __post_init__ — nan/inf timings
+        # or text=123 used to leak deep into caption/motion builders.
+        text = getattr(item, "text", None)
+        if not isinstance(text, str):
+            raise ValueError(
+                f"{field}[{index}] text must be a string, "
+                f"got {type(text).__name__}: {_short_repr(text)}")
+        if len(text) > 1000:
+            raise ValueError(
+                f"{field}[{index}] text too long ({len(text)} chars, "
+                "cap 1000); a single word that size cannot render")
+        _require_encodable(text, f"{field}[{index}] text")
+        start = getattr(item, "start", None)
+        end = getattr(item, "end", None)
+        for name, value in (("start", start), ("end", end)):
+            if isinstance(value, bool) \
+                    or not isinstance(value, (int, float)):
+                raise ValueError(
+                    f"{field}[{index}] {name} must be a number "
+                    f"(not bool): {_short_repr(value)}")
+        start_f = finite_float(start, field=f"{field}[{index}] start")
+        end_f = finite_float(end, field=f"{field}[{index}] end")
+        if not 0 <= start_f <= end_f <= MAX_TIMELINE_SECONDS:
+            raise ValueError(
+                f"{field}[{index}] must satisfy 0 <= start <= end "
+                f"<= 7d, got start={_short_repr(start)} "
+                f"end={_short_repr(end)}")
         collected.append(item)
         if len(collected) > MAX_WORDS:
             raise ValueError(

@@ -101,7 +101,7 @@ Gere legendas minimal-mono sem destaque palavra a palavra (--no-highlight) e com
 _Legenda enviável junto do vídeo_
 
 ```text
-Além do render youtube 16:9, gere work/captions.srt com reelforge captions --format srt remapeado pelo EDL, pronto para subir no YouTube.
+Além do render youtube 16:9, gere o SRT remapeado pelo EDL com reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt, pronto para subir no YouTube.
 ```
 
 ## Hook e retenção

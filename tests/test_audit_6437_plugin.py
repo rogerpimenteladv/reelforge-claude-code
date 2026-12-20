@@ -29,7 +29,7 @@ class Plugin6437(unittest.TestCase):
                           text, rel)
             self.assertIn("& $pythonExe -m pip config list", text, rel)
             self.assertIn("if (-not $pythonExe -or "
-                          "-not (Test-Path $pythonExe)) { return }",
+                          "-not (Test-Path -LiteralPath $pythonExe)) { return }",
                           text, rel)
             # Env-var warning stays in the early function; the config
             # probe is split out of it.
@@ -48,7 +48,7 @@ class Plugin6437(unittest.TestCase):
                         setup.index('Show-PipConfigFileWarning '
                                     '".venv\\Scripts\\python.exe"'))
         # Check mode: only if the .venv exe exists, never raw python/py.
-        self.assertIn('if (Test-Path $venvPythonCheck) '
+        self.assertIn('if (Test-Path -LiteralPath $venvPythonCheck) '
                       '{ Show-PipConfigFileWarning $venvPythonCheck }',
                       setup)
         # install.sh: probe repeated after ensurepip if pip was absent.

@@ -62,8 +62,10 @@ reelforge motion lower-third "Seu Nome" --subtitle "Sua área" -o work/lower.ass
 reelforge motion counter "risco no contrato" --value 50000 --prefix "R$ " -o work/counter.ass
 reelforge broll plan --folder assets/broll --transcript work/transcript.json --edl work/edl.json -o work/broll.json
 reelforge approval --source input/source.mp4 --edl work/edl.json -o work/approval.html
-# STOP: review work/approval.html (one midpoint frame per segment,
-# safe zones, face uncovered) and get approval before rendering.
+# STOP: review approval.html (one midpoint source frame per segment —
+# cuts/framing only; no safe-zone overlay and no burned captions there)
+# and get approval before rendering; check safe zones / face-uncovered
+# via reelforge preview on the rendered MP4 below.
 reelforge render input/source.mp4 work/base.mp4 --preset reels --edl work/edl.json --captions work/captions.ass --overlay-ass work/kinetic.ass --overlay-ass work/lower.ass --overlay-ass work/counter.ass --progress-bar
 reelforge broll render --base work/base.mp4 --plan work/broll.json -o output/final.mp4
 reelforge qa --edl work/edl.json --analysis work/analysis.json --studio work/studio.json -o work/qa.json

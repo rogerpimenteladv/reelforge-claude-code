@@ -444,6 +444,7 @@ HTML_EXT = {".html", ".htm"}
 def cmd_doctor(_args: argparse.Namespace) -> int:
     checks: dict[str, object] = {
         "python": platform.python_version(),
+        "python_executable": sys.executable,
         "platform": platform.platform(),
         "ffmpeg": shutil.which("ffmpeg"),
         "ffprobe": shutil.which("ffprobe"),
@@ -485,6 +486,12 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     # A binary that merely EXISTS proves nothing: renders need the
     # libx264 encoder, libass subtitles and the gradients/loudnorm/
     # sidechaincompress filters. Report exactly what is missing.
+    # Every filter the builders emit, not just the headline ones:
+    # grades need eq/colorbalance/hue/unsharp/gblur, framing needs
+    # setsar/format/fps/setpts, audio chains need aresample/asetpts/
+    # volume/anull and the synth SFX need sine/anoisesrc/bandpass/
+    # highpass/afade. A build missing one of these passed doctor
+    # and then failed mid-render with "No such filter".
     capabilities = {"libx264": False, "aac": False, "libass": False,
                     "gradients": False, "loudnorm": False,
                     "sidechaincompress": False, "drawtext": False,
@@ -493,7 +500,13 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                     "drawbox": False, "boxblur": False, "trim": False,
                     "atrim": False, "apad": False, "scale": False,
                     "crop": False, "pad": False, "split": False,
-                    "asplit": False}
+                    "asplit": False, "afade": False, "anoisesrc": False,
+                    "anull": False, "aresample": False,
+                    "asetpts": False, "bandpass": False,
+                    "colorbalance": False, "eq": False, "format": False,
+                    "fps": False, "gblur": False, "highpass": False,
+                    "hue": False, "setpts": False, "setsar": False,
+                    "sine": False, "unsharp": False, "volume": False}
     ffmpeg_ok = bool(checks["ffmpeg"]) and not any(
         m.startswith("ffmpeg") for m in missing)
     if ffmpeg_ok:
@@ -517,7 +530,11 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                      "drawtext", "subtitles", "xfade", "overlay",
                      "amix", "adelay", "concat", "drawbox", "boxblur",
                      "trim", "atrim", "apad", "scale", "crop", "pad",
-                     "split", "asplit"):
+                     "split", "asplit", "afade", "anoisesrc", "anull",
+                     "aresample", "asetpts", "bandpass",
+                     "colorbalance", "eq", "format", "fps", "gblur",
+                     "highpass", "hue", "setpts", "setsar", "sine",
+                     "unsharp", "volume"):
             capabilities[name] = rc_fil == 0 and name in filter_names
     checks["capabilities"] = capabilities
     # Only a probed FFmpeg can be missing capabilities: a present but

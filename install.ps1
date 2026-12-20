@@ -97,7 +97,7 @@ $__reelforgeInstaller = {
         # probe waits. Returns the reported lines so the resolved-path
         # check below can blame a config target/prefix/root (which
         # redirects where pip installs) instead of only PATH shadowing.
-        if (-not $pythonExe -or -not (Test-Path $pythonExe)) { return }
+        if (-not $pythonExe -or -not (Test-Path -LiteralPath $pythonExe)) { return }
         $cfg = @()
         $prev = $ErrorActionPreference
         try {
@@ -164,36 +164,50 @@ $__reelforgeInstaller = {
         }
     }
     function Get-RealPython {
-        # Prefer the py launcher (works even when python is not on PATH),
-        # then every python on PATH; require 3.11+ by execution.
-        # Prefer a permanent Python over a venv/Conda one (that install
-        # ends INCOMPLETE, PATH not persisted); venv/Conda is a last
-        # resort, never a reason to skip a permanent interpreter.
-        $venvFallback = $null
+        # Collect EVERY candidate (py launcher + every python on PATH)
+        # before choosing: returning the launcher's 3.13/3.14 first used
+        # to skip a permanent 3.12/3.11 that only exists on PATH, forcing
+        # the core-only [transcribe] fallback. Preference: permanent
+        # 3.12, then 3.11 (the [transcribe] wheel range), then the newest
+        # permanent; venv/Conda only as a last resort.
+        $permanent = @()
+        $fallback = $null
+        $seen = @{}
+        $candidates = @()
         if (Get-Command py -ErrorAction SilentlyContinue) {
-            # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer
-            # default Python that would force the core-only fallback.
             foreach ($ver in @("-3.12", "-3.11", "-3")) {
                 if (Test-Python "py" @($ver)) {
                     $path = & py $ver -c "import sys; print(sys.executable)"
-                    if ($LASTEXITCODE -eq 0 -and $path) {
-                        $candidate = "$path".Trim()
-                        if (-not (Test-VenvPython $candidate) -and -not (Test-CondaPython $candidate)) {
-                            return $candidate
-                        }
-                        if (-not $venvFallback) { $venvFallback = $candidate }
-                    }
+                    if ($LASTEXITCODE -eq 0 -and $path) { $candidates += "$path".Trim() }
                 }
             }
         }
         foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
-            if (Test-Python $cmd.Source @()) {
-                & $cmd.Source -c "import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)" 2>$null
-                if ($LASTEXITCODE -eq 0 -and -not (Test-CondaPython $cmd.Source)) { return $cmd.Source }
-                if (-not $venvFallback) { $venvFallback = $cmd.Source }
-            }
+            $candidates += $cmd.Source
         }
-        return $venvFallback
+        foreach ($candidate in $candidates) {
+            if (-not $candidate -or $seen.ContainsKey($candidate.ToLower())) { continue }
+            $seen[$candidate.ToLower()] = $true
+            if (-not (Test-Python $candidate @())) { continue }
+            $prev = $ErrorActionPreference
+            $version = $null
+            try {
+                $ErrorActionPreference = "Continue"
+                $out = & $candidate -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $out) { $version = "$out".Trim() }
+            } catch { } finally { $ErrorActionPreference = $prev }
+            if (-not $version) { continue }
+            if ((Test-VenvPython $candidate) -or (Test-CondaPython $candidate)) {
+                if (-not $fallback) { $fallback = $candidate }
+                continue
+            }
+            $rank = if ($version -eq "3.12") { 0 } elseif ($version -eq "3.11") { 1 } else { 2 }
+            $permanent += [pscustomobject]@{ Path = $candidate; Rank = $rank; Version = [version]$version }
+        }
+        if ($permanent.Count -gt 0) {
+            return ($permanent | Sort-Object Rank, @{ Expression = "Version"; Descending = $true } | Select-Object -First 1).Path
+        }
+        return $fallback
     }
     function Install-WithWinget($id, $label, $scope, $verifyCommand) {
         if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -284,6 +298,25 @@ $__reelforgeInstaller = {
             return $false
         } finally { $ErrorActionPreference = $prev }
     }
+
+    function Test-PersistedToolDir($name) {
+        # True when the FIRST $name on this session's PATH lives in a
+        # directory persisted in the Machine/User PATH (registry): a
+        # tool that only resolves via a PATH entry exported in this
+        # session (VS Code terminal, manual $env:Path prepend) vanishes
+        # in new terminals/apps, so it must not read as installed.
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue
+        if (-not $cmd) { return $false }
+        $dir = (Split-Path -Parent $cmd.Source).Trim().TrimEnd("\").ToLower()
+        foreach ($chunk in @([System.Environment]::GetEnvironmentVariable("Path", "Machine"),
+                [System.Environment]::GetEnvironmentVariable("Path", "User"))) {
+            foreach ($entry in ($chunk -split ";")) {
+                $e = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).Trim().TrimEnd("\").ToLower()
+                if ($e -and $e -eq $dir) { return $true }
+            }
+        }
+        return $false
+    }
     $incomplete = @()
     if (-not (Test-ToolRuns "git" @("--version"))) {
         if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -304,7 +337,7 @@ $__reelforgeInstaller = {
         # An active venv wins over every other Python: pip without --user
         # must land in THAT venv, never in a system Python found on PATH.
         $venvPython = Join-Path $env:VIRTUAL_ENV "Scripts\python.exe"
-        if (-not (Test-Path $venvPython) -or -not (Test-Python $venvPython @())) {
+        if (-not (Test-Path -LiteralPath $venvPython) -or -not (Test-Python $venvPython @())) {
             throw "A virtualenv is active ($env:VIRTUAL_ENV) but $venvPython is missing or older than Python 3.11. Run 'deactivate' and rerun the installer for a permanent user install, or activate a Python 3.11+ venv."
         }
         $python = $venvPython
@@ -347,6 +380,14 @@ $__reelforgeInstaller = {
             throw "FFmpeg install did not provide $($missing -join ' and ') on PATH (winget exit $wingetExit). Close and reopen PowerShell, then rerun the installer; if it persists, install FFmpeg manually so ffmpeg and ffprobe are on PATH."
         }
         if ($wingetExit -ne 0) { Write-Host "FFmpeg already present (winget exit $wingetExit); continuing because ffmpeg and ffprobe resolve." }
+    }
+    foreach ($tool in @("git", "ffmpeg", "ffprobe")) {
+        $toolArgs = if ($tool -eq "git") { @("--version") } else { @("-version") }
+        if ((Test-ToolRuns $tool $toolArgs) -and -not (Test-PersistedToolDir $tool)) {
+            $toolCmd = Get-Command $tool -ErrorAction SilentlyContinue
+            Write-Host "WARNING: $tool resolves only via this session's PATH ($($toolCmd.Source)); that directory is not in the persisted Machine/User PATH, so new terminals/apps will not find it." -ForegroundColor Yellow
+            $incomplete += "$tool only resolves via this session's PATH ($($toolCmd.Source)), which is not persisted in the Machine/User PATH: add its directory to your user PATH (or install $tool normally) or new terminals/apps will not find it."
+        }
     }
     # Python 3.11-3.12 is the supported range for the [transcribe] extra
     # (faster-whisper wheels). A newer Python is NOT rejected: try the
@@ -418,11 +459,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.40"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.41"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.40 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.41 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -442,9 +483,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.40"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.41"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.40 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.41 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -554,7 +595,7 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
             foreach ($ext in $pathExts) {
                 $expandedEntry = [Environment]::ExpandEnvironmentVariables($cleanEntry)
                 $candidate = Join-Path $expandedEntry ("reelforge" + $ext.ToLower())
-                if ((Test-Path $candidate) -and ((& $norm $expandedEntry) -ne (& $norm $scripts))) {
+                if ((Test-Path -LiteralPath $candidate) -and ((& $norm $expandedEntry) -ne (& $norm $scripts))) {
                     Write-Host "WARNING: $candidate (Machine PATH) shadows the just-installed reelforge in every new terminal/app." -ForegroundColor Yellow
                     $incomplete += "Machine PATH shadow: $candidate wins over $scripts\reelforge.exe in new processes. Remove/reorder that Machine PATH entry (requires admin) or delete the old install, then open a new terminal."
                 }
@@ -598,11 +639,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.40") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.40 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.40; rerun the installer once 6.4.40 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.41") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.41 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.41; rerun the installer once 6.4.41 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.40)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.41)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.40): if they differ, say so plainly — commands may call
+version (6.4.41): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,11 +13,16 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.40` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.41` (falling back to the
 core package with a warning if the extra cannot install), and
 persist PATH changes (the Windows user PATH in the registry, or
-the Mac shell profile). The permission prompt is not a substitute
-for explaining this scope first.
+the Mac shell profile). Also disclose: on Windows the winget
+no-scope retry may prompt for administrator approval and winget
+source/package agreements are auto-accepted; on Mac Homebrew must
+already be installed (the installer does not install Homebrew, it
+fails without it); and pip itself is upgraded to the latest
+(unpinned) when it is absent or older than 23. The permission
+prompt is not a substitute for explaining this scope first.
 
 - If `reelforge` itself is not found (CLI missing, not just FFmpeg):
   install it first — Windows: `powershell -ExecutionPolicy Bypass -File
@@ -37,15 +42,19 @@ for explaining this scope first.
   built-in diagnostic, NOT ReelForge. (Opening a clone of this repo
   also exposes short forms, except where a built-in shadows them.)
 - Transcription needs the optional extra, pinned to this plugin's
-  version and installed only with the user's explicit consent —
-  Windows: `py -3.12 -m pip install --user "reelforge-claude-code[transcribe]==6.4.40"`;
-  Mac: `python3.12 -m pip install --break-system-packages "reelforge-claude-code[transcribe]==6.4.40"`
-  (never bare `pip`, never bare `py -3`/`python3`: Store stub or a
-  too-new Python on Windows, 3.9/PEP 668 on Mac; `--user` puts
-  reelforge.exe in the user Scripts folder, `--break-system-packages`
-  is required on Homebrew Python. If `py -3.12`/`python3.12` does not
-  exist, do NOT improvise another Python — run the installer above,
-  which installs Python 3.12 first). The
+  version and installed only with the user's explicit consent.
+  Install it with the SAME interpreter `reelforge doctor` reports
+  as `python_executable` — never assume `py -3.12`/`python3.12` is
+  that interpreter (a supported 3.11, .venv or framework install
+  would silently get the extra in the wrong environment):
+  `"<python_executable>" -m pip install "reelforge-claude-code[transcribe]==6.4.41"`,
+  adding `--user` on Windows only for a non-venv user install and
+  `--break-system-packages` on Mac only for Homebrew Python
+  (PEP 668); never bare `pip`/`py -3`/`python3` (Store stub or a
+  too-new Python on Windows, 3.9 on Mac). If doctor does not report
+  `python_executable` (older CLI) or that interpreter is not
+  3.11-3.12, do NOT improvise another Python — run the installer
+  above, which installs/selects Python 3.12/3.11 first. The
   installers above already include it, falling back to the core
   package with a clear warning if the extra cannot install.
 - The QA hook needs a POSIX shell on Windows (Git Bash, bundled with

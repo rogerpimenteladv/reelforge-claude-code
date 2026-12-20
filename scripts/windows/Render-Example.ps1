@@ -15,9 +15,9 @@ function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
 }
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
-Push-Location $RepoRoot
+Push-Location -LiteralPath $RepoRoot
 try {
-    $reelforge = if (Test-Path ".venv\Scripts\reelforge.exe") {
+    $reelforge = if (Test-Path -LiteralPath ".venv\Scripts\reelforge.exe") {
         ".venv\Scripts\reelforge.exe"
     } else {
         "reelforge"
@@ -53,7 +53,7 @@ try {
     }
     # A stale .venv must not smoke-test old code as if it were this clone.
     $cloneVersion = $null
-    foreach ($line in Get-Content "pyproject.toml") {
+    foreach ($line in Get-Content -LiteralPath "pyproject.toml") {
         if ($line -match '^version\s*=\s*"([^"]+)"') { $cloneVersion = $Matches[1]; break }
     }
     if (-not $cloneVersion) {
@@ -64,6 +64,18 @@ try {
         throw "reelforge version skew: '$reelforge' reports $rfVersion but this clone is $cloneVersion. Reinstall into the venv (Setup-ReelForge.ps1 -Install) so the smoke tests this code."
     }
     New-Item -ItemType Directory -Force input, work, output | Out-Null
+    # A symlinked/junction smoke output would make ffmpeg -y / the
+    # render truncate the LINK TARGET: remove the link itself (never
+    # its target) before writing any of them.
+    foreach ($smokeOut in @("work\example.mp4", "work\example-edl.json", "work\example-captions.ass", "output\example-final.mp4")) {
+        if (Test-Path -LiteralPath $smokeOut) {
+            $smokeItem = Get-Item -LiteralPath $smokeOut -Force
+            if ($smokeItem.LinkType -or ($smokeItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                Write-Host "WARNING: $smokeOut is a link ($($smokeItem.LinkType)); removing the link (not its target) before the smoke render."
+                Remove-Item -LiteralPath $smokeOut -Force
+            }
+        }
+    }
 
     # Always synthesize fresh in work\: reusing input\example.mp4 by
     # size alone rendered a truncated clip (or the user's own file).
@@ -73,7 +85,7 @@ try {
         -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest `
         "work\example.mp4"
     Assert-LastExit "ffmpeg example clip"
-    if (Test-Path "output\example-final.mp4") {
+    if (Test-Path -LiteralPath "output\example-final.mp4") {
         Write-Host "WARNING: output\example-final.mp4 already exists and will be overwritten by this smoke render." -ForegroundColor Yellow
     }
 
@@ -88,8 +100,8 @@ try {
         --preset reels --edl "work\example-edl.json" --captions "work\example-captions.ass" `
         --progress-bar
     Assert-LastExit "reelforge render"
-    if (-not (Test-Path "output\example-final.mp4") -or
-        (Get-Item "output\example-final.mp4").Length -le 0) {
+    if (-not (Test-Path -LiteralPath "output\example-final.mp4") -or
+        (Get-Item -LiteralPath "output\example-final.mp4").Length -le 0) {
         throw "Render reported success but output\example-final.mp4 was not created (or is empty)."
     }
 

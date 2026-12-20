@@ -116,6 +116,21 @@ def _timing(start: float, duration: float, width: int, height: int) -> None:
         raise ValueError(f"duration must be finite and within (0, 3600]: {duration!r}")
 
 
+def _require_canvas_floor(function: str, width: int, height: int,
+                          min_width: int, min_height: int) -> None:
+    """Per-function canvas floor: _check_canvas accepts 16x16, but
+    the card/ring/label geometry below is fixed-pixel (150px plate,
+    86px rings, +105px label offset) and rendered entirely
+    off-canvas there. Refuse by name instead of emitting an ASS
+    whose final coordinates lie outside width x height."""
+    if width < min_width or height < min_height:
+        raise ValueError(
+            f"{function} needs a canvas of at least "
+            f"{min_width}x{min_height} (got {width}x{height}); "
+            "its fixed-pixel geometry would render off-canvas — "
+            "use a larger canvas/preset")
+
+
 def format_pt_br(value: float, decimals: int = 0) -> str:
     """1234567.89 -> '1.234.567,89' (thousands '.', decimal ',')."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
@@ -145,6 +160,9 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     if not name:
         raise ValueError("lower-third name must not be empty")
     _timing(start, duration, width, height)
+    # 150px plate + name/role lines: below 320x240 the plate and
+    # its text cannot stay inside the canvas/safe zone.
+    _require_canvas_floor("lower_third_ass", width, height, 320, 240)
     if len(name) > 60 or len(role) > 80:
         raise ValueError("lower-third name/role too long for the plate (60/80 chars)")
     x = int(width * 0.08)
@@ -195,6 +213,9 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
     label = _one_line(label)
     prefix, suffix = _one_line(prefix, strip=False), _one_line(suffix, strip=False)
     _timing(start, duration, width, height)
+    # Number at fs<=92 with 118% pop + label 105px below centre:
+    # below 480x320 even the fs18 floor spills off the edges.
+    _require_canvas_floor("counter_ass", width, height, 480, 320)
     if isinstance(target, bool) or not isinstance(target, (int, float)) \
             or not _finite(target) or abs(target) > 1e15:
         raise ValueError(f"counter target must be finite within +-1e15: {target!r}")
@@ -321,6 +342,8 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     if len(text) > 80:
         raise ValueError("callout text too long for the label (80 chars)")
     _timing(start, duration, width, height)
+    # 86px rings + clamped label: below 320x240 neither fits.
+    _require_canvas_floor("callout_ass", width, height, 320, 240)
     if isinstance(x, bool) or isinstance(y, bool) \
             or not isinstance(x, (int, float)) \
             or not isinstance(y, (int, float)) \
@@ -328,10 +351,15 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
             or not 0 <= y <= 1:
         raise ValueError(f"callout x/y must be within 0-1: x={x!r} y={y!r}")
     cx, cy = int(width * x), int(height * y)
+    # Clamp the ring centre so the widest ring (r=86) stays fully
+    # on-canvas even for anchors at x/y = 0 or 1; the label below
+    # is already clamped the same way.
+    ring_cx = min(max(cx, 86), width - 86)
+    ring_cy = min(max(cy, 86), height - 86)
     lines = [_header(width, height, "ReelForge callout")]
     for i, radius in enumerate((46, 66, 86)):
         ring = (r"{\an5\p1\c" + GOLD + r"\bord5\shad0\alpha&H40&"
-                rf"\pos({cx},{cy})\fad({i * 180},300)}}"
+                rf"\pos({ring_cx},{ring_cy})\fad({i * 180},300)}}"
                 + _circle_path(radius))
         lines.append(_event(3, start, start + duration, "Motion", ring))
     # Word-wrap the RAW text (max 28 chars/line, 3 lines), then

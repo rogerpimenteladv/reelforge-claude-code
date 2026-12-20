@@ -1,5 +1,30 @@
 # Changelog
 
+## 6.4.41
+
+- Audit loop (6 parallel fronts; dashboard and publication clean at
+  6.4.40 — main = release = PyPI = Pages verified live; CI #77 red,
+  same known cause: hardened local workflows cannot be pushed
+  through the GitHub integration (no workflows permission) while
+  guard tests require them on the remote; Publish #45 green).
+  Code 7: doctor probes every filter the builders emit (17 more),
+  cinema refuses invisible/unencodable titles, public builders
+  refuse input == output, unknown duration no longer truncates via
+  -shortest and sub-ms durations are named errors, forged Word
+  revalidated, empty overlay_ass named, small motion canvases
+  refused by name. Docs 2: remapped-SRT command complete with
+  transcript/--edl everywhere (incl. prompt bank + dashboard),
+  STUDIO approval sheet no longer claims safe zones/face check.
+  Plugin 7: Windows Python choice collects launcher + PATH and
+  prefers permanent 3.12/3.11, session-only PATH tools are
+  INCOMPLETE (not false-green), -LiteralPath for bracket paths,
+  extra installs target the interpreter doctor reports
+  (python_executable), /doctor disclosure complete (winget admin
+  retry/agreements, Homebrew must pre-exist, pip upgrade), reused
+  Conda-based .venv INCOMPLETE, render-example removes symlinked
+  outputs instead of truncating targets. Guards
+  tests/test_audit_6441_{code,docs,plugin}.py; 1075 tests.
+
 ## 6.4.40
 
 - Audit loop (6 parallel fronts; dashboard and publication clean at

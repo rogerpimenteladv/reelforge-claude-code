@@ -21,7 +21,8 @@ from .core import (MAX_TIMELINE_SECONDS, PRESETS, Segment,
                    check_command_length,
                    cleanup_filter_scripts,
                    filter_complex_args, finite_float, local_input_args,
-                   materialize_filter_scripts, validate_local_path,
+                   materialize_filter_scripts, require_distinct_output,
+                   validate_local_path,
                    validate_output_extension, validate_windows_output_path)
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
@@ -268,6 +269,27 @@ def _escape_filter_path(path: str | Path) -> str:
     return "".join(out)
 
 
+def _overlay_list(overlay_ass) -> list:
+    """Normalize overlay_ass to a list, refusing empty entries.
+
+    overlay_ass="" (or ["", "title.ass"]) used to be silently
+    dropped — the render lost its title/motion layer with no
+    error, while captions="" already refused. None and [] mean
+    "no overlay"; an empty string is a caller bug, named here.
+    """
+    if overlay_ass is None:
+        return []
+    items = overlay_ass if isinstance(overlay_ass, list) \
+        else [overlay_ass]
+    for index, item in enumerate(items):
+        if isinstance(item, str) and not item.strip():
+            raise ValueError(
+                f"overlay_ass[{index}] must be a path (empty string "
+                "would silently omit the overlay); pass None or [] "
+                "to omit overlays")
+    return list(items)
+
+
 def build_filter_graph(
     *,
     preset: str = "reels",
@@ -322,9 +344,10 @@ def build_filter_graph(
             f"({sorted(GRADES)}): {grade_filter!r}")
     # Captions/overlay paths are validated BEFORE any graph is built:
     # a UNC/protocol subtitle path must never reach FFmpeg.
-    _overlays = overlay_ass if isinstance(overlay_ass, list) else \
-        ([overlay_ass] if overlay_ass else [])
-    for _overlay in _overlays:
+    overlays = _overlay_list(overlay_ass)
+    if len(overlays) > 32:
+        raise ValueError(f"too many ASS overlays: {len(overlays)} (cap 32)")
+    for _overlay in overlays:
         validate_local_path(_overlay, label="overlay file")
     if captions == "":
         raise ValueError(
@@ -466,9 +489,6 @@ def build_filter_graph(
         video_chain = f"{video_in}scale=trunc(iw*sar/2)*2:ih,setsar=1,{framing},fps={fps},setsar=1,format=yuv420p"
     if grade_filter:
         video_chain += f",{grade_filter}"
-    overlays = overlay_ass if isinstance(overlay_ass, list) else ([overlay_ass] if overlay_ass else [])
-    if len(overlays) > 32:
-        raise ValueError(f"too many ASS overlays: {len(overlays)} (cap 32)")
     for overlay in overlays:
         video_chain += f",subtitles={_escape_filter_path(overlay)}"
     if captions:
@@ -530,6 +550,13 @@ def build_render_command(
 ) -> list[str]:
     validate_local_path(source, label="render source")
     validate_output_extension(output, VIDEO_EXTENSIONS, label="render output")
+    # -y would truncate the source/captions/overlay before FFmpeg
+    # reads them; the CLI guards its paths, the builder must too.
+    require_distinct_output(
+        [("render source", source), ("captions file", captions)]
+        + [("overlay file", overlay)
+           for overlay in _overlay_list(overlay_ass)],
+        output, output_label="render output")
     if isinstance(crf, bool) or not isinstance(crf, int) or not 0 <= crf <= 51:
         raise ValueError(f"crf must be an integer 0-51: {crf!r}")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
@@ -725,6 +752,9 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     """16 kHz mono WAV: the shape speech recognizers expect."""
     validate_local_path(source, label="extract-audio source")
     validate_output_extension(output, {".wav"}, label="extract-audio output")
+    require_distinct_output(
+        [("extract-audio source", source)], output,
+        output_label="extract-audio output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     command = [
         ffmpeg,
@@ -759,6 +789,9 @@ def preview_command(
     validate_local_path(source, label="preview source")
     validate_output_extension(output, {".png", ".jpg", ".jpeg", ".webp"},
                               label="preview output")
+    require_distinct_output(
+        [("preview source", source)], output,
+        output_label="preview output")
     if isinstance(at_seconds, bool) \
             or not isinstance(at_seconds, (int, float)):
         raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")

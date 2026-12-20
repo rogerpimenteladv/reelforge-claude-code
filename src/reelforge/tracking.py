@@ -409,9 +409,13 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
         raise ValueError(f"fps must be an integer 1-240: {fps!r}")
-    from .core import validate_output_extension
+    from .core import require_distinct_output, validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="tracking output")
+    # -y would truncate the source before FFmpeg reads it.
+    require_distinct_output(
+        [("tracking source", source)], output,
+        output_label="tracking output")
     width, height = PRESETS[preset]
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     # Build the COMPLETE graph first, then the command list around it:
@@ -421,13 +425,18 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
              f"setsar=1,format=yuv420p[vout]")
     if duration is not None and (isinstance(duration, bool)
             or not isinstance(duration, (int, float))
-            or not _finite(duration) or not 0 < duration <= 7 * 24 * 3600):
-        raise ValueError(f"tracking duration must be finite within (0, 7d]: {duration!r}")
+            or not _finite(duration)
+            or not 0.001 <= duration <= 7 * 24 * 3600):
+        # Sub-ms durations format as atrim=0:0.000 (empty audio).
+        raise ValueError(
+            f"tracking duration must be finite within [0.001, 7d] "
+            f"(at least 1ms): {duration!r}")
     if has_audio:
         # apad+atrim match audio to the picture: a short track is
-        # padded, loudnorm/overlong audio is trimmed back.
+        # padded, loudnorm/overlong audio is trimmed back. Only
+        # with a known duration — never as a -shortest substitute.
         trim = (f",apad,atrim=0:{float(duration):.3f},"
-                "asetpts=PTS-STARTPTS" if duration else "")
+                "asetpts=PTS-STARTPTS" if duration is not None else "")
         graph += (";[0:a]aresample=48000,"
                   f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000{trim}[aout]")
     from .core import (check_command_length, filter_complex_args,
@@ -440,10 +449,10 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                *filter_complex_args(graph), "-map", "[vout]"]
     if has_audio:
         command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
-        if not duration:
-            # Unknown duration: overlong audio must not stretch the
-            # output past the picture.
-            command += ["-shortest"]
+        # Unknown duration: NO -shortest substitute — it truncated
+        # the picture whenever the audio track ended first. The
+        # video runs its full length; apad/atrim only apply above,
+        # when the duration is actually known.
     command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-movflags", "+faststart", safe_output]
     return check_command_length(command, label="tracking command")

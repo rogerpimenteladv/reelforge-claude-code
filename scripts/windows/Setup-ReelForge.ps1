@@ -67,36 +67,50 @@ function Test-VenvPython($exe) {
     } catch { return $false } finally { $ErrorActionPreference = $prev }
 }
 function Get-RealPython {
-    # Validate by executing (real Store Python passes, the stub does not).
-    # Prefer the py launcher: it finds Python even without PATH entries.
-    # Prefer a non-venv, non-Conda base: the .venv must be created
-    # from a real base interpreter, not one inside a deletable
-    # venv/Conda environment (last resort only, warned about below).
-    $venvFallback = $null
+    # Collect EVERY candidate (py launcher + every python on PATH)
+    # before choosing: returning the launcher's 3.13/3.14 first used
+    # to skip a permanent 3.12/3.11 that only exists on PATH, forcing
+    # the core-only [transcribe] fallback. Preference: permanent
+    # 3.12, then 3.11 (the [transcribe] wheel range), then the newest
+    # permanent; venv/Conda only as a last resort.
+    $permanent = @()
+    $fallback = $null
+    $seen = @{}
+    $candidates = @()
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer
-        # default Python that would force the core-only fallback.
         foreach ($ver in @("-3.12", "-3.11", "-3")) {
             if (Test-PythonExe "py" @($ver)) {
                 $path = & py $ver -c "import sys; print(sys.executable)"
-                if ($LASTEXITCODE -eq 0 -and $path) {
-                    $candidate = "$path".Trim()
-                    if (-not (Test-VenvPython $candidate) -and -not (Test-CondaPython $candidate)) {
-                        return $candidate
-                    }
-                    if (-not $venvFallback) { $venvFallback = $candidate }
-                }
+                if ($LASTEXITCODE -eq 0 -and $path) { $candidates += "$path".Trim() }
             }
         }
     }
     foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
-        if (Test-PythonExe $cmd.Source @()) {
-            & $cmd.Source -c "import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)" 2>$null
-            if ($LASTEXITCODE -eq 0 -and -not (Test-CondaPython $cmd.Source)) { return $cmd.Source }
-            if (-not $venvFallback) { $venvFallback = $cmd.Source }
-        }
+        $candidates += $cmd.Source
     }
-    return $venvFallback
+    foreach ($candidate in $candidates) {
+        if (-not $candidate -or $seen.ContainsKey($candidate.ToLower())) { continue }
+        $seen[$candidate.ToLower()] = $true
+        if (-not (Test-PythonExe $candidate @())) { continue }
+        $prev = $ErrorActionPreference
+        $version = $null
+        try {
+            $ErrorActionPreference = "Continue"
+            $out = & $candidate -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $out) { $version = "$out".Trim() }
+        } catch { } finally { $ErrorActionPreference = $prev }
+        if (-not $version) { continue }
+        if ((Test-VenvPython $candidate) -or (Test-CondaPython $candidate)) {
+            if (-not $fallback) { $fallback = $candidate }
+            continue
+        }
+        $rank = if ($version -eq "3.12") { 0 } elseif ($version -eq "3.11") { 1 } else { 2 }
+        $permanent += [pscustomobject]@{ Path = $candidate; Rank = $rank; Version = [version]$version }
+    }
+    if ($permanent.Count -gt 0) {
+        return ($permanent | Sort-Object Rank, @{ Expression = "Version"; Descending = $true } | Select-Object -First 1).Path
+    }
+    return $fallback
 }
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
@@ -257,6 +271,24 @@ function Test-ToolRuns($name, $versionArgs) {
         return $false
     } finally { $ErrorActionPreference = $prev }
 }
+function Test-PersistedToolDir($name) {
+    # True when the FIRST $name on this session's PATH lives in a
+    # directory persisted in the Machine/User PATH (registry): a
+    # tool that only resolves via a PATH entry exported in this
+    # session (VS Code terminal, manual $env:Path prepend) vanishes
+    # in new terminals/apps, so it must not read as installed.
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $false }
+    $dir = (Split-Path -Parent $cmd.Source).Trim().TrimEnd("\").ToLower()
+    foreach ($chunk in @([System.Environment]::GetEnvironmentVariable("Path", "Machine"),
+            [System.Environment]::GetEnvironmentVariable("Path", "User"))) {
+        foreach ($entry in ($chunk -split ";")) {
+            $e = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).Trim().TrimEnd("\").ToLower()
+            if ($e -and $e -eq $dir) { return $true }
+        }
+    }
+    return $false
+}
 function Test-PlainReelforge($expectedVersion) {
     # Plugin commands call plain 'reelforge': existence on PATH is
     # not enough -- a broken shim or a stale install from another
@@ -341,7 +373,7 @@ function Show-PipConfigFileWarning($pythonExe) {
     # probing a raw "python"/"py" opened the Microsoft Store stub, never
     # tried py when the stub existed, and read the wrong (non-venv)
     # config. The env-var warning above stays early; this probe waits.
-    if (-not $pythonExe -or -not (Test-Path $pythonExe)) { return }
+    if (-not $pythonExe -or -not (Test-Path -LiteralPath $pythonExe)) { return }
     $prev = $ErrorActionPreference
     try {
         $ErrorActionPreference = "Continue"
@@ -375,14 +407,14 @@ if (-not $Install) {
     # Check mode: probe the pip config FILE only via the existing .venv
     # interpreter, and only if it exists -- never a raw python/py.
     $venvPythonCheck = Join-Path $RepoRoot ".venv\Scripts\python.exe"
-    if (Test-Path $venvPythonCheck) { Show-PipConfigFileWarning $venvPythonCheck }
+    if (Test-Path -LiteralPath $venvPythonCheck) { Show-PipConfigFileWarning $venvPythonCheck }
 }
 
 # Check mode must not be false-green on prerequisites alone: ReelForge
 # itself has to be installed in this clone's .venv and runnable.
 $venvReelforge = Join-Path $RepoRoot ".venv\Scripts\reelforge.exe"
 $hasReelforge = $false
-if (Test-Path $venvReelforge) {
+if (Test-Path -LiteralPath $venvReelforge) {
     $prevEAP = $ErrorActionPreference
     try {
         $ErrorActionPreference = "Continue"
@@ -402,8 +434,8 @@ if (-not $Install) {
     $versionOk = $false; $doctorOk = $false; $transcribeOk = $false
     $pyproject = Join-Path $RepoRoot "pyproject.toml"
     $cloneVersion = $null
-    if (Test-Path $pyproject) {
-        $m = Select-String -Path $pyproject -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if (Test-Path -LiteralPath $pyproject) {
+        $m = Select-String -LiteralPath $pyproject -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
         if ($m) { $cloneVersion = $m.Matches[0].Groups[1].Value }
     }
     if ($hasReelforge) {
@@ -424,7 +456,7 @@ if (-not $Install) {
         # complete here: transcription needs faster_whisper importable
         # in the .venv, which doctor does not require.
         $venvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
-        if (Test-Path $venvPython) {
+        if (Test-Path -LiteralPath $venvPython) {
             $prevEAP = $ErrorActionPreference
             try {
                 $ErrorActionPreference = "Continue"
@@ -447,7 +479,18 @@ if (-not $Install) {
     } elseif ($plain.Status -eq "stale") {
         Write-Host "[stale]   plain 'reelforge' -> $($plain.Source) reports $($plain.Version) != clone version $cloneVersion (plugin commands call it); add .venv\Scripts first on PATH or run install.ps1." -ForegroundColor Yellow
     }
-    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk) {
+    # A prerequisite/plain 'reelforge' that only resolves via this
+    # session's PATH (not persisted Machine/User) is a false green:
+    # new terminals/apps will not find it.
+    $sessionOnly = @()
+    foreach ($tool in @("ffmpeg", "ffprobe", "git")) {
+        if ((Get-Command $tool -ErrorAction SilentlyContinue) -and -not (Test-PersistedToolDir $tool)) { $sessionOnly += $tool }
+    }
+    if ($plainOk -and -not (Test-PersistedToolDir "reelforge")) { $sessionOnly += "reelforge" }
+    foreach ($tool in $sessionOnly) {
+        Write-Host "[session] $tool resolves only via this session's PATH, not the persisted Machine/User PATH; new terminals/apps will not find it. Add its directory to your user PATH." -ForegroundColor Yellow
+    }
+    if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk -and $sessionOnly.Count -eq 0) {
         Write-Host "`nEverything ReelForge needs is installed."
         Restore-InstallerPipEnv $savedPipEnv
         exit 0
@@ -457,6 +500,10 @@ if (-not $Install) {
             Write-Host "`nPrerequisites are installed, but ReelForge itself is not installed in .venv yet. Run again with -Install."
         } elseif (-not $versionOk) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
+        } elseif ($doctorOk -and $transcribeOk -and $plainOk -and $sessionOnly.Count -gt 0) {
+            Write-Host "`nINCOMPLETE: $($sessionOnly -join ', ') resolve(s) only via this session's PATH (see [session] above); persist the directory in your user PATH, then rerun this check."
+            Restore-InstallerPipEnv $savedPipEnv
+            exit 2
         } elseif ($doctorOk -and $transcribeOk -and -not $plainOk) {
             Write-Host "`nReelForge is installed in .venv, but plain 'reelforge' is $($plain.Status) on PATH (see above). Add .venv\Scripts first on PATH or run install.ps1."
             Restore-InstallerPipEnv $savedPipEnv
@@ -512,7 +559,7 @@ if (-not $hasFfmpeg -or -not $hasFfprobe) {
 
 $doctorExit = 0
 # ($savedPipEnv already holds the values cleared before the probes.)
-Push-Location $RepoRoot
+Push-Location -LiteralPath $RepoRoot
 try {
     $venvOk = $false
     # Preflight BEFORE any use: a .venv that is a file, or a valid
@@ -554,6 +601,24 @@ try {
         }
         & $pythonExe -m venv .venv
         Assert-LastExit "python -m venv .venv"
+    }
+    if ($venvOk) {
+        # Reused .venv: a Conda base gets the same INCOMPLETE as at
+        # creation time (pyvenv.cfg home -> conda-meta / CONDA_PREFIX),
+        # or check/-Install reads green on a venv that breaks when
+        # that Conda environment is deleted.
+        $venvCfg = Join-Path (Get-Location) ".venv\pyvenv.cfg"
+        if (Test-Path -LiteralPath $venvCfg) {
+            $homeLine = Get-Content -LiteralPath $venvCfg | Where-Object { $_ -match '^home\s*=\s*(.+)$' } | Select-Object -First 1
+            if ($homeLine -and $homeLine -match '^home\s*=\s*(.+)$') {
+                $venvHome = $Matches[1].Trim()
+                $condaMeta = Join-Path (Split-Path -Parent $venvHome) "conda-meta"
+                if ((Test-Path -LiteralPath $condaMeta) -or ($env:CONDA_PREFIX -and $venvHome.ToLower().StartsWith($env:CONDA_PREFIX.TrimEnd("\").ToLower()))) {
+                    Write-Host "WARNING: this .venv was created from a Conda Python ($venvHome) and depends on that Conda environment; it breaks if that environment is deleted/recreated." -ForegroundColor Yellow
+                    $incomplete += ".venv depends on a Conda environment ($venvHome); delete .venv and rerun with -Install outside any Conda environment, using a non-Conda Python 3.12/3.11."
+                }
+            }
+        }
     }
     $venvVer = Get-PythonVersion ".venv\Scripts\python.exe"
     if ($venvVer -and [version]$venvVer -gt [version]"3.12") {
@@ -651,6 +716,14 @@ if ($doctorExit -ne 0) {
     $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun '.venv\Scripts\reelforge.exe doctor'."
 }
 $plain = Test-PlainReelforge $cloneVersion
+if ($plain.Ok -and -not (Test-PersistedToolDir "reelforge")) {
+    $incomplete += "Plain 'reelforge' ($($plain.Source)) resolves only via this session's PATH, not the persisted Machine/User PATH: add its directory to your user PATH or also run install.ps1, then reopen the app, or plugin commands will fail in new terminals/apps."
+}
+foreach ($tool in @("ffmpeg", "ffprobe", "git")) {
+    if ((Get-Command $tool -ErrorAction SilentlyContinue) -and -not (Test-PersistedToolDir $tool)) {
+        $incomplete += "$tool resolves only via this session's PATH, not the persisted Machine/User PATH: add its directory to your user PATH or new terminals/apps will not find it."
+    }
+}
 if ($plain.Status -eq "missing") {
     $incomplete += "Plain 'reelforge' does not resolve on PATH, and the plugin commands call it: add .venv\Scripts to your PATH or also run install.ps1, then reopen the app."
 } elseif ($plain.Status -eq "broken") {
