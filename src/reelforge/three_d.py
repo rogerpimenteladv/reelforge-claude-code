@@ -74,9 +74,15 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
 <title>{html.escape(title)} — ReelForge 3D</title>
 <style>html,body{{margin:0;height:100%;background:#05070d;overflow:hidden}}
 #hud{{position:fixed;inset:auto 0 6% 0;text-align:center;color:#fff;
-font-family:Arial,sans-serif;pointer-events:none}}
-#hud h1{{font-size:64px;margin:0;color:{accent};letter-spacing:.04em;
-text-shadow:0 4px 30px #000}}#hud p{{font-size:26px;color:#cfd8ee}}</style>
+font-family:Arial,sans-serif;pointer-events:none;box-sizing:border-box;
+padding:0 5vw;max-height:42vh;overflow:hidden}}
+#hud h1{{font-size:clamp(28px,9vw,64px);line-height:1.05;margin:0;
+color:{accent};letter-spacing:.04em;text-shadow:0 4px 30px #000;
+overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;
+-webkit-box-orient:vertical;overflow:hidden;max-height:3.15em}}
+#hud p{{font-size:clamp(16px,4vw,26px);line-height:1.2;color:#cfd8ee;
+overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;
+-webkit-box-orient:vertical;overflow:hidden;max-height:2.4em}}</style>
 <script type="importmap">{{"imports":{{
 "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
 "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}}}</script>
@@ -106,10 +112,16 @@ pedestal.position.y = .1; scene.add(pedestal);
 const floor = new THREE.Mesh(new THREE.CircleGeometry(14,64),
   new THREE.MeshStandardMaterial({{color:0x070b16, metalness:.4, roughness:.6}}));
 floor.rotation.x = -Math.PI/2; floor.position.y = -.16; scene.add(floor);
-// Gold particle field.
+// Gold particle field. Seeded LCG (Math.imul keeps the multiply in
+// exact 32-bit integer arithmetic; a plain * loses low bits past
+// 2^53 and the sequence degenerates) so every render of the same
+// scene has the same particles instead of reshuffling them.
+let _seed = 0x2f6e2b1;
+const rnd = () => {{ _seed = (Math.imul(_seed, 1664525) + 1013904223) >>> 0;
+  return _seed / 4294967296; }};
 const N = 1600, pos = new Float32Array(N*3);
-for (let i=0;i<N;i++){{const r=3+Math.random()*9,a=Math.random()*Math.PI*2;
-  pos[i*3]=Math.cos(a)*r; pos[i*3+1]=Math.random()*6; pos[i*3+2]=Math.sin(a)*r;}}
+for (let i=0;i<N;i++){{const r=3+rnd()*9,a=rnd()*Math.PI*2;
+  pos[i*3]=Math.cos(a)*r; pos[i*3+1]=rnd()*6; pos[i*3+2]=Math.sin(a)*r;}}
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
 scene.add(new THREE.Points(geo, new THREE.PointsMaterial(
@@ -183,6 +195,8 @@ def blender_script(title: str, *, model_path: str | None = "",
                    width: int = 1080, height: int = 1920) -> str:
     """Blender Python: Cycles product/hero shot with cinematic camera."""
     _check_title(title)
+    from .core import strip_c0
+    title = strip_c0(title)
     model_path = _optional_path("model", model_path)
     hdri_path = _optional_path("hdri", hdri_path)
     for label, value in (("model", model_path), ("hdri", hdri_path)):
@@ -260,7 +274,19 @@ if MODEL:
             "model import produced no selected objects: " + MODEL
             + "; check the model file (empty scene or unsupported "
             "format) and re-export it")
-    hero = bpy.context.selected_objects[0]
+    # Parent EVERY imported root to one Empty and animate the Empty:
+    # animating selected_objects[0] alone moved one part of a
+    # multi-object model (body without head, wheels without car)
+    # and left the rest behind at the origin.
+    hero = bpy.data.objects.new("ReelForgeHero", None)
+    hero.empty_display_type = "PLAIN_AXES"
+    scene.collection.objects.link(hero)
+    for _obj in list(bpy.context.selected_objects):
+        if _obj.parent is None:
+            _obj.parent = hero
+            # Hero is still at the identity transform here, so this
+            # preserves each root's imported world transform.
+            _obj.matrix_parent_inverse = hero.matrix_world.inverted()
 else:
     bpy.ops.mesh.primitive_torus_knot_add(major_radius=1.1, minor_radius=0.34)
     hero = bpy.context.object
@@ -319,6 +345,8 @@ def shot_list(title: str, *, duration: float = 6.0,
         # centiseconds) collapsed onto the same 0.0 timestamp.
         raise ValueError("3d duration must be finite and within [0.3, 3600]")
     _check_title(title)
+    from .core import strip_c0
+    title = strip_c0(title)
     model_path = _optional_path("model", model_path)
     hdri_path = _optional_path("hdri", hdri_path)
     for _label, _value in (("model", model_path), ("hdri", hdri_path)):

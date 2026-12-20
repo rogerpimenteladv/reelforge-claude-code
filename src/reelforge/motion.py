@@ -13,7 +13,8 @@ import re
 from typing import Iterable
 
 from .core import (Word, _ass_time_range, _collect_words, _fit_fs,
-                   _text_units, has_visible_text, strip_c0)
+                   _grapheme_clusters, _text_units, has_visible_text,
+                   strip_c0)
 
 
 def _finite(value) -> bool:
@@ -51,7 +52,7 @@ def _fit_or_break(text: str, base: int, avail: float,
         return [text], fs
     capacity = max(factor, avail / 18)
     chunks, chunk, chunk_units = [], "", 0.0
-    for ch in text:
+    for ch in _grapheme_clusters(text):
         ch_units = _text_units(ch, factor)
         if chunk and chunk_units + ch_units > capacity:
             chunks.append(chunk)
@@ -161,6 +162,8 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     _require_text(name, "lower-third name")
     _require_text(role, "lower-third role")
     name, role = _one_line(name), _one_line(role)
+    if role and not has_visible_text(role):
+        role = ""  # combining-mark-only role renders invisibly
     if not has_visible_text(name):
         raise ValueError("lower-third name must not be empty")
     _timing(start, duration, width, height)
@@ -229,6 +232,10 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
     if not has_visible_text(label):
         raise ValueError("counter label must contain visible text")
     prefix, suffix = _one_line(prefix, strip=False), _one_line(suffix, strip=False)
+    if prefix.strip() and not has_visible_text(prefix):
+        prefix = ""
+    if suffix.strip() and not has_visible_text(suffix):
+        suffix = ""
     _timing(start, duration, width, height)
     # Number at fs<=92 with 118% pop + label 105px below centre:
     # below 480x320 even the fs18 floor spills off the edges.
@@ -269,6 +276,12 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
                             rf"{{\an5\pos({cx},{cy})\fs{number_fs}\fscx{scale}\fscy{scale}\c{GOLD}}}" + _esc(text)))
     label_disp, label_fs = _fit_or_break(label.upper(), 38,
                                          width - 80, factor=0.55)
+    _label_block_h = len(label_disp) * label_fs * 1.2
+    if cy + 105 + _label_block_h / 2 > height * 0.78:
+        raise ValueError(
+            f"counter label wraps to {len(label_disp)} lines and "
+            f"would invade the bottom safe zone of a {height}px "
+            "canvas; shorten the label or use a taller canvas")
     lines.append(_event(4, start, start + duration + 1.2, "MotionSmall",
                         rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)\fs{label_fs}}}"
                         + "\\N".join(_esc(p) for p in label_disp)))
@@ -409,8 +422,9 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
     # Clamp the ring centre so the widest ring (r=86) stays fully
     # on-canvas even for anchors at x/y = 0 or 1; the label below
     # is already clamped the same way.
-    ring_cx = min(max(cx, 86), width - 86)
-    ring_cy = min(max(cy, 86), height - 86)
+    # +5 for the \bord5 outline, which paints outside r=86.
+    ring_cx = min(max(cx, 91), width - 91)
+    ring_cy = min(max(cy, 91), height - 91)
     lines = [_header(width, height, "ReelForge callout")]
     # Scale fades to the duration like lower-third/bar-chart: fixed
     # 180ms-stagger/300ms-out fades on a 50ms callout meant rings
@@ -526,8 +540,9 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
     # None/str/dict/non-Word items naming the field, caps while
     # collecting (the hand-rolled loop leaked AttributeError on
     # duck-typed items and accepted non-Word objects).
-    words = sorted(_collect_words(words),
-                   key=lambda w: (w.start, w.end))
+    words = [w for w in sorted(_collect_words(words),
+                               key=lambda w: (w.start, w.end))
+             if has_visible_text(w.text)]
     if not words or not any(has_visible_text(w.text) for w in words):
         raise ValueError("kinetic typography needs at least one word")
     for i, word in enumerate(words):
@@ -556,7 +571,7 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
         if _text_units(display) * size > avail:
             capacity = max(0.62, avail / 18)
             chunks, chunk, chunk_units = [], "", 0.0
-            for ch in display:
+            for ch in _grapheme_clusters(display):
                 ch_units = _text_units(ch)
                 if chunk and chunk_units + ch_units > capacity:
                     chunks.append(chunk)
@@ -564,7 +579,7 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
                 chunk += ch
                 chunk_units += ch_units
             chunks.append(chunk)
-            if len(chunks) * 18 * 1.2 > height - 80:
+            if len(chunks) * 18 * 1.2 > 2 * min(cy, int(height * 0.78) - cy):
                 raise ValueError(
                     f"kinetic word wraps to {len(chunks)} lines on "
                     f"a {width}x{height} canvas and would render "
@@ -588,20 +603,23 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
             # Simultaneous starts included: two centre events up at
             # once overlap; clamp to the next start (0.01 floor).
             end = min(end, max(words[i + 1].start, word.start + 0.01))
+        _event_ms = max(1, int((end - word.start) * 1000))
         if style == "impact":
             angle = (-4, 3, -2, 4)[i % 4] if emphatic else 0
+            _t1 = max(1, min(140, _event_ms * 140 // 260))
+            _t2 = max(_t1 + 1, min(260, _event_ms))
             tags = (rf"\an5\pos({cx},{cy})\fs{size}\c{color}\frz{angle}"
-                    rf"\fscx55\fscy55\t(0,140,\fscx112\fscy112)\t(140,260,\fscx100\fscy100)"
+                    rf"\fscx55\fscy55\t(0,{_t1},\fscx112\fscy112)\t({_t1},{_t2},\fscx100\fscy100)"
                     + _fad(40, 90))
         elif style == "cascade":
             x = cx + ((i % 3) - 1) * int(width * 0.16)
-            tags = (rf"\an5\move({x},{cy - 260},{x},{cy},0,300)\fs{size}\c{color}"
+            tags = (rf"\an5\move({x},{cy - 260},{x},{cy},0,{min(300, _event_ms)})\fs{size}\c{color}"
                     + _fad(60, 120))
         elif style == "orbit":
             theta = (i % 8) / 8 * 2 * math.pi
             x = cx + int(math.cos(theta) * width * 0.24)
             y = cy + int(math.sin(theta) * height * 0.10)
-            tags = (rf"\an5\move({cx},{cy},{x},{y},0,320)\fs{size}\c{color}"
+            tags = (rf"\an5\move({cx},{cy},{x},{y},0,{min(320, _event_ms)})\fs{size}\c{color}"
                     rf"\frz{int(math.degrees(theta) / 6)}" + _fad(60, 140))
         else:
             tags = rf"\an5\pos({cx},{cy})\fs{size}\c{color}" + _fad(160, 180)

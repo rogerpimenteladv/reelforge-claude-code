@@ -253,7 +253,8 @@ def ffmpeg_filtergraph(plan: dict) -> str:
         # Same validation build_plan/html_player enforce: a forged
         # plan must not push an unbounded, controls-only or
         # surrogate title into drawtext (text='' / encode crash).
-        _require_title(s.get("title"), f"cinema scene #{i} title")
+        clean_title = _require_title(s.get("title"),
+                                     f"cinema scene #{i} title")
         if "start" in s:
             # Same crossfade timeline the player enforces: a forged
             # start the graph ignores would diverge from the player.
@@ -292,17 +293,22 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                         "\u2026": 0.89}[ch]
             if ch == " ":
                 return 0.32
+            if ch in ("\u2122", "\u00a9", "\u00ae", "\u00c6", "\u0152",
+                      "\u00bd", "\u2605", "\u2606"):
+                return 1.0
+            if _ud.category(ch).startswith("S"):
+                return 1.0
             if _ud.east_asian_width(ch) in ("W", "F"):
                 return 1.0
             if ch.isupper():
                 return 0.78
             return 0.62
-        _units = max(sum(_gw(ch) for ch in s["title"]), 0.62)
+        _units = max(sum(_gw(ch) for ch in clean_title), 0.62)
         fontsize = max(4, min(92, int(1000 / _units)))
         parts.append(
             f"gradients=s=1080x1920:c0=0x{s['palette'][0].lstrip('#')}:c1=0x{c}:"
             f"c2=0x{s['palette'][2].lstrip('#')}:n=3:seed={42 + i}:d={s['duration']}:r=30:speed=0.02,"
-            f"drawtext={fontfile}expansion=none:text='{_escape_drawtext(s['title'])}':fontsize={fontsize}:fontcolor=white:"
+            f"drawtext={fontfile}expansion=none:text='{_escape_drawtext(clean_title)}':fontsize={fontsize}:fontcolor=white:"
             f"x=(w-text_w)/2:y=h*0.42:borderw=3:bordercolor=black@0.6[v{i}]")
     if "duration" in plan:
         total = plan.get("duration")
@@ -332,8 +338,12 @@ def render_command(plan: dict, output) -> list[str]:
                               label="cinema output")
     from .core import check_command_length, filter_complex_args
     # Validate output path before registering a filter script.
-    from .core import validate_local_path
+    from .core import symlinked_components, validate_local_path
     validate_local_path(output, label="cinema output")
+    if symlinked_components(output):
+        raise ValueError(
+            f"cinema output is a symlink (or under one): {output}; "
+            "pass a real file path (not the link)")
     return check_command_length(
         [shutil.which("ffmpeg") or "ffmpeg",
          "-nostdin", "-hide_banner", "-y",
@@ -448,9 +458,11 @@ def html_player(plan: dict) -> str:
             .replace("&", "\\u0026")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     from .core import strip_c0 as _strip
-    return ("<!doctype html><meta charset=utf-8><title>" + html.escape(_strip(plan["title"])) +
+    return ("<!doctype html><meta charset=utf-8>"
+            "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<title>" + html.escape(_strip(plan["title"])) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"
-            "<canvas id=c width=540 height=960 style='display:block;margin:auto;height:100vh'></canvas>"
+            "<canvas id=c width=540 height=960 style='display:block;margin:auto;height:100vh;max-width:100vw;object-fit:contain'></canvas>"
             "<script>const PLAN=" + data + ";"
             "const c=document.getElementById('c').getContext('2d');let t0=performance.now();"
             "function ease(t){return 1-Math.pow(1-t,3)}"

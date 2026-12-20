@@ -16,15 +16,55 @@ from .core import (PRESETS, Word, _collect_words, analyze_transcript,
 # Brazilian grouping first: "R$ 1.234,56" / "1.234.567" must match
 # whole -- a single [.,] group truncated the counter card to
 # "R$ 1.234", breaking the plan's own number QA.
+# Long units FIRST (milhões/milhão before mil, which is their
+# prefix), singulars included (1 dia/ano/vez/milhão), a leading
+# sign kept (-5% is not 5%), and a letter boundary after the unit
+# so "5 milímetros" never reads as "5 mil" nor "5 diaspora" as
+# "5 dias".
 NUMBER_RE = re.compile(
-    r"(R\$\s*)?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)"
-    r"\s*(%|mil|milhões|milhoes|dias|anos|vezes|x)?", re.I)
+    r"(?<![0-9A-Za-zÀ-ÿ.,])[-\u2212]?\s*(?:R\$\s*[-\u2212]?\s*)?"
+    r"(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)(?![0-9])(?![.,][0-9])"
+    r"\s*(?:milhões|milhoes|milhão|milhao|mil|dias|dia|anos|ano|"
+    r"vezes|vez|%|x)?(?![a-zà-ÿ])", re.I)
 RISK_WORDS = {"risco", "perigo", "golpe", "erro", "multa", "dívida", "divida",
-              "processo", "bloqueio", "perder", "perde", "cuidado", "nunca"}
+              "processo", "bloqueio", "bloqueado", "bloqueada", "perder",
+              "perde", "cuidado", "nunca"}
 PROOF_WORDS = {"prova", "resultado", "antes", "depois", "número", "numero",
-               "dados", "pesquisa", "estudo", "cresceu", "caiu"}
-CTA_WORDS = {"segue", "comenta", "compartilha", "salva", "clica", "chama",
-             "manda", "envia", "link", "bio"}
+               "dados", "pesquisa", "estudo", "cresceu", "caiu", "caíram",
+               "caindo"}
+CTA_WORDS = {"segue", "comenta", "compartilha", "salva", "clica", "clique",
+             "chama", "manda", "envia", "link", "bio"}
+
+# Light Portuguese stemming for job matching: plurals and verb
+# conjugations (riscos/multas/bloqueios/provas/resultados/
+# compartilhem/salvam) must hit the same job as the singular/
+# imperative base. Suffix stripping only -- never prefix matching,
+# so "provavelmente"/"salvador"/"mandato" stay out.
+_STEM_SUFFIXES = (
+    "ando", "endo", "indo", "aram", "eram", "iram", "aria", "eria",
+    "iria", "asse", "esse", "isse", "amos", "emos", "imos", "avam",
+    "ava", "ou", "eu", "iu", "am", "em", "im", "ar", "er",
+    "ir", "as", "es", "os", "a", "e", "o", "s")
+
+
+def _stem(token: str) -> str:
+    stem = token
+    for _ in range(2):
+        for suffix in _STEM_SUFFIXES:
+            if stem.endswith(suffix) \
+                    and len(stem) - len(suffix) >= 3:
+                stem = stem[:-len(suffix)]
+                break
+        else:
+            break
+    return stem
+
+
+def _job_match(tokens: set[str], words: set[str]) -> bool:
+    if tokens & words:
+        return True
+    stems = {_stem(word) for word in words}
+    return any(_stem(token) in stems for token in tokens)
 
 
 def _phrase_job(text: str, index: int, start: float) -> dict[str, Any]:
@@ -36,16 +76,13 @@ def _phrase_job(text: str, index: int, start: float) -> dict[str, Any]:
         # late (trimmed head): explain-first plans had no hook.
         return {"job": "hook", "visual": "kinetic-typography impact + punch-in",
                 "sfx": "whoosh + sub hit", "music": "start on beat 1"}
-    if start < 3.0 and index == 0:
-        return {"job": "hook", "visual": "kinetic-typography impact + punch-in",
-                "sfx": "whoosh + sub hit", "music": "start on beat 1"}
-    if tokens & CTA_WORDS:
+    if _job_match(tokens, CTA_WORDS):
         return {"job": "cta", "visual": "lower-third + progress dots",
                 "sfx": "soft pop", "music": "resolve / loop point"}
-    if number and (tokens & PROOF_WORDS or "%" in text or "R$" in text):
+    if number and (_job_match(tokens, PROOF_WORDS) or "%" in text or "R$" in text):
         return {"job": "proof-number", "visual": f"counter card: {number.group(0).strip()}",
                 "sfx": "tick count-up", "music": "duck -3 dB"}
-    if tokens & RISK_WORDS:
+    if _job_match(tokens, RISK_WORDS):
         return {"job": "risk", "visual": "callout ring + red/gold kinetic word",
                 "sfx": "low pulse", "music": "tension swell"}
     if "?" in text:
@@ -90,6 +127,13 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
             "text": text,
             **_phrase_job(text, i, phrase[0].start),
         })
+    if scenes and not any(s["job"] == "cta" for s in scenes):
+        # The plan must pass its own QA: without a CTA phrase in
+        # the transcript the last scene becomes the send/save CTA.
+        scenes[-1] = {**scenes[-1], "job": "cta",
+                      "visual": "lower-third + progress dots",
+                      "sfx": "soft pop",
+                      "music": "resolve / loop point"}
     analysis = analyze_transcript(words)
     return {
         "version": 1,

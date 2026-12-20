@@ -129,12 +129,14 @@ class ExportTest(unittest.TestCase):
         return {"source": source, "segments": segments}
 
     def test_fcpxml_frame_quantized_consistent(self):
-        edl = self._edl([
-            {"start": 0, "end": 0.00151},
-            {"start": 0.00151, "end": 0.00302}])
-        xml = qa.export_fcpxml(edl)
-        self.assertIn('duration="2/30s"', xml)  # sequence = clips
-        self.assertNotIn("0.003s", xml)
+        # Sub-frame segments are refused, not expanded to a frame.
+        with self.assertRaises(ValueError):
+            qa.export_fcpxml(self._edl([
+                {"start": 0, "end": 0.00151},
+                {"start": 0.00151, "end": 0.00302}]))
+        xml = qa.export_fcpxml(self._edl([
+            {"start": 0, "end": 1}, {"start": 2, "end": 3}]))
+        self.assertIn('duration="60/30s"', xml)  # sequence = clips
 
     def test_cmx_refuses_24h(self):
         edl = self._edl([{"start": 90000, "end": 90001}])

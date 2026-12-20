@@ -16,7 +16,7 @@ diff and version in Git.
 [Leia em português](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/README.pt-BR.md) ·
 **[Interactive dashboard](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
 [Studio guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/STUDIO.md) · [Benchmark](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md) · [Scene library](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/SCENE-LIBRARY.md) · [Prompt bank](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/PROMPT-BANK.md) · [Comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) ·
-[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md) · [Complete flow](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md) · [Ecosystem](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md) · [Cinema](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/CINEMA.md) · [Architecture](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ARCHITECTURE.md) · [Tracking-audio](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/TRACKING-AUDIO.md) · [Windows guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
+[Brainstorm](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BRAINSTORM.md) · [Complete flow](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/FLOW.md) · [Ecosystem](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ECOSYSTEM.md) · [Cinema](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/CINEMA.md) · [Architecture](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ARCHITECTURE.md) · [Tracking-audio](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/TRACKING-AUDIO.md) · [Voice](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/VOICE.md) · [Motion/B-roll/3D](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/MOTION-BROLL-3D.md) · [Workflows](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/WORKFLOWS.md) · [Roadmap](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/ROADMAP.md) · [Windows guide](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="ReelForge pipeline" width="100%"></p>
 
@@ -148,9 +148,10 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
    then `/plugin install reelforge-claude-code@reelforge`:
    15 slash commands, 6 skills, 6 agents and a QA hook.
 3. If Python/FFmpeg were already present, install the engine the
-   plugin drives with `pip install reelforge-claude-code` (provides
-   the `reelforge` CLI and the MCP server, 9 tools; add
-   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]"` —
+   plugin drives with `pip install reelforge-claude-code==6.4.50`
+   (pinned to match the plugin; an unpinned install risks CLI/plugin
+   skew; provides the `reelforge` CLI and the MCP server, 9 tools; add
+   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.50"` —
    for local faster-whisper transcription). Make sure FFmpeg/FFprobe
    are on PATH (Windows: winget; Mac: brew), reopen Claude Code
    Desktop, and run `/reelforge-claude-code:doctor`
@@ -288,7 +289,8 @@ not like, you edit one number and re-render. That is the whole point:
 - **Cover + SEO pack** (`reelforge cover`, `reelforge seo`): cover
   typography ASS; hook line, keywords, exactly 5 hashtags, chapters.
 - **MCP server + plugin manifest** (`reelforge mcp`, `.claude-plugin/`,
-  `.mcp.json`): any agent can search prompts/scenes/styles/benchmark.
+  `.mcp.json`): any agent can use the 9 MCP tools (prompts, scenes,
+  styles, benchmark, cinema, ecosystem, stats).
 - **Installers** (`install.ps1`/`install.sh`): Windows winget / Mac brew Git/Python/FFmpeg + pip (with the `[transcribe]`-extra fallback above) + persistent PATH + doctor.
 - **Public benchmark** — feature checklist vs. adoption kept separate
   (`reelforge benchmark`, [docs/BENCHMARK.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md)).
@@ -360,7 +362,7 @@ run the remote one-command installer first —
 git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
 cd reelforge-claude-code
 mkdir -p input work output
-./install.sh   # brew installs Python 3.11+/FFmpeg if missing (Git may come with the Command Line Tools), then pip install + reelforge doctor
+./install.sh   # checks Git (may come with the Command Line Tools), brew installs Python 3.11+/FFmpeg if missing, then pip install + reelforge doctor
 ```
 
 That one command already installs the package and runs the doctor —
@@ -410,7 +412,7 @@ tests/                Unit tests (PYTHONPATH=src python3 -m unittest discover -s
 
 ## Honest status
 
-ReelForge is at **v6.4.48**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1310 unit tests passing.
+ReelForge is at **v6.4.50**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1491 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

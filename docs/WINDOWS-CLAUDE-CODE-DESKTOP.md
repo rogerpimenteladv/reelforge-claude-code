@@ -62,8 +62,9 @@ Two ways in — pick one:
   commands are namespaced: `/reelforge-claude-code:doctor`,
   `/reelforge-claude-code:edit-video`, and so on. The plugin does not
   embed the CLI/MCP engine: if you did not run the one-command
-  installer above, also run `pip install reelforge-claude-code`
-  (with Python 3.11+ and FFmpeg on PATH) so the plugin commands and
+  installer above, also run `pip install reelforge-claude-code==6.4.50`
+  (pinned to match the plugin; an unpinned install risks CLI/plugin
+  skew; with Python 3.11+ and FFmpeg on PATH) so the plugin commands and
   the MCP server have the `reelforge` binary to call, then reopen
   Claude Code Desktop.
 - **Repo clone, no plugin:** open this repository folder. Claude Code

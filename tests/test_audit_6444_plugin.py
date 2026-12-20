@@ -67,8 +67,10 @@ class TestAudit6444Plugin(unittest.TestCase):
 
     def test_agents_md_pip_pin_and_skill_namespaced(self):
         agents = read("AGENTS.md")
-        self.assertNotIn("pip install reelforge-claude-code`", agents)
-        self.assertRegex(agents, r"pip install reelforge-claude-code==\d+\.\d+\.\d+")
+        # Codex/engine-only route: unpinned on purpose (no plugin
+        # version to match); the pin lives on the plugin route.
+        self.assertIn("unpinned on purpose", agents)
+        self.assertNotIn("reelforge-claude-code==", agents)
         director = read(".claude/agents/cinema-director.md")
         self.assertIn("reelforge-claude-code:cinema-films skill", director)
 

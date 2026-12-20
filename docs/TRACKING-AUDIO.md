@@ -23,7 +23,10 @@ reelforge tracking render --source input/wide.mp4 --detections work/detections.j
 ## Retakes (`reelforge retakes`)
 
 Repeated phrases within 45s are matched by token similarity; earlier
-takes are proposed for removal and can be subtracted from the EDL.
+takes are proposed for removal. This is propose-not-apply by default:
+without `--edl` and `-o`, `reelforge retakes` only reports the proposed
+removals and changes nothing; with `--edl` and `-o`, it writes a new
+cleaned EDL copy and never edits the original EDL in place.
 Review first: intentional rhetorical repetition looks like a retake.
 
 ## Music/SFX mix (`reelforge mix`)

@@ -61,7 +61,7 @@ is promised until it lands with tests.
 1. The timeline is code: JSON in, MP4 out, everything diffable.
 2. Local-first and private: ReelForge itself never sends media off
    the machine by default. ReelForge itself uploads nothing; note the agent app is separate — whatever you share with Claude Code/Codex, or files the agent reads in the session, is processed by that app's provider (Anthropic/OpenAI) under its terms, so a local pipeline does not mean the agent provider sees nothing.
-3. Windows and Mac are first-class platforms, tested in CI (with Ubuntu).
+3. Windows and Mac are first-class platforms. CI matrix Windows/macOS/Ubuntu; render smoke passes; badge currently red (guard tests require hardened workflows the integration cannot push) — see README honest status.
 4. Portuguese-first prompt bank, dashboard and PT README; technical
    docs in English; README pair EN/PT-BR.
 5. Honest docs: roadmap items are not features; no virality promises.

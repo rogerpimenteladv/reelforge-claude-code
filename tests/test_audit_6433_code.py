@@ -188,7 +188,7 @@ class RetakesSourceDurationTest(unittest.TestCase):
         out = apply_retakes_to_edl(
             {**self.EDL, "source_duration": 10}, {"removals": []})
         self.assertEqual(out["source_duration"], 10.0)
-        self.assertEqual(out["removed_duration"], 6.0)
+        self.assertEqual(out["removed_duration"], 0.0)  # no removals applied
 
 
 class EscapeTest(unittest.TestCase):

@@ -144,11 +144,10 @@ class Dashboard6422(unittest.TestCase):
                      '"Fechar preview":"Close preview"']:
             self.assertIn(pair, DASH, pair)
         self.assertIn("#copyCmds1,#copyCmds2,#copyAgentPrompt,#play,#sceneMore", DASH)
-        for href in ['href="BENCHMARK.md"', 'href="COMPARISON.md"',
-                     'href="PROMPT-BANK.md"']:
+        for href in ['blob/main/docs/BENCHMARK.md',
+                     'blob/main/docs/COMPARISON.md',
+                     'blob/main/docs/PROMPT-BANK.md']:
             self.assertIn(href, DASH, href)
-        self.assertNotIn("docs/BENCHMARK.md", DASH)
-        self.assertNotIn("docs/COMPARISON.md", DASH)
 
     def test_ecosystem_13_linked_with_license(self):
         eco = DASH[DASH.index('id="ecosystem"'):DASH.index('id="flow"')]

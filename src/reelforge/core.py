@@ -10,11 +10,13 @@ from __future__ import annotations
 import bisect
 import errno
 import os
+import reprlib
 import secrets
 import stat
 import json
 import math
 import re
+import sys
 import tempfile
 import threading
 import unicodedata
@@ -53,8 +55,24 @@ _WINDOWS_RESERVED = (
 )
 
 
+_REPR = reprlib.Repr()
+_REPR.maxlevel = 2
+_REPR.maxdict = 4
+_REPR.maxarray = 4
+_REPR.maxlong = 24
+_REPR.maxstring = 48
+_REPR.maxother = 48
+_REPR.maxtuple = 4
+_REPR.maxlist = 4
+
+
 def _short_repr(value: object) -> str:
-    text = repr(value)
+    # reprlib caps BEFORE materializing: a forged shared DAG
+    # (a=[a,a] x30) or a 10MB string must not blow up the error path.
+    try:
+        text = _REPR.repr(value)
+    except Exception:
+        text = f"<{type(value).__name__}>"
     return text if len(text) <= 80 else text[:77] + "..."
 
 
@@ -161,17 +179,23 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
         raise ValueError(
             f"{label} must be encodable text (no lone surrogates): "
             f"{_short_repr(text)}") from error
-    # A component over the filesystem limit can never exist here;
-    # refuse by name instead of leaking a raw ENAMETOOLONG (with
-    # the whole 300-char name echoed) from exists()/resolve().
-    # Windows counts UTF-16 units, POSIX filesystems UTF-8 bytes.
+    # A component over THIS filesystem's limit can never exist
+    # here; refuse up front (dry-run included) instead of rc=0
+    # dry-run followed by a raw ENAMETOOLONG echoing the whole
+    # 404-char name. Windows/NTFS counts UTF-16 units (é*200 is
+    # legal there); POSIX filesystems count UTF-8 bytes (é*200 =
+    # 400 bytes can never be created). The message carries only
+    # the counts, never the component itself.
+    _on_windows = sys.platform.startswith("win")
     for _component in re.split(r"[/\\]+", text):
-        if len(_component.encode("utf-16-le")) // 2 > 255 and \
-                len(_component.encode("utf-8")) > 255:
+        _utf8 = len(_component.encode("utf-8"))
+        _utf16 = len(_component.encode("utf-16-le")) // 2
+        if (_utf16 if _on_windows else _utf8) > 255:
+            _unit = "UTF-16 units" if _on_windows else "UTF-8 bytes"
+            _size = _utf16 if _on_windows else _utf8
             raise ValueError(
-                f"{label} component {_short_repr(_component)} "
-                "exceeds the 255-unit filesystem limit; shorten "
-                "the file name")
+                f"{label} component is {_size} {_unit}, over the "
+                "255 filesystem limit; shorten the file name")
     if any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
         # A newline/ESC in a path breaks the FFmpeg filtergraph parse
         # (subtitles=/tmp/a<LF>b.ass) and smuggles terminal escapes.
@@ -192,6 +216,54 @@ def validate_local_path(path: str | Path, *, label: str = "path") -> str:
     if text.startswith(("//", "\\\\", "/\\", "\\/")):
         raise ValueError(
             f"{label} must be a local file path, not a network/UNC path: {_short_repr(text)}")
+    # Windows semantics apply to inputs too, not only outputs: a
+    # drive-relative "C:foo" resolves against that drive's current
+    # directory (a different file than the caller named), a colon
+    # inside any later component is an NTFS alternate data stream
+    # ("video.mp4:hidden" reads a stream, not the video), reserved
+    # device stems (CON/NUL/COM1...) name devices, and a trailing
+    # dot/space is silently stripped by Windows so the path opens
+    # a different file than written. Refuse all of them on every
+    # platform so a plan built on Mac cannot change meaning on
+    # Windows. "." / ".." navigation components stay legal here;
+    # the output validator separately refuses them as the final
+    # component.
+    if re.match(r"^[A-Za-z]:(?![\\/])", text):
+        raise ValueError(
+            f"{label} {_short_repr(text)} is drive-relative (C:name), "
+            "resolves against that drive's current directory; "
+            "use C:\\name")
+    for index, component in enumerate(re.split(r"[/\\]+", text)):
+        if component in {"", ".", ".."}:
+            continue
+        if index == 0 and re.fullmatch(r"[A-Za-z]:", component):
+            continue  # leading Windows drive letter
+        if ":" in component:
+            raise ValueError(
+                f"{label} component {_short_repr(component)} contains "
+                "a colon (NTFS alternate data stream / stray drive); "
+                "rename it")
+        _bad = sorted(set(component) & set('<>"|?*'))
+        if _bad:
+            # Same Windows-forbidden set the output validator
+            # refuses: an input named on Mac/Linux with < > " | ? *
+            # cannot exist on Windows, so a plan referencing it
+            # breaks when the project moves. Refuse on input too.
+            raise ValueError(
+                f"{label} component {_short_repr(component)} contains "
+                f"Windows-forbidden character(s) {''.join(_bad)!r} "
+                '(< > " | ? *); rename it')
+        if component.endswith((".", " ")):
+            raise ValueError(
+                f"{label} component {_short_repr(component)} has a "
+                "trailing dot/space, which Windows silently strips; "
+                "choose another name")
+        stem = component.split(".")[0].strip().lower()
+        if stem in _WINDOWS_RESERVED:
+            raise ValueError(
+                f"{label} name {_short_repr(component)} uses a Windows "
+                f"reserved device name ({stem.upper()}); "
+                "choose another file name")
     return text
 
 
@@ -217,8 +289,29 @@ def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
     try:
         info = Path(text).stat()
     except OSError as error:
+        # ENOTDIR (a file where a folder should be) reported as
+        # "not found" sent users hunting for a missing file that
+        # exists; name the actual problem per errno.
+        if error.errno == errno.ENOTDIR:
+            raise ValueError(
+                f"{label} path crosses a file, not a folder: "
+                f"{_short_repr(text)}; a component before the final "
+                "name is a regular file") from error
+        if error.errno == errno.ELOOP:
+            raise ValueError(
+                f"{label} is a symlink loop: {_short_repr(text)}"
+            ) from error
+        if error.errno in (errno.EACCES, errno.EPERM):
+            raise ValueError(
+                f"{label} is not readable (permission denied): "
+                f"{_short_repr(text)}") from error
+        if error.errno == errno.ENOENT:
+            raise ValueError(
+                f"{label} not found: {_short_repr(text)}") from error
         raise ValueError(
-            f"{label} not found: {_short_repr(text)}") from error
+            f"{label} cannot be accessed "
+            f"({error.strerror or error}): {_short_repr(text)}"
+        ) from error
     if not stat.S_ISREG(info.st_mode):
         raise ValueError(
             f"{label} must be a regular file: {_short_repr(text)}")
@@ -236,6 +329,27 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
     blocks forever), and a growing file must not slip past the cap.
     O_NONBLOCK/O_NOFOLLOW do not exist on Windows (getattr 0); the
     fstat regular-file check still applies there."""
+    # Validate the bounds before touching the file: cap=-1 made
+    # read(cap+1) return b"" (a silently empty transcript), a float
+    # cap leaked a bare TypeError from read(), cap=True read 2
+    # bytes, and an astronomical cap defeats the bound entirely.
+    if isinstance(cap, bool) or not isinstance(cap, int) \
+            or not 1 <= cap <= 256 * 1024 * 1024:
+        raise ValueError(
+            f"{label} cap must be an integer within "
+            f"1..{256 * 1024 * 1024} bytes (256 MiB): "
+            f"{_short_repr(cap)}")
+    # Encoding allowlist: an arbitrary codec (utf-7, latin-1,
+    # zip/base64 transforms) silently reinterprets the bytes, and
+    # an unknown name leaked a bare LookupError. Only UTF-8 forms
+    # are meaningful here; a UTF-16 BOM is still auto-detected
+    # below (PowerShell 5.1 output).
+    if not isinstance(encoding, str) or encoding.strip().lower() \
+            .replace("_", "-") not in {"utf-8", "utf-8-sig"}:
+        raise ValueError(
+            f"{label} encoding must be 'utf-8' or 'utf-8-sig': "
+            f"{_short_repr(encoding)}")
+    encoding = encoding.strip().lower().replace("_", "-")
     text = validate_local_path(path, label=label)
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
         | getattr(os, "O_NOFOLLOW", 0)
@@ -248,6 +362,16 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
                 f"(não o link): {path}") from error
         if error.errno == errno.ENOENT:
             raise ValueError(f"{label} not found: {text}") from error
+        if error.errno == errno.ENOTDIR:
+            raise ValueError(
+                f"{label} path crosses a file, not a folder: "
+                f"{text}; a component before the final name is a "
+                "regular file") from error
+        if error.errno in (errno.EACCES, errno.EPERM) \
+                and not Path(text).is_dir():
+            raise ValueError(
+                f"{label} is not readable (permission denied): "
+                f"{text}") from error
         if Path(text).is_dir():
             # Windows os.open on a directory raises PermissionError
             # instead of yielding an fd for the fstat check below.
@@ -264,7 +388,8 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
         if fd >= 0:
             os.close(fd)
     if len(data) > cap:
-        raise ValueError(f"{label} too large (>{cap // (1024 * 1024)} MiB): {path}")
+        # Exact bytes: cap//MiB reported ">0 MiB" for a 1024 cap.
+        raise ValueError(f"{label} too large (>{cap} bytes): {path}")
     # PowerShell 5.1 `>`/Set-Content defaults to UTF-16 with BOM:
     # accept it instead of a bare "not valid UTF-8" dead end.
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
@@ -276,7 +401,8 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
     try:
         return data.decode(encoding)
     except UnicodeDecodeError as error:
-        raise ValueError(f"{label} is not valid UTF-8: {path} ({error})") from error
+        raise ValueError(
+            f"{label} is not valid {encoding}: {path} ({error})") from error
 
 
 def validate_windows_output_path(path: str | Path,
@@ -293,11 +419,32 @@ def validate_windows_output_path(path: str | Path,
         raise ValueError(
             f"{label} {_short_repr(text)} is drive-relative (C:name), "
             "resolves against that drive's current directory; use C:\\name")
-    for component in re.split(r"[/\\]+", text):
+    # An output must name a final component: a trailing separator
+    # ("novodir/"), or a final "", "." or "..", names a directory
+    # (atomic_write_text then created that directory and died
+    # replacing it, or wrote somewhere the caller never named).
+    # Split WITHOUT "+" so a trailing separator yields the empty
+    # final component instead of being folded away.
+    final = re.split(r"[/\\]", text)[-1]
+    if text.endswith(("/", "\\")) or final in {"", ".", ".."}:
+        raise ValueError(
+            f"{label} {_short_repr(text)} must name a file/output "
+            "component, not end in a separator or '.'/'..'; "
+            "pass the full output path")
+    for index, component in enumerate(re.split(r"[/\\]+", text)):
         if component in {"", ".", ".."}:
             continue
+        if index == 0 and re.fullmatch(r"[A-Za-z]:", component):
+            continue  # leading Windows drive letter only
         if re.fullmatch(r"[A-Za-z]:", component):
-            continue  # Windows drive letter
+            # A drive letter anywhere but the first component
+            # ("dir/C:/out.mp4") is not a drive at all on Windows;
+            # it is a colon component (ADS) and must not be
+            # skipped as if it were one.
+            raise ValueError(
+                f"{label} component {_short_repr(component)} is a "
+                "drive letter outside the first component; "
+                "pass a plain local output path")
         bad = sorted(set(component) & set('<>:"|?*'))
         if bad or _C0_RE.search(component) or "\\x00" in component:
             raise ValueError(
@@ -313,13 +460,118 @@ def validate_windows_output_path(path: str | Path,
                 "UTF-16 code-unit Windows filename limit; shorten it")
         if component != component.strip() or component.endswith("."):
             raise ValueError(
-                f"{label} component {component!r} has a trailing space/dot, "
-                "which Windows silently strips; choose another name")
+                f"{label} component {_short_repr(component)} has a "
+                "trailing space/dot, which Windows silently strips; "
+                "choose another name")
         stem = component.split(".")[0].strip().lower()
         if stem in _WINDOWS_RESERVED:
             raise ValueError(
-                f"{label} name {component!r} uses a Windows reserved device "
-                f"name ({stem.upper()}); choose another file name")
+                f"{label} name {_short_repr(component)} uses a Windows "
+                f"reserved device name ({stem.upper()}); choose "
+                "another file name")
+    return text
+
+
+def is_link_or_junction(path: str | Path) -> bool:
+    """Symlink OR Windows junction/reparse point.
+
+    Path.is_junction() only exists on Python 3.12+ while the
+    supported floor is 3.11, and is_symlink() is False for a
+    junction: on 3.11/Windows a junctioned folder walked straight
+    through every symlink guard. Fall back to the reparse-point
+    file attribute (FILE_ATTRIBUTE_REPARSE_POINT, 0x400) from
+    lstat, the same check broll uses.
+    """
+    candidate = Path(str(path))
+    try:
+        if candidate.is_symlink():
+            return True
+    except OSError:
+        pass
+    is_junction = getattr(candidate, "is_junction", None)
+    if callable(is_junction):
+        try:
+            if is_junction():
+                return True
+        except OSError:
+            pass
+    try:
+        info = os.lstat(candidate)
+    except OSError:
+        return False
+    return bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def symlinked_components(path: object) -> list[str]:
+    """Symlink/junction components of ``path`` and its ancestors.
+
+    Relative paths are walked component by component from the cwd.
+    Absolute paths are walked too, except the anchor and the macOS
+    system links (``/tmp`` -> ``/private/tmp`` etc.), which every
+    legitimate temp output would otherwise trip over. Shared by
+    cli/ffmpeg_tools/other modules: an output written through a
+    linked component lands outside the folder the user named.
+    """
+    raw = Path(str(path))
+    candidates: list[Path] = []
+    if raw.is_absolute():
+        current = Path(raw.anchor)
+        for part in raw.parts[1:]:
+            current = current / part
+            if str(current) in {"/tmp", "/var", "/etc"}:
+                continue
+            candidates.append(current)
+    else:
+        current = Path()
+        for part in raw.parts:
+            if part in {"", "."}:
+                continue
+            current = current / part
+            candidates.append(current)
+    linked: list[str] = []
+    for candidate in candidates:
+        if is_link_or_junction(candidate) \
+                and str(candidate) not in linked:
+            linked.append(str(candidate))
+    return linked
+
+
+# Backwards-compatible private aliases (cli and older callers).
+_is_link = is_link_or_junction
+_symlinked_components = symlinked_components
+
+
+def validate_windows_directory_path(path: str | Path,
+                                    *, label: str = "directory") -> str:
+    """Validate a DIRECTORY path (init/batch/preview folders).
+
+    The output-file validator refuses a trailing separator and a
+    final "."/".." because a file output must name a component;
+    applied to directories it refused perfectly good spellings
+    (``init ./``, ``init proj//``, ``batch in out/``). A directory
+    may end in separators and may be "."/".." itself; every named
+    component still gets the full Windows rules (reserved stems,
+    forbidden chars, trailing dot/space, ADS colon) via
+    validate_local_path, and a drive letter outside the first
+    component is still refused.
+    """
+    text = validate_local_path(path, label=label)
+    stripped = text.rstrip("/\\")
+    if not stripped:
+        # "/" or "\\": the filesystem root is a real directory.
+        return text
+    if re.fullmatch(r"[A-Za-z]:", stripped):
+        return text  # drive root "C:/" / "C:\\"
+    for index, component in enumerate(re.split(r"[/\\]+", stripped)):
+        if component in {"", ".", ".."}:
+            continue
+        if index == 0 and re.fullmatch(r"[A-Za-z]:", component):
+            continue
+        if re.fullmatch(r"[A-Za-z]:", component):
+            raise ValueError(
+                f"{label} component {_short_repr(component)} is a "
+                "drive letter outside the first component; pass a "
+                "plain local directory path")
     return text
 
 
@@ -442,62 +694,147 @@ def materialize_filter_scripts(command: list[str]) -> list[str]:
     Idempotent: materializing the same command twice (or the already
     materialized command again) reuses/recreates the script instead
     of failing because the first call consumed the registry entry.
-    Entries are released by cleanup_filter_scripts, not here."""
+    Entries are released by cleanup_filter_scripts, not here.
+
+    Two-phase: every referenced script is resolved/validated
+    BEFORE any file is written, and a failure part-way rolls back
+    the files and registry entries this call created. The old
+    single pass wrote script #1 and only then discovered script
+    #2 was unknown, leaking an orphan temp file and a registry
+    entry no cleanup would ever reach (the command never ran).
+    """
     cmd = [str(arg) for arg in command]
+
+    # Phase 1 -- resolve only; no writes, no registry mutation.
+    # Each plan: (arg index, placeholder, graph bytes or None,
+    # reuse path or None, cleaned-cache key or None). A reuse path
+    # means an already-materialized (or plain existing) file is
+    # handed back unchanged; graph bytes mean "write a new file".
+    plans: list[tuple[int, str, bytes | None, str | None,
+                      str | None]] = []
+    planned: dict[str, int] = {}  # placeholder -> first plan index
     for index, arg in enumerate(cmd[:-1]):
         if arg != "-filter_complex_script":
             continue
         script = cmd[index + 1]
         placeholder = script
         graph = _FILTER_SCRIPTS.get(script)
+        cleaned_key = None
         if graph is None:
             # Same command materialized again after cleanup (retry):
-            # promote the cached graph back to pending and recreate.
-            cleaned = _CLEANED_FILTER_SCRIPTS.pop(script, None)
-            if cleaned is None:
-                for candidate, (real, cached) in list(
-                        _CLEANED_FILTER_SCRIPTS.items()):
+            # the cached graph is promoted back to pending in
+            # phase 2, not here, so a later bad reference cannot
+            # strand it half-promoted.
+            cleaned = _CLEANED_FILTER_SCRIPTS.get(script)
+            if cleaned is not None:
+                cleaned_key = script
+                graph = cleaned[1]
+            else:
+                for candidate, (real, cached) in \
+                        _CLEANED_FILTER_SCRIPTS.items():
                     if real == script:
                         placeholder = candidate
-                        cleaned = _CLEANED_FILTER_SCRIPTS.pop(candidate)
+                        cleaned_key = candidate
+                        graph = cached
                         break
-            if cleaned is not None:
-                graph = cleaned[1]
-                _FILTER_SCRIPTS[placeholder] = graph
         if graph is None and script in _MATERIALIZED_SCRIPTS:
-            # Already-materialized command passed again; if its file
-            # was deleted externally, recreate it from the retained
-            # graph instead of handing FFmpeg a missing path.
+            # Already-materialized command passed again; if its
+            # file was deleted externally, recreate it from the
+            # retained graph instead of handing FFmpeg a missing
+            # path.
             if Path(script).is_file():
+                plans.append((index, script, None, script, None))
                 continue
-            for candidate, mapped in _MATERIALIZED_BY_PLACEHOLDER.items():
+            for candidate, mapped in \
+                    _MATERIALIZED_BY_PLACEHOLDER.items():
                 if mapped == script:
                     placeholder = candidate
                     graph = _FILTER_SCRIPTS.get(candidate)
                     break
         if graph is not None:
+            if placeholder in planned:
+                # Same placeholder twice in one command: the
+                # second reference reuses whatever the first
+                # materializes to, never a second file.
+                plans.append((index, placeholder, None,
+                              f"\0plan:{planned[placeholder]}", None))
+                continue
             existing = _MATERIALIZED_BY_PLACEHOLDER.get(placeholder)
             if existing and Path(existing).is_file():
-                cmd[index + 1] = existing
+                planned[placeholder] = index
+                plans.append((index, placeholder, None, existing,
+                              cleaned_key))
                 continue
+            if not isinstance(graph, str):
+                raise ValueError(
+                    f"filter script graph is not text: {script}; "
+                    "rebuild the command in this process")
+            try:
+                graph_bytes = graph.encode("utf-8")
+            except UnicodeEncodeError as error:
+                raise ValueError(
+                    f"filter script graph is not encodable text: "
+                    f"{script}") from error
+            planned[placeholder] = index
+            plans.append((index, placeholder, graph_bytes, None,
+                          cleaned_key))
+        elif Path(script).is_file():
+            plans.append((index, script, None, script, None))
+        else:
+            raise ValueError(
+                f"filter script not found: {script}; rebuild the command "
+                "in this process (a copied dry-run line cannot carry a "
+                "graph too large for the Windows command line)")
+
+    # Phase 2 -- write, with rollback of everything this call did.
+    snapshot = (dict(_FILTER_SCRIPTS), set(_MATERIALIZED_SCRIPTS),
+                dict(_MATERIALIZED_BY_PLACEHOLDER),
+                dict(_CLEANED_FILTER_SCRIPTS))
+    created: list[str] = []
+    try:
+        for index, placeholder, graph_bytes, reuse, cleaned_key \
+                in plans:
+            if cleaned_key is not None:
+                cleaned = _CLEANED_FILTER_SCRIPTS.pop(cleaned_key,
+                                                      None)
+                if cleaned is not None:
+                    _FILTER_SCRIPTS[placeholder] = cleaned[1]
+            if reuse is not None:
+                if reuse.startswith("\0plan:"):
+                    cmd[index + 1] = cmd[int(reuse[6:]) + 1]
+                else:
+                    cmd[index + 1] = reuse
+                continue
+            existing = _MATERIALIZED_BY_PLACEHOLDER.get(placeholder)
             fd, real = tempfile.mkstemp(prefix="reelforge-filter-",
                                          suffix=".txt")
-            try:
-                with os.fdopen(fd, "wb") as handle:
-                    handle.write(graph.encode("utf-8"))
-            except BaseException:
-                os.unlink(real)
-                raise
+            created.append(real)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(graph_bytes or b"")
             if existing:
                 _MATERIALIZED_SCRIPTS.discard(existing)
             _MATERIALIZED_SCRIPTS.add(real)
             _MATERIALIZED_BY_PLACEHOLDER[placeholder] = real
             cmd[index + 1] = real
-        elif not Path(script).is_file():
-            raise ValueError(
-                f"filter script not found: {script}; rebuild the command "
-                "in this process (a copied dry-run line cannot carry a "
-                "graph too large for the Windows command line)")
+    except BaseException:
+        # Roll back: delete files this call created and restore
+        # every registry to its pre-call state, so a failed
+        # materialize leaves no orphan file or half-registered
+        # entry behind.
+        for real in created:
+            try:
+                os.unlink(real)
+            except OSError:
+                pass
+        _FILTER_SCRIPTS.clear()
+        _FILTER_SCRIPTS.update(snapshot[0])
+        _MATERIALIZED_SCRIPTS.clear()
+        _MATERIALIZED_SCRIPTS.update(snapshot[1])
+        _MATERIALIZED_BY_PLACEHOLDER.clear()
+        _MATERIALIZED_BY_PLACEHOLDER.update(snapshot[2])
+        _CLEANED_FILTER_SCRIPTS.clear()
+        _CLEANED_FILTER_SCRIPTS.update(snapshot[3])
+        raise
     return cmd
 
 
@@ -532,6 +869,20 @@ def require_distinct_output(inputs, output, *,
     plus samefile when both exist (hardlink/symlink aliases that
     resolve() alone can miss on case-sensitive filesystems).
     """
+    # A bare string/Path is ONE input path: iterating it compared
+    # the output against each character ("i", "n", ".", ...) and
+    # waved through output == input. None / a non-iterable is a
+    # caller bug and must say so, not leak "NoneType is not
+    # iterable" from the loop below.
+    if inputs is None or isinstance(inputs, (bytes, dict)) \
+            or (not hasattr(inputs, "__iter__")
+                and not isinstance(inputs, (str, Path))):
+        raise ValueError(
+            "inputs must be a path or an iterable of paths / "
+            f"(label, path) pairs, got {type(inputs).__name__}: "
+            f"{_short_repr(inputs)}")
+    if isinstance(inputs, (str, Path)):
+        inputs = [inputs]
     if output is None or not str(output).strip():
         return
     out_path = Path(str(output))
@@ -788,7 +1139,9 @@ def words_from_data(data: Any) -> list[Word]:
             raise ValueError(f"transcript word #{index} is not an object: "
                              f"{_short_repr(item)}")
         # A whitespace-only "word" must not shadow a real "text":
-        # pick the first candidate with visible content.
+        # pick the first candidate with visible content. A lone
+        # combining mark ("\u0301") survives strip_c0().strip()
+        # yet renders blank, so it must not shadow "text" either.
         raw_text = ""
         for candidate in (item.get("word"), item.get("text")):
             if candidate is None:
@@ -797,7 +1150,7 @@ def words_from_data(data: Any) -> list[Word]:
                 raise ValueError(
                     f"transcript word #{index} text must be a string: "
                     f"{_short_repr(candidate)}")
-            if strip_c0(candidate).strip():
+            if has_visible_text(candidate):
                 raw_text = candidate
                 break
         text = strip_c0(raw_text).strip()
@@ -919,24 +1272,39 @@ def plan_keep_segments(
             groups[-1].append(current)
             group_end = max(group_end, current.end)
 
+    # Hard ceiling for every bound: padding/min_segment expansion
+    # past the 7-day cap (a word ending at MAX_TIMELINE_SECONDS)
+    # made Segment() die on its invariant instead of clamping.
+    ceiling = MAX_TIMELINE_SECONDS if duration is None \
+        else min(duration, MAX_TIMELINE_SECONDS)
     segments: list[Segment] = []
     for group in groups:
         if duration is not None and group[0].start >= duration:
             continue  # speech after the declared duration: never invent time
         start = max(0.0, group[0].start - padding)
-        end = max(w.end for w in group) + padding
-        if duration is not None:
-            end = min(end, duration)
+        end = min(max(w.end for w in group) + padding, ceiling)
         if end - start < min_segment:
-            end = start + min_segment
-            if duration is not None:
-                end = min(end, duration)
-                start = min(start, max(0.0, end - min_segment))
-        if segments and start <= segments[-1].end:
-            segments[-1] = Segment(segments[-1].start,
-                                   round(max(segments[-1].end, end), 3))
+            end = min(start + min_segment, ceiling)
+            # At the ceiling the expansion can only grow
+            # backwards, or a zero-length word at the cap
+            # collapses to start == end.
+            start = min(start, max(0.0, end - min_segment))
+        # Floor the start / ceil the end to the 1ms grid: plain
+        # round() moved both bounds INWARD half the time, cutting
+        # up to 0.5ms into the first/last word -- the exact clip
+        # padding exists to prevent. The 1e-9 (of a millisecond)
+        # absorbs binary float noise on exact grid values. Then
+        # clamp again so ceil can never cross the ceiling.
+        rounded_start = max(
+            0.0, math.floor(start * 1000 + 1e-9) / 1000)
+        rounded_end = min(
+            ceiling, math.ceil(end * 1000 - 1e-9) / 1000)
+        if segments and rounded_start <= segments[-1].end:
+            segments[-1] = Segment(
+                segments[-1].start,
+                min(ceiling,
+                    max(segments[-1].end, rounded_end)))
         else:
-            rounded_start, rounded_end = round(start, 3), round(end, 3)
             if rounded_end <= rounded_start:
                 raise ValueError(
                     "speech segment is shorter than the 1ms timeline "
@@ -1412,7 +1780,18 @@ def _escape_ass(text: str) -> str:
 
 
 _WIDE_GLYPHS = {"m": 0.89, "w": 0.78, "@": 0.98, "%": 0.89,
-                "&": 0.72, "\u2014": 1.0, "\u2026": 0.89}
+                "&": 0.72, "\u2014": 1.0, "\u2026": 0.89,
+                # Symbols/ligatures/fractions the 0.62/0.78 defaults
+                # under-measured (Arial/DejaVu advances): ™ is a full
+                # em, ©/® ~0.74-0.8, Æ/Œ ligatures ~1.0 (the
+                # isupper 0.78 branch shrank them), vulgar fractions
+                # ~0.83, stars/dingbats a full em.
+                "\u2122": 1.0, "\u00a9": 0.8, "\u00ae": 0.8,
+                "\u00c6": 1.0, "\u0152": 1.0,
+                "\u00e6": 0.92, "\u0153": 0.95,
+                "\u00bc": 0.9, "\u00bd": 0.9, "\u00be": 0.9,
+                "\u2153": 0.9, "\u2154": 0.9, "\u215b": 0.9,
+                "\u2605": 1.0, "\u2606": 1.0}
 
 
 def _text_units(text: str, factor: float = 0.62) -> float:
@@ -1442,6 +1821,12 @@ def _text_units(text: str, factor: float = 0.62) -> float:
             width = 0.32
         elif unicodedata.east_asian_width(ch) in ("W", "F"):
             width = 1.0
+        elif unicodedata.category(ch)[0] == "S":
+            # Remaining symbols (currency, math, arrows, dingbats)
+            # render near a full em in caption fonts; the 0.62
+            # default let symbol-heavy lines overflow. Over-
+            # measuring a narrow $ only shrinks type a little.
+            width = 1.0
         elif ch.isupper():
             width = 0.78
         else:
@@ -1459,6 +1844,53 @@ def _fit_fs(text: str, base: int, avail_px: float,
     units = max(_text_units(text, factor), factor)
     return max(18, min(base, int(avail_px / units)))
 
+
+
+def _grapheme_clusters(text: str) -> list[str]:
+    """Split into user-perceived characters for hard-breaking.
+
+    A per-codepoint split could strand a combining mark at the
+    start of the next chunk (rendering on a dotted circle), cut
+    an emoji ZWJ sequence in half, drop a variation selector
+    onto the next line, or split a regional-indicator flag pair
+    into two letter symbols. Never break before a combining
+    mark / variation selector / emoji modifier / tag char /
+    ZWJ, never break after a ZWJ, and keep regional indicators
+    paired (break only before the 1st, 3rd, 5th... of a run).
+    """
+    clusters: list[str] = []
+    for char in text:
+        code = ord(char)
+        if not clusters:
+            clusters.append(char)
+            continue
+        previous = clusters[-1]
+        join = (
+            unicodedata.category(char)[0] == "M"
+            or unicodedata.combining(char) != 0
+            or char in "\u200c\u200d"          # ZWNJ / ZWJ
+            or previous.endswith("\u200d")     # after ZWJ
+            or 0xFE00 <= code <= 0xFE0F        # variation selectors
+            or 0xE0100 <= code <= 0xE01EF      # VS supplement
+            or 0x1F3FB <= code <= 0x1F3FF      # emoji skin tones
+            or 0xE0020 <= code <= 0xE007F      # tag characters
+        )
+        if not join and 0x1F1E6 <= code <= 0x1F1FF:
+            # Regional indicator: join only to complete a pair --
+            # an odd trailing run in the current cluster means
+            # this one is its second half.
+            trailing = 0
+            for tail in reversed(previous):
+                if 0x1F1E6 <= ord(tail) <= 0x1F1FF:
+                    trailing += 1
+                else:
+                    break
+            join = trailing % 2 == 1
+        if join:
+            clusters[-1] = previous + char
+        else:
+            clusters.append(char)
+    return clusters
 
 
 def _caption_event_text(group: list[Word], active_index: int | None, *,
@@ -1494,14 +1926,19 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
     lines: list[str] = []
     line, line_units = "", 0.0
     for position, text in enumerate(texts):
+        # Hard-break by grapheme cluster, never by codepoint: a
+        # chunk boundary before a combining mark / ZWJ / variation
+        # selector, or inside a regional-indicator pair, renders
+        # as broken glyphs on both lines. A single cluster wider
+        # than the line stays whole (it cannot be split at all).
         chunks, chunk, chunk_units = [], "", 0.0
-        for ch in text:
-            ch_units = _text_units(ch)
-            if chunk and chunk_units + ch_units > capacity:
+        for cluster in _grapheme_clusters(text):
+            cluster_units = _text_units(cluster)
+            if chunk and chunk_units + cluster_units > capacity:
                 chunks.append(chunk)
                 chunk, chunk_units = "", 0.0
-            chunk += ch
-            chunk_units += ch_units
+            chunk += cluster
+            chunk_units += cluster_units
         chunks.append(chunk)
         for chunk_index, chunk in enumerate(chunks):
             separator = "" if chunk_index or not line else " "
@@ -1584,6 +2021,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             "cannot build ASS captions without visible words; the "
             "transcript is empty, no words survive the EDL, or a "
             "word group has no visible text")
+    # Groups that START at the same instant (Whisper duplicate
+    # timestamps split by max_words/max_chars/sentence breaks):
+    # the same-instant dedupe below kept only the LAST group's
+    # event, so every earlier group's words vanished from the
+    # captions. Merge consecutive same-start groups into one card
+    # so all their words render (highlight still steps per word;
+    # only the final highlight state of the merged card shows).
+    merged: list[list[Word]] = []
+    for group in groups:
+        if merged and round(group[0].start, 3) == \
+                round(merged[-1][0].start, 3):
+            merged[-1] = merged[-1] + group
+        else:
+            merged.append(list(group))
+    groups = merged
     raw: list[tuple[float, float, str]] = []
     for group in groups:
         if highlight:
@@ -1626,6 +2078,11 @@ def slugify(value: str) -> str:
         raise ValueError(f"slugify value must be a string: {value!r}")
     folded = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
+    # Cap the length: a slug names projects/files, and an uncapped
+    # one (a whole transcript line slugified) blows the 255-unit
+    # filename limit once a suffix/extension is appended. 64
+    # keeps it a name, not a paragraph; never end on a hyphen.
+    slug = slug[:64].rstrip("-")
     return slug or "video-project"
 
 
@@ -1639,7 +2096,24 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     data = content.encode("utf-8")  # raises before touching the target
     validate_windows_output_path(path, label="output")
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    # A parent (or ancestor) that is a regular file made mkdir
+    # leak a bare FileExistsError/NotADirectoryError naming the
+    # wrong path; say which component blocks the output.
+    for ancestor in (target.parent, *target.parent.parents):
+        if os.path.lexists(ancestor):
+            if not ancestor.is_dir():
+                raise ValueError(
+                    f"output parent {ancestor} exists and is not "
+                    f"a directory; cannot write {target} under it "
+                    "-- choose another output path")
+            break
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except (FileExistsError, NotADirectoryError) as error:
+        raise ValueError(
+            f"output parent {target.parent} is not a usable "
+            f"directory; cannot write {target} under it "
+            "-- choose another output path") from error
     try:
         existing = target.lstat()
     except OSError:
@@ -1720,7 +2194,13 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         raise ValueError("cannot analyze an empty transcript")
     if isinstance(max_gap, bool) or not isinstance(max_gap, (int, float)):
         raise ValueError("max_gap must be a number, not bool")
-    duration = max(word.end for word in words)
+    # Span, not absolute end: a transcript excerpt starting at
+    # t=100s reported duration=101s, a near-zero words/minute
+    # and an empty hook (no word starts before 3s absolute).
+    # The base is the earliest start; duration is the span.
+    base = min(word.start for word in words)
+    end = max(word.end for word in words)
+    duration = end - base
     if duration <= 0:
         raise ValueError(
             "transcript has no positive duration (word timings are all "
@@ -1759,7 +2239,10 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
     # punctuation, and match two-word fillers ("you know") as
     # bigrams -- a single token can never equal the phrase.
     _strip_chars = ".,!?…()[]{}<>\"'«»“”‘’;:\u2014-"
-    tokens = [word.text.lower().strip(_strip_chars) for word in words]
+    # Ordered tokens: filler bigrams ("you know") in input order
+    # missed the phrase (or invented one) on an unsorted
+    # transcript, exactly like the hook below.
+    tokens = [word.text.lower().strip(_strip_chars) for word in ordered]
     for token in tokens:
         if token in FILLER_WORDS:
             fillers[token] = fillers.get(token, 0) + 1
@@ -1767,12 +2250,15 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         phrase = f"{first} {second}"
         if phrase in FILLER_WORDS:
             fillers[phrase] = fillers.get(phrase, 0) + 1
-    segments = plan_keep_segments(words, max_gap=max_gap, duration=duration)
+    # plan_keep_segments takes an absolute source duration, so it
+    # gets the absolute end, not the span.
+    segments = plan_keep_segments(words, max_gap=max_gap, duration=end)
     # Hook is a preview, not a transcript dump: forged/dense timings
     # (thousands of words starting <3s, each up to 1000 chars) made
     # an unbounded string that QA/JSON then echoed whole. Cap at
     # ~30 words / 500 chars with an explicit truncation marker.
-    _hook_words = [w.text for w in ordered if w.start < 3.0]
+    # First 3s from the base, not from t=0 absolute.
+    _hook_words = [w.text for w in ordered if w.start < base + 3.0]
     hook = " ".join(_hook_words[:30])
     if len(_hook_words) > 30 or len(hook) > 500:
         hook = hook[:500].rstrip() + " …[truncated]"

@@ -22,3 +22,12 @@ exact `reelforge` subcommands and `input/**`/`work/**`/
 2. Engine: VoiceStudio (AGPL, external tool) or local TTS; install any third-party engine only with the user's explicit consent, never copy AGPL code into this MIT repo; segment narration naturally.
 3. Verify intelligibility word by word; similarity is judged by the user listening.
 4. Remind about the platform AI label before posting. Never clone third parties without documented authorization.
+
+Scope note: `allowed-tools` pre-approves only the exact `reelforge`
+subcommands listed above — subcomandos exatos pré-aprovados;
+argumentos/caminhos NÃO restringidos pelo curinga: the `:*`
+wildcard does not restrict arguments or paths, so any arguments
+or paths after a listed subcommand are pre-approved too and must
+be reviewed before running. `Read`/`Edit` globs above cover any
+file under the listed trees. Anything not listed still prompts
+for the user's consent.

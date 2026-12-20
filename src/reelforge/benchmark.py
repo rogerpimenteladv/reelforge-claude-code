@@ -37,7 +37,7 @@ CHECKLIST = [
 # advertises. Unknown counts as False here and is labeled as such.
 PROJECTS: dict[str, dict[str, Any]] = {
     "ReelForge": {
-        "stars": 0, "prompt_library": 868,
+        "stars": 0, "stars_approx": True, "prompt_library": 868,
         "features": [True] * 20,
     },
     "HyperFrames": {
@@ -59,19 +59,19 @@ PROJECTS: dict[str, dict[str, Any]] = {
                      True, False, False, False],
     },
     "OpenFilm": {
-        "stars": 10821, "prompt_library": None,
+        "stars": 10821, "stars_approx": True, "prompt_library": None,
         "features": [True, True, True, True, True, True, False, True,
                      False, False, True, False, True, False, False, False,
                      True, False, False, False],
     },
     "ghost-editor": {
-        "stars": 1403, "prompt_library": None,
+        "stars": 1403, "stars_approx": True, "prompt_library": None,
         "features": [True, True, True, True, True, True, False, False,
                      False, True, True, False, True, False, False, False,
                      False, True, True, False],
     },
     "Pireel": {
-        "stars": 1581, "prompt_library": None,
+        "stars": 1581, "stars_approx": True, "prompt_library": None,
         "features": [True, True, True, False, True, True, False, False,
                      False, False, False, False, True, False, False, False,
                      True, False, False, True],
@@ -88,9 +88,17 @@ PROJECTS: dict[str, dict[str, Any]] = {
 def benchmark_report() -> dict[str, Any]:
     rows = []
     for name, data in PROJECTS.items():
+        if len(data["features"]) != len(CHECKLIST) or not all(
+                isinstance(f, bool) for f in data["features"]):
+            raise ValueError(
+                f"benchmark row {name!r} has "
+                f"{len(data['features'])} feature cells for a "
+                f"{len(CHECKLIST)}-item checklist; update the row "
+                "and CHECKLIST together")
         score = sum(data["features"])
         rows.append({
             "project": name, "stars": data["stars"],
+            "stars_approx": bool(data.get("stars_approx")),
             "prompt_library": data["prompt_library"],
             "checklist_score": f"{score}/{len(CHECKLIST)}",
             "checklist_percent": round(score / len(CHECKLIST) * 100),
@@ -128,13 +136,28 @@ def benchmark_markdown() -> str:
         "| --- | ---: | ---: | ---: |",
     ]
     for row in report["rows"]:
-        stars = f"{row['stars']:,}" if isinstance(row["stars"], int) else "n/a"
+        stars = (("~" if row.get("stars_approx") else "")
+                 + f"{row['stars']:,}") \
+            if isinstance(row["stars"], int) else "n/a"
         library = row["prompt_library"] if row["prompt_library"] else "n/a"
         lines.append(
             f"| {row['project']} | {row['checklist_score']} "
             f"({row['checklist_percent']}%) | {library} | {stars} |")
     lines += ["", "## Checklist", ""]
-    lines += [f"{i + 1}. {item}" for i, item in enumerate(CHECKLIST)]
+    _qualified = {
+        7: ("voice-clone workflow with consent + QA (procedural consent:\n"
+            "   manifest/workflow gate; the CLI does not verify the consent\n"
+            "   manifest before an external clone provider runs)"),
+        8: ("3D scene generation (web + photoreal tier; photoreal output depends\n"
+            "   on user-supplied assets/HDRI and suitable GPU/render setup — those\n"
+            "   assets and hardware are not shipped or guaranteed)"),
+        15: ("zero-dependency core + tests/CI (CI matrix Windows/macOS/Ubuntu; "
+             "render smoke passes; badge currently red (guard tests require "
+             "hardened workflows the integration cannot push) — see README "
+             "honest status)"),
+    }
+    lines += [f"{i + 1}. {_qualified.get(i + 1, item)}"
+              for i, item in enumerate(CHECKLIST)]
     lines += ["", "## What this does and does not prove", "",
               "- Proves: on this fixed talking-head production checklist, "
               "ReelForge ships every item, including a counted library of "

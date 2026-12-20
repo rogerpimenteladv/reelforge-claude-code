@@ -37,8 +37,8 @@ class McpTests(unittest.TestCase):
         }
         # scene_show needs a real id; discover one from search
         found = mcp_server.call_tool("reelforge_scenes_search", {"term": "a"})
-        if found:
-            calls["reelforge_scene_show"] = {"id": found[0]["id"]}
+        if found["results"]:
+            calls["reelforge_scene_show"] = {"id": found["results"][0]["id"]}
         for name, args in calls.items():
             with self.subTest(tool=name):
                 self.assertIsNotNone(mcp_server.call_tool(name, args))
@@ -104,7 +104,9 @@ class EscapeTests(unittest.TestCase):
         self.assertEqual(out.count("\n\n"), 0)  # no injected SRT block
 
     def test_filter_path_escapes(self):
-        escaped = _escape_filter_path("/tmp/leg'enda:x[1];a,b=c.ass")
+        with self.assertRaises(ValueError):  # ADS colon refused
+            _escape_filter_path("/tmp/leg'enda:x[1];a,b=c.ass")
+        escaped = _escape_filter_path("/tmp/leg'enda[1];a,b=c.ass")
         self.assertIn("\\\\\\'", escaped)  # three backslashes before '
         self.assertNotIn("subtitles='", escaped)
         self.assertEqual(_safe_input_path("-estranho.mp4"), "./-estranho.mp4")
@@ -119,10 +121,10 @@ class EscapeTests(unittest.TestCase):
     def test_fcpxml_escapes_source(self):
         edl = {"segments": [{"index": 0, "start": 0.0, "end": 1.0}],
                "edited_duration": 1.0, "source_duration": 2.0,
-               "source": 'a"b#c.mp4'}
+               "source": 'a&b#c.mp4'}
         out = qa.export_fcpxml(edl)
-        self.assertIn("&quot;", out)
-        self.assertNotIn('src="file:///a"b', out)
+        self.assertIn("&amp;", out)
+        self.assertNotIn('src="file:///', out)
 
 
 class InputValidationTests(unittest.TestCase):

@@ -30,8 +30,11 @@ from typing import Any
 _PS_SAFE = re.compile(r"^[A-Za-z0-9_%+=:./\\-]+$")
 
 
+# ZWNJ/ZWJ (\u200c/\u200d) are NOT controls here: they join emoji
+# graphemes and Persian words, and segment_script must split
+# around them, never reject or sever them.
 _CTRL_RE = re.compile(
-    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f"
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b\u200e-\u200f"
     r"\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]")
 
 
@@ -82,7 +85,7 @@ PROVIDERS = {
         "kind": "local",
         "name": "F5-TTS",
         "install": "pip install f5-tts",
-        "notes": "Flow-matching TTS with reference-audio cloning; strong PT-BR community models.",
+        "notes": "Flow-matching TTS with reference-audio cloning; strong PT-BR community models. WARNING: the F5TTS_v1_Base weights are CC-BY-NC-4.0 (non-commercial) — do not use them for commercial work.",
     },
     "openvoice": {
         "kind": "local",
@@ -105,6 +108,16 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
     if not isinstance(speaker, str) or not isinstance(owner, str) \
             or not isinstance(purpose, str) or not isinstance(sample, str):
         raise ValueError("speaker, owner, purpose and sample must be strings")
+    # Pre-cap BEFORE any processing: a 5M-char field must fail by
+    # name here, not after encodability/strip scans over all of it.
+    for _label, _value, _cap in (("speaker", speaker, 200),
+                                 ("owner", owner, 200),
+                                 ("purpose", purpose, 1000),
+                                 ("sample", sample, 4096)):
+        if len(_value) > _cap * 4:
+            raise ValueError(
+                f"{_label} too long: {len(_value)} chars "
+                f"(cap {_cap})")
     if not isinstance(commercial, bool):
         # "false"/0/1 from a forged caller must not silently become
         # a truthy commercial_use in a consent record.
@@ -151,7 +164,7 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
         "reference_sample": sample,
         "sample_exists": sample_exists,
         "warnings": ([] if sample_exists else [
-            f"reference sample not found yet: {sample}; record/copy it "
+            f"reference sample not found yet: {strip_c0(sample)}; record/copy it "
             "before generating any clone"]),
         "rules": [
             "Clone only the named speaker, only for the stated purpose.",
@@ -177,6 +190,7 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
             f"(não o link): {path}")
     frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
+    chan_peak = [0, 0]
     sample_sum = 0
     distinct: set[int] = set()
     # Regular file via O_NONBLOCK+fstat: wave.open on a FIFO blocks
@@ -261,6 +275,11 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
                 # C-accelerated counting) instead of a per-sample loop.
                 counts = Counter(samples)
                 samples_n += len(samples)
+                for _ch in range(channels):
+                    _slice = samples[_ch::channels]
+                    if _slice:
+                        chan_peak[_ch] = max(
+                            chan_peak[_ch], max(_slice), -min(_slice))
                 if counts:
                     peak = max(peak, max(counts), -min(counts))
                 distinct.update(counts)
@@ -292,6 +311,13 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
         issues.append("signal too quiet; move closer to the microphone")
     if silent > 0.45:
         issues.append("too much silence; trim pauses from the reference")
+    if channels == 2 and min(chan_peak) < 328 \
+            and max(chan_peak) > 3276:
+        # One dead channel halves the apparent level and reads as
+        # "silence" in the pooled stats; name it directly.
+        issues.append(
+            "one stereo channel is silent/dead; re-record in mono "
+            "or fix the dead channel")
     if rate < 16000:
         issues.append("sample rate below 16 kHz")
     mean = sample_sum / samples_n / 32768 if samples_n else 0.0
@@ -313,6 +339,56 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     }
 
 
+
+def _is_grapheme_extend(char: str) -> bool:
+    """Code points that never start a grapheme cluster: combining
+    marks, variation selectors, emoji modifiers, tag characters,
+    ZWJ/ZWNJ (they join to what precedes)."""
+    code = ord(char)
+    return (
+        unicodedata.combining(char) != 0
+        or unicodedata.category(char) in ("Mn", "Mc", "Me")
+        or 0xFE00 <= code <= 0xFE0F          # variation selectors
+        or 0xE0100 <= code <= 0xE01EF        # VS supplement
+        or 0x1F3FB <= code <= 0x1F3FF        # emoji skin tones
+        or 0xE0020 <= code <= 0xE007F        # tag characters
+        or char in "\u200c\u200d")          # ZWNJ / ZWJ
+
+
+def _grapheme_cut(raw: str, pos: int, cut: int) -> int:
+    """Move a hard cut to a grapheme boundary (never sever a
+    combining sequence, ZWJ emoji, flag RI pair or VS). Backs up
+    to the cluster start; a single cluster longer than the whole
+    budget is emitted whole (grapheme integrity over max_chars).
+    """
+    def _boundary(at: int) -> bool:
+        if at <= pos or at >= len(raw):
+            return True
+        if _is_grapheme_extend(raw[at]) or raw[at - 1] == "\u200d":
+            return False
+        # Regional indicators pair up into flags: an odd run of RI
+        # before the cut means the cut splits a flag.
+        if 0x1F1E6 <= ord(raw[at]) <= 0x1F1FF:
+            run = 0
+            i = at - 1
+            while i >= pos and 0x1F1E6 <= ord(raw[i]) <= 0x1F1FF:
+                run += 1
+                i -= 1
+            if run % 2 == 1:
+                return False
+        return True
+
+    while cut > pos and not _boundary(cut):
+        cut -= 1
+    if cut == pos:
+        # Cluster starting at pos exceeds the budget: extend to
+        # its end instead of severing it.
+        cut = pos + 1
+        while cut < len(raw) and not _boundary(cut):
+            cut += 1
+    return cut
+
+
 def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     """Split narration into TTS-sized chunks on sentence boundaries."""
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) \
@@ -323,7 +399,7 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
     if len(text) > 1_000_000:
         raise ValueError(f"script too long: {len(text)} chars (cap 1000000)")
     _reject_controls(text, "script")
-    from .core import require_visible_text
+    from .core import has_visible_text, require_visible_text
     require_visible_text(text, "script")
     try:
         text.encode("utf-8")
@@ -331,13 +407,19 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
         raise ValueError(f"script must be encodable text: {error}")
     sentences = []
     for raw in re.split(r"(?<=[.!?…])\s+", text.strip()):
+        if not has_visible_text(raw) \
+                or not any(ch.isalnum() for ch in raw):
+            continue  # combining-mark/punctuation-only chunk
         # Offset hard-split: slicing the remainder each round made
         # a 200k unpunctuated run quadratic.
         pos = 0
         while len(raw) - pos > max_chars:
             cut = raw.rfind(" ", pos, pos + max_chars + 1)
             if cut <= pos:
-                cut = pos + max_chars
+                # Hard split on a grapheme boundary: a raw code
+                # point cut severed combining accents, ZWJ emoji,
+                # flags and variation selectors mid-cluster.
+                cut = _grapheme_cut(raw, pos, pos + max_chars)
             piece = raw[pos:cut].strip()
             if piece:
                 sentences.append(piece)
@@ -368,7 +450,8 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
 
 def provider_plan(provider: str, *, sample: str | Path, script: str,
                   output: str | Path = "output/voice.wav",
-                  language: str = "pt") -> dict[str, Any]:
+                  language: str = "pt",
+                  commercial: bool = False) -> dict[str, Any]:
     """Exact commands/payloads to synthesize ``script`` in the cloned voice."""
     if not isinstance(provider, str) or provider not in PROVIDERS:
         raise ValueError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
@@ -384,7 +467,8 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     _require_encodable(output, "voice output")
     if isinstance(script, str):
         _require_encodable(script, "voice script")
-    if os.path.islink(output):
+    from .core import symlinked_components
+    if symlinked_components(output):
         # The join runs ffmpeg -y on this path: following a link
         # truncates whatever it points at, like atomic outputs
         # already refuse.
@@ -415,6 +499,10 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         raise ValueError("voice plan needs a non-empty --sample reference path")
     from .core import validate_local_path, validate_output_extension
     validate_local_path(sample, label="voice sample")
+    # The output reaches ffmpeg -y in join_command: a URL/UNC/
+    # protocol/image-sequence output must refuse here, exactly
+    # like the sample (only the extension was checked before).
+    validate_local_path(output, label="voice output")
     # Join uses stream copy of WAV chunks: a .mp3/.m4a target would hold
     # WAV data under the wrong extension.
     validate_output_extension(output, {".wav"}, label="voice output")
@@ -539,6 +627,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         sample_exists = Path(sample).is_file()
     except OSError:
         sample_exists = False
+    from .core import strip_c0
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,
         "output": output, "chunks": chunks,
@@ -550,10 +639,19 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
                           for c in chunks],
         "sample_exists": sample_exists,
         "warnings": ([] if sample_exists else [
-            f"reference sample not found yet: {sample}; the commands "
+            f"reference sample not found yet: {strip_c0(sample)}; the commands "
             "below will fail until it exists"]),
         "requires_consent_manifest": True,
     }
+    if commercial and provider == "f5":
+        plan["warnings"].append(
+            "commercial use requested but the F5TTS_v1_Base "
+            "weights are CC-BY-NC-4.0 (non-commercial); choose "
+            "another provider or get a commercial license")
+    elif commercial and provider == "xtts":
+        plan["warnings"].append(
+            "commercial use requested: verify the XTTS v2 model "
+            "license covers commercial use before publishing")
     quote = (_powershell_quote if os.name == "nt" else shlex.join)
     if provider == "xtts":
         plan["commands"] = [
@@ -638,10 +736,18 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # created work/, the output folder or the list file. setup_commands
     # does all three, per platform, with safe quoting, and must run
     # BEFORE commands/join_command.
-    output_dir = Path(output.replace("\\", "/")).parent
-    dirs = ["work"]
-    if str(output_dir) not in ("", "."):
-        dirs.append(output_dir.as_posix())
+    # Per-platform output dirs: on POSIX a backslash is a filename
+    # character, not a separator -- output r"a\b\voice.wav" lives
+    # in "." there, and mkdir'ing a/b created stray folders while
+    # the join wrote the backslash-named file in the cwd. Windows
+    # reads both separators. Each platform's setup gets ITS dirs.
+    from pathlib import PurePosixPath, PureWindowsPath
+    _win_dir = str(PureWindowsPath(output).parent)
+    _posix_dir = str(PurePosixPath(output).parent)
+    windows_dirs = ["work"] + (
+        [_win_dir] if _win_dir not in ("", ".") else [])
+    posix_dirs = ["work"] + (
+        [_posix_dir] if _posix_dir not in ("", ".") else [])
 
     def _ps_literal(text: str) -> str:
         return "'" + text.replace("'", "''") + "'"
@@ -649,7 +755,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     windows_setup = [
         "New-Item -ItemType Directory -Force -Path "
         + _ps_literal(directory.replace("/", "\\")) + " | Out-Null"
-        for directory in dirs
+        for directory in windows_dirs
     ]
     # Delete stale chunks from earlier runs BEFORE synthesis: a
     # failed/skipped synthesis (or a provider with no executable
@@ -672,7 +778,8 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         f"0..{count - 1} | ForEach-Object "
         "{ \"file 'voice-{0:d3}." + chunk_ext + "'\" -f $_ } | "
         "Set-Content -LiteralPath 'work\\voice-list.txt' -Encoding ascii")
-    posix_setup = ["mkdir -p " + " ".join(shlex.quote(d) for d in dirs)]
+    posix_setup = ["mkdir -p "
+                   + " ".join(shlex.quote(d) for d in posix_dirs)]
     posix_setup.append(
         "find work -maxdepth 1 -type f -name 'voice-*.wav' -delete; "
         "find work -maxdepth 1 \\( -type f -o -type l \\) "

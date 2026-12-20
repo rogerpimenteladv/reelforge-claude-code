@@ -61,7 +61,7 @@ class MixTests(unittest.TestCase):
     def test_ducking_graph(self):
         command = build_mix_command(
             "in.mp4", "out.mp4", music="music.mp3",
-            cues=[{"at": 2.5, "kind": "whoosh"}])
+            cues=[{"at": 2.5, "kind": "whoosh"}], duration=10)
         graph = command[command.index("-filter_complex") + 1]
         self.assertIn("sidechaincompress", graph)
         self.assertIn("adelay=2500|2500", graph)
@@ -72,8 +72,8 @@ class MixTests(unittest.TestCase):
         plan = {"scenes": [{"index": 0, "start": 0.0, "sfx": "whoosh + sub hit"},
                            {"index": 1, "start": 4.0, "sfx": "none"}]}
         cues = cue_sheet_from_studio(plan)
-        self.assertEqual(len(cues), 1)
-        self.assertEqual(cues[0]["kind"], "whoosh")
+        # "whoosh + sub hit" is two cues (6.4.50), not just the first.
+        self.assertEqual([c["kind"] for c in cues], ["whoosh", "hit"])
 
 
 class SceneLibraryTests(unittest.TestCase):

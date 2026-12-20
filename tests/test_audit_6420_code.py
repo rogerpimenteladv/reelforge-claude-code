@@ -102,8 +102,8 @@ class AttachedPicAndProtocolTests(unittest.TestCase):
         done = mock.Mock(stdout=payload)
         with mock.patch.object(ffmpeg_tools, "require_tool",
                                return_value="ffprobe"), \
-                mock.patch.object(ffmpeg_tools.subprocess, "run",
-                                  return_value=done):
+                mock.patch.object(ffmpeg_tools, "_run_ffprobe_capped",
+                                  return_value=done.stdout):
             return ffmpeg_tools.probe("song.mp3")
 
     def test_cover_art_is_not_video(self):

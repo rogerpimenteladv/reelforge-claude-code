@@ -83,7 +83,15 @@ def self_check(*, edl: dict[str, Any] | None = None,
             raise ValueError(f"analysis words_per_minute must be a number: {wpm!r}")
         wpm = finite_float(wpm, field="analysis words_per_minute")
         add("speaking pace", 110 <= wpm <= 210, f"{wpm} wpm")
-        filler_map = analysis.get("filler_words", {})
+        if "filler_words" not in analysis:
+            # Absent is not zero: a vacuous filler pass hid that
+            # fillers were never counted.
+            add("filler budget", False,
+                "analysis has no filler_words count; fillers were "
+                "NOT checked (run `reelforge analyze`)")
+            filler_map = {}
+        else:
+            filler_map = analysis.get("filler_words", {})
         if not isinstance(filler_map, dict) or len(filler_map) > 10_000:
             raise ValueError(
                 "analysis filler_words must map words to counts "
@@ -103,7 +111,8 @@ def self_check(*, edl: dict[str, Any] | None = None,
                     "analysis filler_words must map words to counts")
             fillers += count
         fillers = finite_float(fillers, field="analysis filler_words total")
-        add("filler budget", fillers <= 6, f"{fillers} fillers")
+        if "filler_words" in analysis:
+            add("filler budget", fillers <= 6, f"{fillers} fillers")
     if isinstance(caption_font_size, bool) \
             or not isinstance(caption_font_size, int) \
             or not 1 <= caption_font_size <= 512:
@@ -148,9 +157,14 @@ def self_check(*, edl: dict[str, Any] | None = None,
                 f"{len(broll)}/{len(scenes)} scenes are B-roll")
             add("every scene has a job", all(s.get("job") for s in scenes),
                 f"{len(scenes)} scenes planned")
-            if len(scenes) >= 3:
-                add("CTA present", any(s.get("job") == "cta" for s in scenes),
-                    "send/save CTA scene required")
+            add("every scene has content",
+                all(has_visible_text(s.get("text"))
+                    or has_visible_text(s.get("visual"))
+                    for s in scenes),
+                "scenes need visible text or a visual description; "
+                "a bare job label proves nothing")
+            add("CTA present", any(s.get("job") == "cta" for s in scenes),
+                "send/save CTA scene required")
     warnings = []
     if edl is None and analysis is None and studio is None:
         add("at least one input provided", False,
@@ -190,6 +204,18 @@ def _with_timeline(edl):
             "timeline_start": cursor,
             "timeline_end": cursor + segment.duration})
         cursor += segment.duration
+    if isinstance(edl, dict) and "source_duration" in edl:
+        _sd = edl["source_duration"]
+        if isinstance(_sd, bool) or not isinstance(_sd, (int, float)):
+            raise ValueError(
+                "EDL source_duration must be finite and > 0: "
+                f"{_short_repr(_sd)}")
+        _sd = finite_float(_sd, field="EDL source_duration")
+        _last_end = max((s["end"] for s in segments), default=0.0)
+        if _sd <= 0 or _sd < _last_end:
+            raise ValueError(
+                f"EDL source_duration {_sd}s must be > 0 and at "
+                f"least the last segment end {_last_end}s")
     return {**edl, "segments": segments,
             "edited_duration": round(cursor, 3)}
 
@@ -317,6 +343,13 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
             raise ValueError(
                 "CMX3600 segment shorter than one frame at 30fps: "
                 f"{segment['start']}-{segment['end']}s")
+        _src_frames = round(float(segment["end"]) * 30) - round(float(segment["start"]) * 30)
+        _rec_frames = round(float(segment["timeline_end"]) * 30) - round(float(segment["timeline_start"]) * 30)
+        if _src_frames != _rec_frames:
+            raise ValueError(
+                "CMX3600 source/record frame counts differ "
+                f"({_src_frames} vs {_rec_frames} frames) for segment "
+                f"{segment['start']}-{segment['end']}s; export FCPXML instead")
         n = int(segment.get("index", 0)) + 1
         lines.append(
             f"{n:03d}  AX       V     C        "
@@ -349,8 +382,12 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
     max_clip_end_frames = 0
     for segment in edl.get("segments", []):
         start_frames = _frames(segment["start"])
-        duration_frames = max(
-            1, _frames(segment["end"]) - start_frames)
+        duration_frames = _frames(segment["end"]) - start_frames
+        if duration_frames <= 0:
+            raise ValueError(
+                f"FCPXML segment {segment['start']}-{segment['end']}s "
+                f"quantizes to zero frames at {fps}fps; use a higher "
+                "fps or longer segments")
         clips.append(
             f'          <asset-clip ref="r2" '
             f'offset="{cursor_frames}/{fps}s" '
@@ -383,10 +420,13 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
             "contain its own clips")
     raw_source = _validated_source(edl)
     source = xml_escape(raw_source, _QUOTE)
-    try:
-        source_uri = Path(raw_source).resolve().as_uri()
-    except (ValueError, OSError):
-        source_uri = "file:///" + quote(raw_source.replace("\\", "/"))
+    # Never leak the absolute CWD path (or a symlink target) into
+    # an exported file: relative sources stay relative, absolute
+    # ones reduce to their file name for relinking.
+    _src_path = Path(raw_source)
+    source_uri = quote(
+        _src_path.name if _src_path.is_absolute()
+        else raw_source.replace("\\", "/"))
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <fcpxml version="1.10">
   <resources>

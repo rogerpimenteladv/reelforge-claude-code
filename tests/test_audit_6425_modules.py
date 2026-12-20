@@ -42,7 +42,7 @@ class WhitelistInputTests(unittest.TestCase):
     def test_mix_video_music_and_cues(self):
         command = audio_mix.build_mix_command(
             "v.mp4", "out.mp4", music="m.mp3",
-            cues=[{"at": 1.0, "kind": "pop"}])
+            cues=[{"at": 1.0, "kind": "pop"}], duration=10)
         assert_every_input_whitelisted(self, command)
 
     def test_tracking_source(self):

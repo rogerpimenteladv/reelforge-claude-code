@@ -185,8 +185,8 @@ class FiniteTests(unittest.TestCase):
             [], 0, stdout=json.dumps(payload), stderr="")
         with mock.patch.object(ffmpeg_tools, "require_tool",
                                return_value="ffprobe"), \
-                mock.patch.object(ffmpeg_tools.subprocess, "run",
-                                  return_value=fake):
+                mock.patch.object(ffmpeg_tools, "_run_ffprobe_capped",
+                                  return_value=fake.stdout):
             return ffmpeg_tools.probe("in.mp4")
 
     def test_probe_fields(self):
@@ -304,11 +304,22 @@ class EmptyAndNameTests(unittest.TestCase):
             to_ass([])
 
     def test_component_limit_is_utf16_units(self):
-        # 200 x é = 400 UTF-8 bytes but 200 UTF-16 units: legal.
-        self.assertTrue(validate_windows_output_path("é" * 200 + ".mp4"))
+        # 200 x é = 400 UTF-8 bytes but 200 UTF-16 units: legal on
+        # Windows (UTF-16 limit), refused on POSIX (255-byte limit).
+        import os as _os
+        if _os.name == "nt":
+            self.assertTrue(
+                validate_windows_output_path("é" * 200 + ".mp4"))
+        else:
+            with self.assertRaises(ValueError):
+                validate_windows_output_path("é" * 200 + ".mp4")
         with self.assertRaises(ValueError):
             validate_windows_output_path("é" * 252 + ".mp4")  # 256 units
-        self.assertTrue(validate_windows_output_path("\U0001F600" * 127))
+        if _os.name == "nt":
+            self.assertTrue(validate_windows_output_path("\U0001F600" * 127))
+        else:  # 127 emoji = 508 UTF-8 bytes > 255 POSIX limit
+            with self.assertRaises(ValueError):
+                validate_windows_output_path("\U0001F600" * 127)
         with self.assertRaises(ValueError):
             validate_windows_output_path("\U0001F600" * 128)  # 256 units
 

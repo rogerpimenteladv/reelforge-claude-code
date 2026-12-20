@@ -209,7 +209,7 @@ class DistinctOutputTests(unittest.TestCase):
         self.assertEqual(
             audio_mix.build_mix_command(
                 "v.mp4", "o.mp4", music="m.mp3",
-                cues=[{"at": 0, "kind": "pop"}])[-1], "o.mp4")
+                cues=[{"at": 0, "kind": "pop"}], duration=10)[-1], "o.mp4")
         self.assertEqual(
             broll.build_broll_command(
                 "b.mp4", {"slots": [self.SLOT]}, "o.mp4")[-1], "o.mp4")

@@ -88,7 +88,7 @@ def _scene(index: int, category, archetype, technique) -> dict[str, Any]:
         "archetype": arch_name, "technique": tech_name,
         "title": title, "duration": duration, "format": fmt,
         "palette": palette, "camera": camera, "prompt": prompt,
-        "seed": hashlib.sha1(scene_id.encode()).hexdigest()[:8],
+        "seed": hashlib.sha1(scene_id.encode("utf-8")).hexdigest()[:8],
         "pipeline": "reelforge studio -> scene -> render -> probe/QA",
     }
 
@@ -203,11 +203,12 @@ font-family:Arial,sans-serif}}#hud b{{color:#ffd700;font-size:30px}}
 <div id="hud"><b>{title}</b><p>{palette} · {camera} · {duration}s · seed {seed:x}</p></div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-let W,H;function rs(){{W=cv.width=innerWidth;H=cv.height=innerHeight}}rs();addEventListener('resize',rs);
+let W,H;const DPR=Math.min(devicePixelRatio||1,2);
+function rs(){{W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0);if(done)frame(performance.now())}}
 let seed={seed};
 const rnd=()=>{{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}};
 const pts=Array.from({{length:140}},()=>({{x:rnd(),y:rnd(),r:1+rnd()*3,s:.2+rnd()}}));
-const t0=performance.now();
+const t0=performance.now();let done=false;rs();addEventListener('resize',rs);
 function frame(now){{
   const t=(now-t0)/1000,p=Math.min(t/{duration},1);
   ctx.fillStyle='#05070d';ctx.fillRect(0,0,W,H);
@@ -223,7 +224,7 @@ function frame(now){{
     ctx.fillStyle='rgba(255,215,0,.8)';ctx.beginPath();
     ctx.arc(q.x*W,y,q.r,0,7);ctx.fill();}}
   ctx.fillStyle='#ffd700';ctx.fillRect(0,H-6,W*p,6);
-  if(p<1)requestAnimationFrame(frame);
+  if(p<1)requestAnimationFrame(frame);else done=true;
 }}
 requestAnimationFrame(frame);
 </script></body></html>

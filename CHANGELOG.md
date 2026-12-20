@@ -1,5 +1,106 @@
 # Changelog
 
+## 6.4.50
+
+- Audit loop (6 parallel fronts; live publication still at 6.4.48 --
+  main = release = PyPI verified; local 6.4.49 had not been published,
+  so this round ships both rounds' fixes as 6.4.50; CI #84 red, same
+  known cause: hardened local workflows cannot be pushed through the
+  GitHub integration (no workflows permission) while guard tests
+  require them on the remote; Publish #52 green; dependabot PRs
+  #6/#7/#8 open). 67 findings fixed. Dashboard 8: print orphan
+  selector (#sceneHint), .md links now GitHub blob URLs, live stats
+  locale-formatted and reformatted on language toggle, placeholder
+  contrast, palette hover/empty-state ARIA, animation loops stop when
+  nothing is playing/on-screen and restart on toggle/intersection,
+  copy fallback fixed-position/read-only, simulator minimal-mono
+  Courier + karaoke highlight unified. Docs 7: benchmark
+  approximations marked ~ (generator included), unpinned qualifier on
+  every Codex/engine-only surface (AGENTS.md pin removed), studio
+  lower-third/counter examples timed to their phrase, MCP 9-tool
+  enumeration in both READMEs, AI-label reminder in all 3 FLOW modes,
+  README doc links completed, Mac quick-start Git parity. Plugin/
+  installers 6: PowerShell resolves py/winget/ffmpeg/ffprobe as
+  Application only (session function/alias can no longer win), QA hook
+  sanitizes inherited PATH and Python env, install.sh warns+clears
+  GIT_* and DYLD_* redirectors, PIP_CERT/PIP_CLIENT_CERT warn-only
+  everywhere, render-examples clear the full interpreter env list.
+  Code 46: output-symlink refusal in cinema/mix/sfx/voice ancestors,
+  tracking/broll metadata+chapter strip, progress bar grows with time
+  (overlay slide), b-roll base setpts, ASS same-start words kept,
+  init/batch directory validator, mix maps first video/audio streams
+  only, motion grapheme-safe hard breaks, F5-TTS CC-BY-NC weights
+  disclosed + commercial warning, CMX3600 source/record frame
+  mismatch refused, retakes finite-JSON title/source + floor/ceil
+  removals + union removed_seconds, studio NUMBER_RE no truncation +
+  plan always ends with a CTA scene, FCPXML relative source URI (no
+  CWD leak), FIFO/dir builder refusal, probe rotation side-data-first
+  + ffprobe cap during read + format/codec caps, symbol glyph widths,
+  invisible TTS chunks/roles dropped, kinetic safe-zone cap, cue
+  sheet multi-kind + hit, Windows-forbidden input chars, component
+  byte limit at dry-run, ENOTDIR messages, plan duration ceiling
+  aligned, argparse abbreviations off, SAR zero-width floors, tiny
+  tracking source refused, bounded error echoes, giant-int refusal,
+  cinema player viewport, voice sample sanitization, dead stereo
+  channel, consent pre-cap, callout border margin, MCP drain guard +
+  nullable mode schema, QA scene-content check, distribute
+  fullwidth/port domains, 3D title strip_c0, scenes explicit utf-8.
+  Guards: tests/test_audit_6450_{core,modules,surfaces}.py;
+  1491 tests.
+
+## 6.4.49
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.48 --
+  main = release = PyPI verified live; CI #84 red, same known
+  cause: hardened local workflows cannot be pushed through the
+  GitHub integration (no workflows permission) while guard tests
+  require them on the remote; Publish #52 green; dependabot
+  PRs #6/#7/#8 open). 59 findings fixed. Dashboard 6: copy/share
+  label stale after language toggle; print residues (scene
+  preview buttons, canvases, form controls, collapsed FAQ);
+  roundRect/IntersectionObserver guards for older browsers;
+  "uma timeline" grammar; scene-count live region verbosity;
+  share-error fallback to copy. Docs 4: studio example no longer
+  stacks competing text layers; retakes propose-not-apply
+  qualifier; plugin route pins the engine to the plugin version
+  (Codex/engine-only stays unpinned, now stated); CI claims
+  qualified with the red badge, benchmark consent/photoreal
+  qualifiers. Plugin/installers 6: Refresh-Path before the first
+  Windows probe (relative-PATH planted binaries) with session
+  PATH save/restore; render-example PATH/Python-env parity;
+  HOMEBREW_* execution/mirror variables warned/cleared;
+  allowed-tools scope honesty (wildcard does not restrict
+  arguments/paths); doctor disclosure completed; voice --help
+  pre-approved; hook QA reminder salvaged on >1MB payloads.
+  Code 43: source metadata/chapters stripped from outputs;
+  concat A/V drift normalized per segment; Windows drive-relative/
+  ADS/reserved names refused on input too; junction-to-UNC
+  revalidated; b-roll junction scan containment; repr blowup
+  capped via reprlib; tracking detection cap during parse;
+  symlink ancestors refused; FIFO/device inputs refused; probe
+  bounded with named errors; SAR zero-width floor; output
+  trailing-slash/mid-drive refused; read_bounded_text cap/
+  encoding validated; filter-script materialization rollback;
+  impossible outputs refused before expensive work; dangling
+  symlink parent dry-run; all-unmatched b-roll warning;
+  tracking deadband; Blender multi-object parenting; studio
+  counter units/plurals; MCP closed-stream shutdown, oversized
+  line deadline, schema caps, search truncation totals;
+  voice output local-path + POSIX backslash; grapheme-safe
+  hard splits; audio-mix forged path / cue-after-voice; QA
+  vacuous passes (filler/CTA), CMX source_duration, FCPXML
+  zero-frame refusal; motion short-word timing, invisible
+  words, counter safe zone; b-roll sidecar truncation + split
+  crop; transcript base offset; combining-only word; keep
+  segments clamp/rounding; atomic render cleanup; CLI init/
+  preview/transcribe messages; prompt search category/aliases;
+  scene preview resize/DPR; cinema clean title; retakes
+  removed_duration intersection + finite-JSON extras;
+  distribute URL/hashtag/hook/cover width; ecosystem consent +
+  stars_as_of; benchmark row-length invariant. Guard tests:
+  tests/test_audit_6449_{dashboard,docs,plugin,ffmpeg,core,cli,
+  modules_a,modules_b}.py; 1435 tests.
+
 ## 6.4.48
 
 - Audit loop (6 parallel fronts; docs and publication clean at

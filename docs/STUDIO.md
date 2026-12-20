@@ -56,21 +56,35 @@ zones, captions at start/middle/end, face uncovered).
 ```text
 reelforge analyze work/transcript.json -o work/analysis.json
 reelforge studio work/transcript.json --edl work/edl.json -o work/studio.json
+# Choose ONE text layer per trecho — captions for ordinary speech OR
+# kinetic typography for the hook/emphasis phrase,
+# never both competing in the same trecho:
 reelforge captions work/transcript.json --edl work/edl.json -o work/captions.ass
+# OR, for a kinetic trecho instead of captions:
 reelforge kinetic work/transcript.json --edl work/edl.json -o work/kinetic.ass
-reelforge motion lower-third "Seu Nome" --subtitle "Sua área" -o work/lower.ass
-reelforge motion counter "risco no contrato" --value 50000 --prefix "R$ " -o work/counter.ass
+# Job-specific layers only on the phrase that has that job:
+# lower-third only for the introduction/identification phrase;
+# counter only for the phrase that speaks the number/proof.
+reelforge motion lower-third "Seu Nome" --subtitle "Sua área" --start <tempo-da-frase-de-apresentação> --duration 4 -o work/lower.ass
+reelforge motion counter "risco no contrato" --value 50000 --prefix "R$ " --start <tempo-da-frase-do-número> --duration 4 -o work/counter.ass
 reelforge broll plan --folder assets/broll --transcript work/transcript.json --edl work/edl.json -o work/broll.json
 reelforge approval --source input/source.mp4 --edl work/edl.json -o work/approval.html
 # STOP: review approval.html (one midpoint source frame per segment —
 # cuts/framing only; no safe-zone overlay and no burned captions there)
 # and get approval before rendering; check safe zones / face-uncovered
 # via reelforge preview on the rendered MP4 below.
-reelforge render input/source.mp4 work/base.mp4 --preset reels --edl work/edl.json --captions work/captions.ass --overlay-ass work/kinetic.ass --overlay-ass work/lower.ass --overlay-ass work/counter.ass --progress-bar
+reelforge render input/source.mp4 work/base.mp4 --preset reels --edl work/edl.json --captions work/captions.ass --progress-bar
+# For a kinetic trecho, use --overlay-ass work/kinetic.ass INSTEAD OF
+# --captions work/captions.ass for that trecho. Add
+# --overlay-ass work/lower.ass or --overlay-ass work/counter.ass only
+# when that layer's timing is limited to its introduction/number phrase;
+# do not stack captions + kinetic + lower-third + counter as a default.
 reelforge broll render --base work/base.mp4 --plan work/broll.json -o output/final.mp4
 reelforge qa --edl work/edl.json --analysis work/analysis.json --studio work/studio.json -o work/qa.json
 # qa validates the plan, not the MP4 — check the MP4 with probe + preview:
 reelforge probe output/final.mp4
+# 1,5,9 are examples only — ajuste aos tempos do seu vídeo
+# (start/middle/end of your actual video):
 reelforge preview output/final.mp4 --times 1,5,9 --out-dir work/preview
 ```
 

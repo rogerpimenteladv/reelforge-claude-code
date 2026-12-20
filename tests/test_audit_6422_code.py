@@ -356,12 +356,12 @@ class ProbeVideoDurationTests(unittest.TestCase):
                                            stdout=json.dumps(payload))
         with mock.patch.object(ffmpeg_tools, "require_tool",
                                return_value="ffprobe"), \
-                mock.patch.object(ffmpeg_tools.subprocess, "run",
-                                  return_value=fake) as run:
+                mock.patch.object(ffmpeg_tools, "_run_ffprobe_capped",
+                                  return_value=fake.stdout) as run:
             info = ffmpeg_tools.probe("in.mp4")
         self.assertEqual(info["video_duration"], 10.0)
         self.assertEqual(info["audio_duration"], 30.0)
-        self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        self.assertIn("-show_entries", run.call_args.args[0])
         # Segments are checked against the picture, not the audio track.
         with self.assertRaises(ValueError):
             cli._check_segments_inside(

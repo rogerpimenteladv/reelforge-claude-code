@@ -55,7 +55,7 @@ class DocsTest(unittest.TestCase):
                           "## Motor cinema")
         step3 = claude[claude.index("3. Se Python/FFmpeg"):]
         self.assertIn("pip install reelforge-claude-code", step3)
-        self.assertIn('pip install "reelforge-claude-code[transcribe]"', step3)
+        self.assertIn('pip install "reelforge-claude-code[transcribe]==', step3)
         self.assertIn("FFmpeg/FFprobe", step3)
         self.assertIn("/reelforge-claude-code:doctor", step3)
 
@@ -99,7 +99,7 @@ class PluginTest(unittest.TestCase):
     def test_hook_reads_utf8_stdin_buffer(self):
         text = _read("hooks/qa_reminder.py")
         self.assertIn(
-            'sys.stdin.buffer.read(1_000_001).decode("utf-8")', text)
+            'sys.stdin.buffer.read(1_000_001)', text)
         self.assertNotIn("json.load(sys.stdin)", text)
 
     def test_hook_handles_accented_utf8_payload(self):

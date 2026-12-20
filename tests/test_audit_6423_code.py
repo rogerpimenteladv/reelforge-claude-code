@@ -436,8 +436,8 @@ class MinorTests(unittest.TestCase):
         fake = subprocess.CompletedProcess([], 0, stdout=payload, stderr="")
         with mock.patch.object(ffmpeg_tools, "require_tool",
                                return_value="ffprobe"), \
-                mock.patch.object(ffmpeg_tools.subprocess, "run",
-                                  return_value=fake):
+                mock.patch.object(ffmpeg_tools, "_run_ffprobe_capped",
+                                  return_value=fake.stdout):
             info = ffmpeg_tools.probe("in.mp4")
         self.assertEqual(info["width"], 640)
         self.assertIsNone(info["height"])

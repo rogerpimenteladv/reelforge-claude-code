@@ -4,12 +4,12 @@ Checked 2026-12-16; star counts for HyperFrames, video-shotcraft and OpenMotion 
 
 | Project | Checklist | Prompt/scene library | Stars (adoption) |
 | --- | ---: | ---: | ---: |
-| ReelForge | 20/20 (100%) | 868 | 0 |
-| ghost-editor | 11/20 (55%) | n/a | 1,403 |
+| ReelForge | 20/20 (100%) | 868 | ~0 |
+| ghost-editor | 11/20 (55%) | n/a | ~1,403 |
 | HyperFrames | 10/20 (50%) | n/a | 108,040 |
-| OpenFilm | 10/20 (50%) | n/a | 10,821 |
+| OpenFilm | 10/20 (50%) | n/a | ~10,821 |
 | OpenMotion | 9/20 (45%) | 300 | 20,271 |
-| Pireel | 8/20 (40%) | n/a | 1,581 |
+| Pireel | 8/20 (40%) | n/a | ~1,581 |
 | video-shotcraft | 7/20 (35%) | 124 | 27,405 |
 | awesome-opus5-5-videos | 5/20 (25%) | 703 | n/a |
 
@@ -21,15 +21,19 @@ Checked 2026-12-16; star counts for HyperFrames, video-shotcraft and OpenMotion 
 4. kinetic typography
 5. motion graphics (lower-third/counter/chart/callout)
 6. B-roll plan + license manifest + composite
-7. voice-clone workflow with consent + QA
-8. 3D scene generation (web + photoreal tier)
+7. voice-clone workflow with consent + QA (procedural consent:
+   manifest/workflow gate; the CLI does not verify the consent
+   manifest before an external clone provider runs)
+8. 3D scene generation (web + photoreal tier; photoreal output depends
+   on user-supplied assets/HDRI and suitable GPU/render setup — those
+   assets and hardware are not shipped or guaranteed)
 9. face tracking / auto-reframe
 10. retake detection
 11. music ducking + SFX cue mix
 12. prompt/scene library (counted)
 13. interactive dashboard
 14. Claude Code + Codex Desktop workflow (Windows/Mac)
-15. zero-dependency core + tests/CI
+15. zero-dependency core + tests/CI (CI matrix Windows/macOS/Ubuntu; render smoke passes; badge currently red (guard tests require hardened workflows the integration cannot push) — see README honest status)
 16. Portuguese-first
 17. MCP server for any agent
 18. one-command style recipes (20+)

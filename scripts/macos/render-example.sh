@@ -4,6 +4,26 @@
 # so it works on a fresh Mac with no camera footage. The output lands in
 # output/example-final.mp4.
 set -euo pipefail
+# Installer parity: drop relative/empty PATH entries before
+# resolving anything by bare name (a planted ./ffmpeg or
+# ./reelforge in the cwd would run before validation), and keep
+# PYTHONHOME/PYTHONPATH from hijacking the reelforge entry point.
+export PYTHONSAFEPATH=1
+unset PYTHONHOME PYTHONPATH PYTHONINSPECT PYTHONVERBOSE \
+  PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG \
+  PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC \
+  PYTHONWARNINGS PY_PYTHON PY_PYTHON3 \
+  DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH
+_clean_path=""; _old_ifs="$IFS"; IFS=:
+set -f
+for _p in ${PATH:-}; do
+  case "$_p" in
+    /*) _clean_path="${_clean_path:+$_clean_path:}$_p" ;;
+  esac
+done
+set +f
+IFS="$_old_ifs"; PATH="$_clean_path"; export PATH
+unset _clean_path _old_ifs _p
 # Resolve a symlinked invocation (e.g. ~/bin/render-example -> clone)
 # before cd: dirname of the link would land outside the clone and the
 # version-skew guard below would silently read the wrong tree.

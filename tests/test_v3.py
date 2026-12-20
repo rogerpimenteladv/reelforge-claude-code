@@ -30,8 +30,9 @@ class QaExportTests(unittest.TestCase):
             edl=EDL,
             analysis={"hook_first_3s": "Você assinou.", "words_per_minute": 160,
                       "filler_words": {"um": 1}},
-            studio={"scenes": [{"job": "hook"}, {"job": "explain"},
-                               {"job": "cta"}]})
+            studio={"scenes": [{"job": "hook", "text": "Você assinou."},
+                               {"job": "explain", "text": "O contrato."},
+                               {"job": "cta", "text": "Salva e envia."}]})
         self.assertEqual(report["verdict"], "ready")
 
     def test_timeline_exports(self):

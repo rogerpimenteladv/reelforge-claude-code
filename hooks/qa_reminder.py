@@ -174,6 +174,30 @@ def _message(cwd: str) -> str:
         "from this render, then fix and re-render until QA passes.")
 
 
+def _truncated_reminder(raw: bytes) -> int:
+    """Payload over the 1MB cap: salvage a generic QA reminder.
+
+    The JSON no longer parses, but the first megabyte still shows
+    whether this was a reelforge render/batch; losing the reminder
+    silently on exactly the biggest renders is the failure mode.
+    """
+    text = raw.decode("utf-8", "ignore")
+    if re.search(r'"(?:is_error|interrupted)"\s*:\s*true', text):
+        return 0
+    if not (re.search(r"reelforge", text, re.IGNORECASE)
+            and re.search(r"\b(?:render|batch)\b", text, re.IGNORECASE)):
+        return 0
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": (
+                "ReelForge: hook payload exceeded 1MB and was "
+                "truncated, so this QA reminder is generic. "
+                + _message(os.getcwd())),
+        }}))
+    return 0
+
+
 def main() -> int:
     try:
         # Hook payloads are UTF-8; decoding via sys.stdin's locale
@@ -181,8 +205,10 @@ def main() -> int:
         # Cap the read: a hook payload is small JSON; an unbounded
         # read lets a huge payload exhaust memory before the 10s
         # hook timeout is the only guard.
-        data = json.loads(
-            sys.stdin.buffer.read(1_000_001).decode("utf-8"))
+        raw = sys.stdin.buffer.read(1_000_001)
+        if len(raw) > 1_000_000:
+            return _truncated_reminder(raw)
+        data = json.loads(raw.decode("utf-8"))
     except (ValueError, OSError, RecursionError, MemoryError):
         # Deeply nested JSON (100k brackets, far under the cap)
         # raises RecursionError in the decoder; a hook must never

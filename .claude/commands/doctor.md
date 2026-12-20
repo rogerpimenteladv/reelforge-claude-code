@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.48): if they differ, say so plainly — commands may call
+version (6.4.50): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.48` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.50` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet, falling back further to the
 latest unpinned release), and persist PATH changes (the Windows
@@ -28,15 +28,41 @@ are auto-accepted; under the Windows `irm ... | iex` flow the
 installer also prepends the scripts dir to the CURRENT PowerShell
 session's PATH (that session only — already-open apps and other
 terminals keep their old PATH until reopened, and in file mode
-only new processes see the persisted user PATH); on Mac with a
+only new processes see the persisted user PATH); before the first
+tool probe the Windows installer also runs `Refresh-Path`, which
+rewrites the CURRENT PowerShell session's PATH by merging the
+Machine and User entries and dropping relative/empty entries; it
+saves the original session PATH first and restores it when it
+finishes (success, return or throw), keeping only the promised
+scripts-dir prepend, so the `Refresh-Path` rewrite itself does not
+leak into the `irm ... | iex` session; on Mac with a
 fish login shell, the persisted `fish_add_path --move` line sets
 a fish UNIVERSAL variable (`fish_user_paths`, stored in
 `~/.config/fish/fish_variables`) when it runs, so it applies to
 every fish session, not just shells that read `config.fish`;
 on Mac `brew install` may also upgrade outdated dependencies of
 the packages it installs (Python/FFmpeg/Git), not only add the
-named package; the installers warn about (values redacted) and
-clear, for the install only, `PYTHONUSERBASE` (which would move
+named package; on Mac the installer also warns about (values
+redacted) the Homebrew variables `HOMEBREW_GIT_PATH`,
+`HOMEBREW_CURL_PATH` and `HOMEBREW_CURLRC` and clears them for the
+install only (they would choose the git/curl binaries and curl
+config brew runs), and warns about but keeps `HOMEBREW_API_DOMAIN`,
+`HOMEBREW_BOTTLE_DOMAIN`, `HOMEBREW_BREW_GIT_REMOTE` and
+`HOMEBREW_CORE_GIT_REMOTE`, which can redirect brew downloads and
+remotes to a mirror; on Mac the installer also warns about (values
+redacted) and clears for the install only the `GIT_*` variables
+`GIT_EXEC_PATH`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`,
+`GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`,
+`GIT_DIR`, `GIT_WORK_TREE`, `GIT_TEMPLATE_DIR` and
+`GIT_SSL_CAINFO` (they would redirect the git brew runs or inject
+git config such as `core.sshCommand`), and the library-injection
+variables `DYLD_INSERT_LIBRARIES` and `DYLD_LIBRARY_PATH`
+(honored by Homebrew binaries); the installers warn about (values redacted) and
+clear/remove from their own Python/pip invocations, for the install
+only, `PIP_NO_DEPS`, `PIP_REQUIRE_VIRTUALENV`, `PIP_USER`,
+`PIP_TARGET`, `PIP_PREFIX`, `PIP_ROOT`, `PYTHONNOUSERSITE`,
+`PYTHONHOME` and `PYTHONPATH` (restored in the Windows session
+afterwards; the Mac shell is never changed), `PYTHONUSERBASE` (which would move
 the user site away from the persisted PATH), the pip
 constraint/binary variables `PIP_CONSTRAINT`,
 `PIP_BUILD_CONSTRAINT`, `PIP_REQUIRE_HASHES`, `PIP_ONLY_BINARY`,
@@ -51,8 +77,8 @@ turns pip/dependency warnings into install errors), `PY_PYTHON`
 and `PY_PYTHON3`, set `PYTHONSAFEPATH=1` (the env form
 of `python -P`, so a module in the current directory cannot
 hijack probes/pip) for their own Python invocations, and warn
-about but keep any custom pip index/proxy (`PIP_INDEX_URL`,
-`PIP_PROXY`, ...); on Mac Homebrew (`brew`) is only needed if
+about but keep any custom pip index/proxy/CA (`PIP_INDEX_URL`,
+`PIP_PROXY`, `PIP_CERT`, `PIP_CLIENT_CERT`, ...); on Mac Homebrew (`brew`) is only needed if
 usable Git (via brew or Apple's Command Line Tools), Python 3.11+
 or FFmpeg is missing (the installer uses `brew` but does not install Homebrew
 itself; with everything present it completes
@@ -85,7 +111,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.48'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.50'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -93,7 +119,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.48 — if it differs, warn about the
+  matches this plugin's 6.4.50 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
@@ -147,3 +173,12 @@ exact `reelforge` subcommands and `input/**`/`work/**`/
 `output/**` reads listed there; anything else prompts.
 
 Do not install anything without my approval.
+
+Scope note: `allowed-tools` pre-approves only the exact `reelforge`
+subcommands listed above — subcomandos exatos pré-aprovados;
+argumentos/caminhos NÃO restringidos pelo curinga: the `:*`
+wildcard does not restrict arguments or paths, so any arguments
+or paths after a listed subcommand are pre-approved too and must
+be reviewed before running. `Read`/`Edit` globs above cover any
+file under the listed trees. Anything not listed still prompts
+for the user's consent.

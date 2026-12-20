@@ -18,7 +18,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from .core import PRESETS
+from .core import PRESETS, _short_repr
 
 
 def _safe(path: str | Path) -> str:
@@ -30,7 +30,7 @@ def _safe(path: str | Path) -> str:
 MAX_DETECTION_T = 7 * 24 * 3600  # 7 days, matching other timeline caps
 MAX_FRAME_DIM = 16384
 MAX_FRAME_PIXELS = 64_000_000
-SAR_NORMALIZE = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
+SAR_NORMALIZE = "scale=max(2,trunc(iw*sar/2)*2):ih,setsar=1"
 
 
 def _finite(value: Any) -> bool:
@@ -47,7 +47,7 @@ def _check_duration(duration: Any) -> float | None:
             or not _finite(duration) \
             or not 0 < duration <= MAX_DETECTION_T:
         raise ValueError(
-            f"source duration must be finite within (0, 7d]: {duration!r}")
+            f"source duration must be finite within (0, 7d]: {_short_repr(duration)}")
     return float(duration)
 
 
@@ -64,7 +64,7 @@ def _check_sar(sample_aspect_ratio: Any) -> float:
         # reads 0 as "keep"), cropping the wrong region silently.
         raise ValueError(
             "sample_aspect_ratio must be finite within [1/16, 16]: "
-            f"{sample_aspect_ratio!r}")
+            f"{_short_repr(sample_aspect_ratio)}")
     return float(sample_aspect_ratio)
 
 
@@ -98,7 +98,7 @@ def _display_dimensions(source_width: int, source_height: int,
     if isinstance(rotation, bool) \
             or not isinstance(rotation, (int, float)) \
             or not _finite(rotation):
-        raise ValueError(f"rotation must be a finite number: {rotation!r}")
+        raise ValueError(f"rotation must be a finite number: {_short_repr(rotation)}")
     if int(round(rotation)) % 360 in (90, 270):
         return source_height, source_width
     return source_width, source_height
@@ -107,14 +107,16 @@ def _display_dimensions(source_width: int, source_height: int,
 def _validate_detection(row: Any, index: int = 0, *,
                         duration: float | None = None) -> dict[str, float]:
     if not isinstance(row, dict):
-        raise ValueError(f"detection #{index} is not an object: {row!r}")
+        raise ValueError(f"detection #{index} is not an object: {_short_repr(row)}")
     det = {}
     for key in ("t", "x", "y", "w", "h"):
         value = row.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"detection #{index} {key} must be a number: {value!r}")
+            raise ValueError(f"detection #{index} {key} must be a number: {_short_repr(value)}")
+        if isinstance(value, int) and abs(value) > 10**15:
+            raise ValueError(f"detection #{index} {key} out of range: {_short_repr(value)}")
         if not _finite(value):
-            raise ValueError(f"detection #{index} {key} must be finite: {value!r}")
+            raise ValueError(f"detection #{index} {key} must be finite: {_short_repr(value)}")
         det[key] = float(value)
     # Absolute caps: a forged t=1e12 or w=1e9 must not reach crop math
     # or FFmpeg expressions even when no source duration is known.
@@ -125,13 +127,241 @@ def _validate_detection(row: Any, index: int = 0, *,
             or not 0 < det["h"] <= MAX_FRAME_DIM:
         raise ValueError(
             f"detection #{index} out of range (t 0-7d, x/y within "
-            f"frame bounds, w/h 1-{MAX_FRAME_DIM}): {row!r}")
+            f"frame bounds, w/h 1-{MAX_FRAME_DIM}): {_short_repr(row)}")
     duration = _check_duration(duration)
     if duration is not None and det["t"] > duration:
         raise ValueError(
             f"detection #{index} at {det['t']}s is beyond the source "
             f"duration {duration}s")
     return det
+
+
+MAX_DETECTIONS = 200_000
+# One detection row is five numbers; 1 MiB of serialized row is
+# already forged metadata, and bounding the span BEFORE raw_decode
+# keeps a single row from materializing a huge nested blob.
+_MAX_DETECTION_ROW_CHARS = 1024 * 1024
+
+
+def _json_error(text: str, pos: int, path: Any,
+                message: str) -> ValueError:
+    line = text.count("\n", 0, pos) + 1
+    column = pos - text.rfind("\n", 0, pos)
+    return ValueError(
+        f"invalid JSON in detections {path}: {message} "
+        f"(line {line}, column {column})")
+
+
+def _skip_ws(text: str, pos: int) -> int:
+    while pos < len(text) and text[pos] in " \t\r\n":
+        pos += 1
+    return pos
+
+
+def _json_value_span(text: str, pos: int, path: Any) -> int:
+    """End offset of the JSON value at ``pos`` without building it.
+
+    Iterative bracket/string scan (depth-capped), so the caller can
+    refuse an oversized row/metadata value before raw_decode
+    materializes it. Syntax inside the span is still validated by
+    raw_decode whenever the caller decodes it.
+    """
+    pos = _skip_ws(text, pos)
+    if pos >= len(text):
+        raise _json_error(text, pos, path, "Expecting value")
+    if text[pos] == '"':
+        i = pos + 1
+        while i < len(text):
+            if text[i] == "\\":
+                i += 2
+                continue
+            if text[i] == '"':
+                return i + 1
+            i += 1
+        raise _json_error(text, pos, path, "Unterminated string")
+    if text[pos] in "[{":
+        stack = ["]" if text[pos] == "[" else "}"]
+        i = pos + 1
+        while i < len(text):
+            char = text[i]
+            if char == '"':
+                i = _json_value_span(text, i, path)
+                continue
+            if char in "[{":
+                stack.append("]" if char == "[" else "}")
+                if len(stack) > 200:
+                    raise ValueError(
+                        f"detections JSON is nested too deeply: {path}")
+            elif char in "]}":
+                if char != stack[-1]:
+                    raise _json_error(text, i, path,
+                                      f"Expecting '{stack[-1]}'")
+                stack.pop()
+                if not stack:
+                    return i + 1
+            i += 1
+        raise _json_error(text, pos, path, "Expecting value")
+    i = pos
+    while i < len(text) and text[i] not in ",]} \t\r\n":
+        i += 1
+    if i == pos:
+        raise _json_error(text, pos, path, "Expecting value")
+    return i
+
+
+def _parse_detection_array(text: str, pos: int, path: Any,
+                           decoder: json.JSONDecoder) -> tuple[list, int]:
+    """Parse ``[...]`` element by element, aborting at the cap.
+
+    json.loads on the whole 64 MiB file materialized millions of
+    rows before the 200k cap ever fired; here row 200001 aborts
+    without decoding (or even scanning) the rest of the file.
+    """
+    rows: list = []
+    pos = _skip_ws(text, pos + 1)  # consume '['
+    if pos < len(text) and text[pos] == "]":
+        return rows, pos + 1
+    while True:
+        if len(rows) >= MAX_DETECTIONS:
+            raise ValueError(
+                f"too many detections: >{MAX_DETECTIONS} "
+                f"(cap {MAX_DETECTIONS})")
+        pos = _skip_ws(text, pos)
+        end = _json_value_span(text, pos, path)
+        if end - pos > _MAX_DETECTION_ROW_CHARS:
+            raise ValueError(
+                f"detection #{len(rows)} too large "
+                f"({end - pos} chars, cap "
+                f"{_MAX_DETECTION_ROW_CHARS})")
+        try:
+            row, decoded_end = decoder.raw_decode(text, pos)
+        except json.JSONDecodeError as error:
+            raise _json_error(text, error.pos, path,
+                              error.msg) from error
+        except RecursionError as error:
+            raise ValueError(
+                f"detections JSON is nested too deeply: {path}"
+            ) from error
+        if decoded_end != end:
+            raise _json_error(text, pos, path, "Expecting value")
+        rows.append(row)
+        pos = _skip_ws(text, end)
+        if pos < len(text) and text[pos] == ",":
+            pos += 1
+            continue
+        if pos < len(text) and text[pos] == "]":
+            return rows, pos + 1
+        raise _json_error(text, pos, path, "Expecting ',' delimiter")
+
+
+def _parse_detections_text(text: str, path: Any) -> tuple[list, Any]:
+    """Incremental top-level parse: ``[...]`` or
+    ``{"detections": [...], "duration": ...}`` (either key order,
+    last duplicate key wins, like json.loads). Returns
+    (rows, recorded_duration_or_None)."""
+    decoder = json.JSONDecoder()
+    pos = _skip_ws(text, 0)
+    if pos >= len(text):
+        raise _json_error(text, pos, path, "Expecting value")
+    recorded_duration = None
+    _duration_seen = False
+    if text[pos] == "[":
+        rows, pos = _parse_detection_array(text, pos, path, decoder)
+    elif text[pos] == "{":
+        rows = None
+        pos = _skip_ws(text, pos + 1)
+        if pos < len(text) and text[pos] == "}":
+            pos += 1
+        else:
+            while True:
+                pos = _skip_ws(text, pos)
+                end = _json_value_span(text, pos, path)
+                try:
+                    key, decoded_end = decoder.raw_decode(text, pos)
+                except json.JSONDecodeError as error:
+                    raise _json_error(text, error.pos, path,
+                                      error.msg) from error
+                if not isinstance(key, str) or decoded_end != end:
+                    raise _json_error(
+                        text, pos, path,
+                        "Expecting property name enclosed in "
+                        "double quotes")
+                pos = _skip_ws(text, end)
+                if pos >= len(text) or text[pos] != ":":
+                    raise _json_error(text, pos, path,
+                                      "Expecting ':' delimiter")
+                pos = _skip_ws(text, pos + 1)
+                if key == "detections" and pos < len(text) \
+                        and text[pos] == "[":
+                    rows, pos = _parse_detection_array(
+                        text, pos, path, decoder)
+                else:
+                    end = _json_value_span(text, pos, path)
+                    if end - pos > _MAX_DETECTION_ROW_CHARS:
+                        raise ValueError(
+                            f"detections metadata '{key}' too large "
+                            f"({end - pos} chars, cap "
+                            f"{_MAX_DETECTION_ROW_CHARS})")
+                    try:
+                        value, decoded_end = decoder.raw_decode(
+                            text, pos)
+                    except json.JSONDecodeError as error:
+                        raise _json_error(text, error.pos, path,
+                                          error.msg) from error
+                    except RecursionError as error:
+                        raise ValueError(
+                            "detections JSON is nested too deeply: "
+                            f"{path}") from error
+                    if decoded_end != end:
+                        raise _json_error(text, pos, path,
+                                          "Expecting value")
+                    if key == "detections":
+                        rows = value
+                    elif key in ("duration", "source_duration"):
+                        # json.loads dict semantics: a later
+                        # source_duration did NOT override duration
+                        # (duration was read first); keep duration
+                        # authoritative when both are present.
+                        if key == "duration":
+                            recorded_duration = value
+                            _duration_seen = True
+                        elif not _duration_seen:
+                            recorded_duration = value
+                    pos = end
+                pos = _skip_ws(text, pos)
+                if pos < len(text) and text[pos] == ",":
+                    pos += 1
+                    continue
+                if pos < len(text) and text[pos] == "}":
+                    pos += 1
+                    break
+                raise _json_error(text, pos, path,
+                                  "Expecting ',' delimiter")
+        if rows is None:
+            # {"duration": 5} with no detections key: same refusal
+            # as before (the dict itself is not a list of rows).
+            raise ValueError(
+                "detections must be a JSON list of {t, x, y, w, h}")
+    else:
+        # A scalar top level ("5", "\"x\"", "null"): validate the
+        # token, then refuse with the list message, as before.
+        end = _json_value_span(text, pos, path)
+        try:
+            _value, decoded_end = decoder.raw_decode(text, pos)
+        except json.JSONDecodeError as error:
+            raise _json_error(text, error.pos, path,
+                              error.msg) from error
+        if decoded_end != end:
+            raise _json_error(text, pos, path, "Expecting value")
+        pos = end
+        if _skip_ws(text, pos) != len(text):
+            raise _json_error(text, _skip_ws(text, pos), path,
+                              "Extra data")
+        raise ValueError(
+            "detections must be a JSON list of {t, x, y, w, h}")
+    if _skip_ws(text, pos) != len(text):
+        raise _json_error(text, _skip_ws(text, pos), path, "Extra data")
+    return rows, recorded_duration
 
 
 def load_detections(path: str | Path, *,
@@ -183,22 +413,13 @@ def load_detections(path: str | Path, *,
         text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"detections file is not valid UTF-8: {path} ({error})") from error
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as error:
-        raise ValueError(
-            f"invalid JSON in detections {path}: {error.msg} "
-            f"(line {error.lineno}, column {error.colno})") from error
-    except RecursionError as error:
-        raise ValueError(
-            f"detections JSON is nested too deeply: {path}") from error
-    rows = data.get("detections", data) if isinstance(data, dict) else data
-    if duration is None and isinstance(data, dict):
+    # Incremental parse: the 200k cap aborts DURING the read, at
+    # row 200001, instead of after json.loads materialized the
+    # whole (up to 64 MiB) file.
+    rows, recorded_duration = _parse_detections_text(text, path)
+    if duration is None:
         # Source duration recorded beside the detections bounds t.
-        duration = _check_duration(
-            data.get("duration", data.get("source_duration")))
-    if isinstance(rows, list) and len(rows) > 200_000:
-        raise ValueError(f"too many detections: {len(rows)} (cap 200000)")
+        duration = _check_duration(recorded_duration)
     if not isinstance(rows, list):
         raise ValueError("detections must be a JSON list of {t, x, y, w, h}")
     detections = [_validate_detection(row, i, duration=duration)
@@ -224,7 +445,7 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
             or not hasattr(detections, "__iter__"):
         raise TypeError(
             "detections must be a list/iterable of detection objects, "
-            f"got {type(detections).__name__}: {detections!r}"[:160])
+            f"got {type(detections).__name__}: {_short_repr(detections)}")
     collected = []
     for det in detections:
         collected.append(det)
@@ -247,12 +468,17 @@ def smooth_path(detections: list[dict[str, float]], *, alpha: float = 0.35,
         if cx is None:
             cx, cy = center_x, center_y
         else:
-            next_x = cx + alpha * (center_x - cx)
-            next_y = cy + alpha * (center_y - cy)
-            if abs(next_x - cx) >= deadband_px:
-                cx = next_x
-            if abs(next_y - cy) >= deadband_px:
-                cy = next_y
+            # Deadband on the DETECTED distance, before the EMA:
+            # gating the EMA step froze the crop forever whenever
+            # alpha * distance < deadband (a face that moved 17px
+            # and stayed never moved the crop at alpha=0.35,
+            # deadband=6). Now a sustained offset past the deadband
+            # always steps toward it; sub-deadband jitter still
+            # never moves the crop.
+            if abs(center_x - cx) >= deadband_px:
+                cx += alpha * (center_x - cx)
+            if abs(center_y - cy) >= deadband_px:
+                cy += alpha * (center_y - cy)
         smoothed.append({"t": det["t"], "cx": round(cx, 1), "cy": round(cy, 1),
                          "w": det["w"], "h": det["h"]})
     return smoothed
@@ -265,15 +491,15 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
               sample_aspect_ratio: float | None = None) -> dict[str, Any]:
     """Crop rectangle per keyframe keeping the face at ``headroom`` height."""
     if not isinstance(preset, str) or preset not in PRESETS:
-        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+        raise ValueError(f"unknown preset {_short_repr(preset)}; choose from {sorted(PRESETS)}")
     for name, value in (("source_width", source_width),
                         ("source_height", source_height)):
         if isinstance(value, bool) or not isinstance(value, int) \
                 or not 2 <= value <= 16384:
-            raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
+            raise ValueError(f"{name} must be an integer 2-16384: {_short_repr(value)}")
     if isinstance(headroom, bool) or not isinstance(headroom, (int, float)) \
             or not _finite(headroom) or not 0 <= headroom <= 1:
-        raise ValueError(f"headroom must be finite within 0-1: {headroom!r}")
+        raise ValueError(f"headroom must be finite within 0-1: {_short_repr(headroom)}")
     # Display-space dimensions: SAR stretches the coded width,
     # rot90/270 swaps the display axes.
     sar = _check_sar(sample_aspect_ratio)
@@ -284,6 +510,13 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     aspect = target_w / target_h
     if source_width < 2 or source_height < 2:
         raise ValueError("source frame too small to crop (need at least 2x2)")
+    if max(source_width, source_height) < 144:
+        # A 2x2 (or thumbnail) source stretched to a 1080x1920
+        # preset is a silent quality lie, not a reframe.
+        raise ValueError(
+            f"source frame {source_width}x{source_height} is too "
+            "small to reframe (need at least 144px on the long side); "
+            "upscaling it to the preset would be a blur, not a crop")
     crop_h = source_height
     crop_w = int(crop_h * aspect)
     if crop_w > source_width:
@@ -297,7 +530,7 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
             or not hasattr(detections, "__iter__"):
         raise TypeError(
             "detections must be a list/iterable of detection objects, "
-            f"got {type(detections).__name__}: {detections!r}"[:160])
+            f"got {type(detections).__name__}: {_short_repr(detections)}")
     # Collect with the cap DURING iteration: sorted() on a huge or
     # infinite generator materialized everything before smooth_path
     # ever saw its 200k cap (hang/OOM instead of a named error).
@@ -376,31 +609,31 @@ def crop_expression(path: dict[str, Any]) -> str:
                 or not _finite(bound) or not 2 <= bound <= 16384:
             raise ValueError(
                 f"crop source {dim} must be a number 2-16384: "
-                f"{bound!r}")
+                f"{_short_repr(bound)}")
     crop = path.get("crop") if isinstance(path.get("crop"), dict) else {}
     for key in ("width", "height"):
         value = crop.get(key)
         if isinstance(value, bool) or not isinstance(value, int) \
                 or not 2 <= value <= 16384:
-            raise ValueError(f"crop {key} must be an integer 2-16384: {value!r}")
+            raise ValueError(f"crop {key} must be an integer 2-16384: {_short_repr(value)}")
     frames = []
     previous_t = None
     for index, frame in enumerate(path["keyframes"]):
         if not isinstance(frame, dict):
-            raise ValueError(f"crop keyframe #{index} is not an object: {frame!r}")
+            raise ValueError(f"crop keyframe #{index} is not an object: {_short_repr(frame)}")
         clean = {}
         for key in ("t", "x", "y", "w", "h"):
             value = frame.get(key)
             if isinstance(value, bool) or not isinstance(value, (int, float)) \
                     or not _finite(value):
                 raise ValueError(
-                    f"crop keyframe #{index} {key} must be a finite number: {value!r}")
+                    f"crop keyframe #{index} {key} must be a finite number: {_short_repr(value)}")
             clean[key] = float(value)
         if not 0 <= clean["t"] <= MAX_DETECTION_T \
                 or not 0 <= clean["x"] <= 16384 \
                 or not 0 <= clean["y"] <= 16384 \
                 or not 2 <= clean["w"] <= 16384 or not 2 <= clean["h"] <= 16384:
-            raise ValueError(f"crop keyframe #{index} out of range: {frame!r}")
+            raise ValueError(f"crop keyframe #{index} out of range: {_short_repr(frame)}")
         if True:
             for dim, pos, size in (("width", "x", crop["width"]),
                                    ("height", "y", crop["height"])):
@@ -473,11 +706,11 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                                   has_audio: bool = True,
                                  duration: float | None = None) -> list[str]:
     if not isinstance(has_audio, bool):
-        raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
+        raise ValueError(f"has_audio must be a boolean: {_short_repr(has_audio)}")
     if not isinstance(preset, str) or preset not in PRESETS:
-        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+        raise ValueError(f"unknown preset {_short_repr(preset)}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
-        raise ValueError(f"fps must be an integer 1-240: {fps!r}")
+        raise ValueError(f"fps must be an integer 1-240: {_short_repr(fps)}")
     from .core import require_distinct_output, validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="tracking output")
@@ -490,7 +723,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         # A square crop scaled to reels is a silent stretch.
         raise ValueError(
             f"tracking path was planned for preset "
-            f"{path['preset']!r} but render preset is {preset!r}; "
+            f"{path['preset']!r} but render preset is {_short_repr(preset)}; "
             "re-plan with the render preset")
     width, height = PRESETS[preset]
     # The preset-name guard above is not enough: a forged path with
@@ -523,10 +756,10 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
             or not _finite(_rotation)):
         raise ValueError(
             f"crop path source rotation must be a finite number: "
-            f"{_rotation!r}; regenerate it with `reelforge tracking plan`")
+            f"{_short_repr(_rotation)}; regenerate it with `reelforge tracking plan`")
     _sar = _check_sar(_meta.get("sample_aspect_ratio"))
     _normalize = (
-        "scale=iw:trunc(ih/sar/2)*2,setsar=1"
+        "scale=iw:max(2,trunc(ih/sar/2)*2),setsar=1"
         if _sar != 1.0 and _rotation is not None
         and int(round(_rotation)) % 360 in (90, 270)
         else SAR_NORMALIZE)
@@ -543,7 +776,7 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         # Sub-ms durations format as atrim=0:0.000 (empty audio).
         raise ValueError(
             f"tracking duration must be finite within [0.001, 7d] "
-            f"(at least 1ms): {duration!r}")
+            f"(at least 1ms): {_short_repr(duration)}")
     if has_audio:
         # apad+atrim match audio to the picture: a short track is
         # padded, loudnorm/overlong audio is trimmed back. Only
@@ -556,6 +789,9 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
                        local_input_args)
     # Validate paths BEFORE registering a filter script: a refusal
     # after registration would leak the registry entry/graph.
+    from .ffmpeg_tools import _refuse_existing_non_regular
+    _refuse_existing_non_regular(source, label="tracking source")
+    _refuse_existing_non_regular(output, label="tracking output")
     safe_source, safe_output = _safe(source), _safe(output)
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
                *local_input_args(), "-i", safe_source,
@@ -566,7 +802,8 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         # the picture whenever the audio track ended first. The
         # video runs its full length; apad/atrim only apply above,
         # when the duration is actually known.
-    command += ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
+    command += ["-map_metadata", "-1", "-map_chapters", "-1",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "18",
                 "-movflags", "+faststart", safe_output]
     return check_command_length(command, label="tracking command")
 
@@ -581,7 +818,7 @@ def callout_anchor(detection: dict[str, float], *, source_width: int,
                         ("source_height", source_height)):
         if isinstance(value, bool) or not isinstance(value, int) \
                 or not 2 <= value <= 16384:
-            raise ValueError(f"{name} must be an integer 2-16384: {value!r}")
+            raise ValueError(f"{name} must be an integer 2-16384: {_short_repr(value)}")
     source_width, source_height = _display_dimensions(
         source_width, source_height, rotation, sample_aspect_ratio)
     detection = _validate_detection(detection, duration=duration)

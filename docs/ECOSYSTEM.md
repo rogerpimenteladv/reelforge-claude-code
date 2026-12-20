@@ -6,7 +6,7 @@ and Mac**. Claude Code loads the plugin (15 slash commands (namespaced as `/reel
 + the MCP server (via `.codex/config.toml` in this clone, or a
 global MCP registration in your own project) — it does not load the
 Claude Code plugin components. In your own project instead of the
-clone, install the engine first — `pip install reelforge-claude-code`
+clone, install the engine first — `pip install reelforge-claude-code` (unpinned on purpose on this Codex/engine-only route: no plugin version to match, so no version skew)
 or the one-command installer — before registering the MCP server:
 the MCP registration and `reelforge doctor` both need the
 `reelforge` binary, which copying these files does not provide. Then register the MCP server globally with

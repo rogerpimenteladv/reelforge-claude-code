@@ -92,7 +92,7 @@ class TestPluginWithoutInstaller(unittest.TestCase):
         t = flat("docs/WINDOWS-CLAUDE-CODE-DESKTOP.md")
         self.assertIn("plugin does not embed the CLI/MCP engine", t)
         self.assertIn("if you did not run the one-command installer above, "
-                      "also run `pip install reelforge-claude-code`", t)
+                      "also run `pip install reelforge-claude-code==", t)
 
 
 class TestEcosystemBeforeMode(unittest.TestCase):

@@ -37,7 +37,7 @@ class MixVoicePadTests(unittest.TestCase):
         graph = _graph(audio_mix.build_mix_command(
             "v.mp4", "o.mp4", music="m.mp3", duration=30.0))
         self.assertIn(
-            "[0:a]aresample=48000,apad,atrim=0:30.000,"
+            "[0:a:0]aresample=48000,apad,atrim=0:30.000,"
             "asetpts=PTS-STARTPTS,asplit=2[voice][key]", graph)
         self.assertLess(graph.index("apad"), graph.index("amix="))
         self.assertIn("amix=inputs=2:duration=first", graph)
@@ -52,7 +52,7 @@ class MixVoicePadTests(unittest.TestCase):
     def test_unknown_duration_keeps_voice_defined_mix(self):
         graph = _graph(audio_mix.build_mix_command(
             "v.mp4", "o.mp4", music="m.mp3"))
-        self.assertIn("[0:a]aresample=48000,asplit=2[voice][key]", graph)
+        self.assertIn("[0:a:0]aresample=48000,asplit=2[voice][key]", graph)
         self.assertNotIn("apad", graph)
 
 
@@ -118,7 +118,7 @@ class BrollSplitTests(unittest.TestCase):
                         "mode": "split"}]},
             "o.mp4", preset="reels"))
         self.assertIn("[base]split=2[full1][src1]", graph)
-        self.assertIn("[src1]scale=1080:960,setsar=1[bottom1]", graph)
+        self.assertIn("[src1]scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[bottom1]", graph)
         self.assertIn(
             "[full1][bottom1]overlay=x=0:y=960:"
             "enable='gte(t,2.000)*lt(t,5.000)':eof_action=pass[comp1]",

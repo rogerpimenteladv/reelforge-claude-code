@@ -27,3 +27,12 @@ still prompts for the user's consent.
    title with a 0.5s xfade between scenes (no match cut/morph). Never
    promise a transition the MP4 does not contain, and never import
    third-party footage and present it as ReelForge output.
+
+Scope note: `allowed-tools` pre-approves only the exact `reelforge`
+subcommands listed above — subcomandos exatos pré-aprovados;
+argumentos/caminhos NÃO restringidos pelo curinga: the `:*`
+wildcard does not restrict arguments or paths, so any arguments
+or paths after a listed subcommand are pre-approved too and must
+be reviewed before running. `Read`/`Edit` globs above cover any
+file under the listed trees. Anything not listed still prompts
+for the user's consent.

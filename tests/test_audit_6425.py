@@ -159,7 +159,7 @@ class PluginTests(unittest.TestCase):
     def test_example_scripts_validate_ffmpeg_by_running(self):
         self.assertIn("ffmpeg -version", read(
             "scripts/macos/render-example.sh"))
-        self.assertIn("ffmpeg -version", read(
+        self.assertIn("$ffmpegCmd.Source -version", read(
             "scripts/windows/Render-Example.ps1"))
 
     def test_setup_check_mode_version_and_doctor(self):

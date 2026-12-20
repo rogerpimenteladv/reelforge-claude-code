@@ -53,6 +53,11 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
     from .core import validate_output_extension
     validate_output_extension(output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
                               label="sfx output")
+    from .core import symlinked_components
+    if symlinked_components(output):
+        raise ValueError(
+            f"sfx output is a symlink (or under one): {output}; "
+            "pass a real file path (not the link)")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     from .core import check_command_length
     return check_command_length(
@@ -64,9 +69,9 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
 def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
     """Map studio scene SFX cues to concrete synth kinds + timestamps."""
     mapping = [
-        ("whoosh", "whoosh"), ("sub hit", "hit"), ("pop", "pop"),
-        ("tick", "tick"), ("pulse", "hit"), ("riser", "riser"),
-        ("chime", "chime"),
+        ("whoosh", "whoosh"), ("sub hit", "hit"), ("hit", "hit"),
+        ("pop", "pop"), ("tick", "tick"), ("pulse", "hit"),
+        ("riser", "riser"), ("chime", "chime"),
     ]
     if not isinstance(plan, dict) or not isinstance(plan.get("scenes", []), list):
         raise ValueError("studio plan must be an object with a scenes list")
@@ -94,15 +99,21 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
             raise ValueError(
                 "studio scene sfx too long "
                 f"({len(scene['sfx'])} chars, cap 200)")
-        label = str(scene.get("sfx") or "").lower()
+        from .core import strip_c0
+        label = strip_c0(str(scene.get("sfx") or "")).lower()
+        _seen_kinds = set()
         for needle, kind in mapping:
             # Whole-token match: "popular" is not a pop and
-            # "sticky" is not a tick.
+            # "sticky" is not a tick. One cue per kind: "whoosh +
+            # sub hit" is two cues, not just the first match.
+            if kind in _seen_kinds:
+                continue
             if re.search(r"(?<![a-z0-9])" + re.escape(needle)
                          + r"(?![a-z0-9])", label):
+                _seen_kinds.add(kind)
                 cues.append({"at": scene["start"], "kind": kind,
-                             "scene": scene["index"], "label": scene["sfx"]})
-                break
+                             "scene": scene["index"],
+                             "label": strip_c0(scene["sfx"])})
     if len(cues) > 512:
         # build_mix_command caps at 512; generating more here broke
         # the chain with no warning at generation time.
@@ -157,6 +168,17 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             raise ValueError(
                 f"SFX cue kind must be a known kind even with a path: "
                 f"{cue!r}; choose from {sorted(SFX_RECIPES)}")
+        if "path" in cue and cue["path"] is not None and (
+                not isinstance(cue["path"], (str, Path))
+                or not str(cue["path"]).strip()
+                or str(cue["path"]) == "."):
+            # A forged falsy path (False/0/[]/"") silently fell back
+            # to <sfx_dir>/<kind>.wav -- a different sound than the
+            # cue named. Only an absent/None path means "use kind".
+            raise ValueError(
+                "SFX cue path must be a path or None (an empty/falsy "
+                "value would silently fall back to the kind file); "
+                f"omit it to use the kind: {cue!r}")
         if not cue.get("path") and (not isinstance(cue.get("kind"), str)
                 or cue.get("kind") not in SFX_RECIPES):
             raise ValueError(
@@ -173,6 +195,16 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             # exactly the end: an inaudible cue reported as placed.
             raise ValueError(
                 f"SFX cue at {at}s is beyond the video duration {duration}s")
+    # Cues placed after the voice ends: amix=duration=first (the
+    # voice) silently cut them when duration was unknown. Without
+    # looped music every input is finite, so duration=longest lets
+    # the cue play; WITH looped music longest never ends, so the
+    # picture duration is required instead of a silent cut.
+    if has_audio and cues and duration is None and music:
+        raise ValueError(
+            "mix with SFX cues and looped music needs the video "
+            "duration: without it cues after the voice ends "
+            "would be silently cut (pass duration=...)")
     from .core import validate_local_path
     validate_local_path(sfx_dir, label="sfx directory")
     # -y would truncate the video/music/cue before FFmpeg reads it
@@ -212,7 +244,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         # otherwise end the whole mix when the voice track ends,
         # cutting music/SFX that should play over the remaining
         # picture (the post-amix apad only added silence).
-        voice_chain = "[0:a]aresample=48000"
+        voice_chain = "[0:a:0]aresample=48000"
         if duration is not None:
             voice_chain += (f",apad,atrim=0:{duration:.3f},"
                             "asetpts=PTS-STARTPTS")
@@ -255,13 +287,15 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         # apad first: voice/music ending before the picture must
         # still produce audio matched to the video duration.
         loud += f",apad,atrim=0:{duration:.3f},asetpts=PTS-STARTPTS"
+    _cue_longest = bool(has_audio and cues and duration is None)
     if len(mix_labels) == 1:
         parts.append(f"{mix_labels[0]}{loud}[aout]")
     else:
         parts.append(
             "".join(mix_labels)
             + f"amix=inputs={len(mix_labels)}:"
-            + ("duration=first" if has_audio else "duration=longest")
+            + ("duration=longest"
+               if _cue_longest or not has_audio else "duration=first")
             + f":normalize=0,{loud}[aout]")
     graph = ";".join(parts)
     if not has_audio:
@@ -281,8 +315,13 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     # Validate the output BEFORE registering a filter script, and
     # unregister it if the length check refuses the command: a
     # refused build must not leak registry entries/graphs.
+    from .core import symlinked_components
+    if symlinked_components(output):
+        raise ValueError(
+            f"mix output is a symlink (or under one): {output}; "
+            "pass a real file path (not the link)")
     safe_output = _safe(output)
-    command += [*filter_complex_args(graph), "-map", "0:v", "-map", "[aout]",
+    command += [*filter_complex_args(graph), "-map", "0:v:0", "-map", "[aout]",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", safe_output]
     return check_command_length(command, label="mix command")

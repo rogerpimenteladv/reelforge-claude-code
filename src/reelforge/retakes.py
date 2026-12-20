@@ -29,6 +29,26 @@ def _normalize(text: str) -> str:
         "".join(c if c.isalnum() else " " for c in folded).split())
 
 
+def _union_seconds(removals) -> float:
+    """Total removed time with overlapping ranges merged once."""
+    spans = sorted((float(r["remove_start"]), float(r["remove_end"]))
+                   for r in removals
+                   if float(r["remove_end"]) > float(r["remove_start"]))
+    total = 0.0
+    cur_s = cur_e = None
+    for start, end in spans:
+        if cur_s is None:
+            cur_s, cur_e = start, end
+        elif start <= cur_e:
+            cur_e = max(cur_e, end)
+        else:
+            total += cur_e - cur_s
+            cur_s, cur_e = start, end
+    if cur_s is not None:
+        total += cur_e - cur_s
+    return total
+
+
 def detect_retakes(words: list[Word], *, threshold: float = 0.72,
                    window_seconds: float = 45.0) -> dict[str, Any]:
     """Find phrases repeated within a window; propose removing earlier takes.
@@ -57,8 +77,8 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
         text = " ".join(w.text for w in phrase)
         norm = _normalize(text)
         entries.append({
-            "index": i, "start": round(phrase[0].start, 3),
-            "end": round(max(w.end for w in phrase), 3), "text": text,
+            "index": i, "start": math.floor(phrase[0].start * 1000) / 1000,
+            "end": math.ceil(max(w.end for w in phrase) * 1000) / 1000, "text": text,
             "norm": norm, "tokens": norm.split(),
             "chars": Counter(norm), "prefix": norm[:24],
         })
@@ -197,8 +217,7 @@ def detect_retakes(words: list[Word], *, threshold: float = 0.72,
         "phrases": len(entries), "retakes_found": len(removals),
         "search_truncated": truncated,
         "removals": removals,
-        "removed_seconds": round(
-            sum(r["remove_end"] - r["remove_start"] for r in removals), 3),
+        "removed_seconds": round(_union_seconds(removals), 3),
         "note": "Review before cutting: intentional repetition (rhetoric, "
                 "chorus, emphasis) looks identical to a retake."
                 + (" Search was truncated by the comparison budget / "
@@ -298,6 +317,46 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     for i, segment in enumerate(kept):
         segment["index"] = i
     edited = sum(s["duration"] for s in kept)
+    # removed_duration = actual intersection of merged cuts with
+    # the validated segments (source-edited also counted footage
+    # that was never in any segment).
+    _removed = 0.0
+    _ci = 0
+    for _seg in validated:
+        while _ci < len(merged) and merged[_ci][1] <= _seg.start:
+            _ci += 1
+        _probe = _ci
+        while _probe < len(merged) and merged[_probe][0] < _seg.end:
+            _removed += (min(merged[_probe][1], _seg.end)
+                         - max(merged[_probe][0], _seg.start))
+            _probe += 1
+    # Extras beyond the known EDL keys are preserved only when they
+    # are plain finite JSON; a forged NaN/blob extra broke export
+    # later instead of failing here by name.
+    _known = {"segments", "source", "source_duration",
+              "edited_duration", "removed_duration",
+              "retakes_applied", "retakes_ignored", "title"}
+    def _json_finite(value, depth=0):
+        if depth > 8:
+            return False
+        if value is None or isinstance(value, (bool, str)):
+            return not isinstance(value, str) or len(value) <= 100_000
+        if isinstance(value, (int, float)):
+            return _finite(value)
+        if isinstance(value, list):
+            return len(value) <= 100_000 and all(
+                _json_finite(v, depth + 1) for v in value)
+        if isinstance(value, dict):
+            return len(value) <= 10_000 and all(
+                isinstance(k, str) and _json_finite(v, depth + 1)
+                for k, v in value.items())
+        return False
+    for _key, _value in edl.items():
+        if _key not in {"segments", "source_duration"} \
+                and not _json_finite(_value):
+            raise ValueError(
+                f"EDL extra field {_key!r} is not plain finite JSON; "
+                "remove it before applying retakes")
     # A present-but-forged source_duration ("x", NaN, bool, <= 0)
     # must be refused naming the field: silently substituting
     # `edited` for the arithmetic still preserved the forged value
@@ -326,8 +385,7 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
         **edl, "segments": kept,
         "source_duration": round(source_duration, 3),
         "edited_duration": round(edited, 3),
-        "removed_duration": round(
-            max(0.0, float(source_duration) - edited), 3),
+        "removed_duration": round(_removed, 3),
         "retakes_applied": effective,
         "retakes_ignored": len(removals) - effective,
     }

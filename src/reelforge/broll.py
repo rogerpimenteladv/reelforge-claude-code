@@ -21,7 +21,8 @@ import warnings
 from pathlib import Path
 from typing import Any, Iterable
 
-from .core import PRESETS, Word, _collect_words, group_words
+from .core import (PRESETS, Word, _collect_words, _short_repr,
+                   group_words)
 
 MEDIA_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_CATALOG_ASSETS = 100_000
@@ -46,7 +47,7 @@ MAX_BROLL_SLOTS = 128
 # the FFmpeg argv, so only rendering is bound by the 128 ceiling.
 MAX_PLAN_SLOTS = 512
 MAX_TOTAL_TOKENS = 8_000_000
-SAR_NORMALIZE = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
+SAR_NORMALIZE = "scale=max(2,trunc(iw*sar/2)*2):ih,setsar=1"
 STOPWORDS = {
     "a", "o", "e", "de", "do", "da", "em", "no", "na", "que", "para", "com",
     "um", "uma", "você", "voce", "se", "por", "ao", "os", "as", "the", "and",
@@ -68,6 +69,37 @@ def _finite(value: Any) -> bool:
         return False
 
 
+def _is_reparse_point(path: str | Path, entry: Any = None) -> bool:
+    """Windows junction/reparse point (is_symlink() misses junctions).
+
+    A junctioned subfolder inside the catalog root otherwise walks
+    straight out of the root: entry.is_symlink() is False for a
+    junction and is_dir(follow_symlinks=False) still descends.
+    """
+    is_junction = getattr(Path(path), "is_junction", None)
+    if callable(is_junction):
+        try:
+            if is_junction():
+                return True
+        except OSError:
+            pass
+    try:
+        info = (entry.stat(follow_symlinks=False) if entry is not None
+                else os.lstat(path))
+    except OSError:
+        return False
+    # FILE_ATTRIBUTE_REPARSE_POINT; absent on POSIX.
+    return bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def _truncate_sidecar_error(text: str) -> str:
+    """Cap sidecar_error at the 8192 the catalog validator enforces:
+    scan must never emit a catalog plan/match then refuse."""
+    if len(text) <= 8192:
+        return text
+    return text[:8189] + "..."
+
+
 def _check_catalog(catalog: Any) -> Any:
     """Type guard naming the field: catalog=None used to leak a bare
     ``'NoneType' object is not iterable`` from the matching loop."""
@@ -75,7 +107,8 @@ def _check_catalog(catalog: Any) -> Any:
             or not hasattr(catalog, "__iter__"):
         raise TypeError(
             "catalog must be a list/iterable of catalog asset "
-            f"objects, got {type(catalog).__name__}: {catalog!r}"[:160])
+            f"objects, got {type(catalog).__name__}: "
+            f"{_short_repr(catalog)}")
     return catalog
 
 
@@ -88,7 +121,7 @@ def _validate_catalog_asset(asset: Any) -> Any:
     if not isinstance(asset, dict):
         raise ValueError(
             f"b-roll catalog entry must be an object with 'path' and "
-            f"'license' fields: {asset!r}; regenerate it with "
+            f"'license' fields: {_short_repr(asset)}; regenerate it with "
             "`reelforge broll scan`")
     for field, cap in (("path", 4096), ("license", 2000)):
         value = asset.get(field)
@@ -102,13 +135,13 @@ def _validate_catalog_asset(asset: Any) -> Any:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(
                 f"b-roll catalog entry field '{field}' must be a "
-                f"non-empty string: {asset!r}; regenerate it with "
+                f"non-empty string: {_short_repr(asset)}; regenerate it with "
                 "`reelforge broll scan`")
     # A forged catalog must not plan a slot "with asset" that the
     # render then refuses (URL, non-media suffix, image-sequence
     # pattern, control chars): same local-path + media-suffix rule
     # scan_catalog enforces, plus kind/suffix coherence.
-    from .core import _short_repr, validate_local_path
+    from .core import validate_local_path
     try:
         validate_local_path(asset["path"], label="b-roll catalog path")
     except ValueError as error:
@@ -127,8 +160,8 @@ def _validate_catalog_asset(asset: Any) -> Any:
         _image = _suffix in (".png", ".jpg", ".jpeg", ".webp")
         if (_kind == "image") != _image:
             raise ValueError(
-                f"b-roll catalog entry kind {_kind!r} does not match "
-                f"its path suffix {_suffix!r}: "
+                f"b-roll catalog entry kind {_short_repr(_kind)} does not match "
+                f"its path suffix {_short_repr(_suffix)}: "
                 f"{_short_repr(asset['path'])}; regenerate it with "
                 "`reelforge broll scan`")
     # Every whitelisted field match_assets copies verbatim gets the
@@ -161,7 +194,7 @@ def _validate_catalog_asset(asset: Any) -> Any:
             or not isinstance(tokens, (list, tuple, set)):
         raise ValueError(
             f"b-roll catalog entry field 'tokens' must be a list: "
-            f"{asset!r}; regenerate it with `reelforge broll scan`")
+            f"{_short_repr(asset)}; regenerate it with `reelforge broll scan`")
     if len(tokens) > MAX_TOKENS_PER_ASSET:
         raise ValueError(
             f"b-roll catalog entry has too many tokens: "
@@ -202,6 +235,10 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
     # of the catalog root. Symlinks are skipped, never cataloged.
     max_visited = MAX_SCAN_VISITED
     visited = 0
+    # Containment anchor: every descended folder / cataloged asset
+    # must resolve inside the root the user pointed at (the root
+    # itself may be a junction -- that target IS the catalog).
+    root_resolved = root.resolve()
     pending = [root]
     media_paths: list[Path] = []
     while pending:
@@ -215,9 +252,15 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                             "b-roll folder too large to scan "
                             f"(cap {max_visited} entries visited); "
                             "point --folder at a smaller catalog")
-                    if entry.is_symlink():
+                    if entry.is_symlink() \
+                            or _is_reparse_point(entry.path, entry):
+                        # Symlink AND Windows junction/reparse point:
+                        # either one escapes the catalog root.
                         continue
                     if entry.is_dir(follow_symlinks=False):
+                        if not Path(entry.path).resolve().is_relative_to(
+                                root_resolved):
+                            continue
                         pending.append(Path(entry.path))
                     elif entry.is_file(follow_symlinks=False) \
                             and Path(entry.name).suffix.lower() \
@@ -227,6 +270,9 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                         # control character in the file name fails
                         # validate_local_path at render time, so the
                         # catalog promised a slot that cannot render.
+                        if not Path(entry.path).resolve().is_relative_to(
+                                root_resolved):
+                            continue
                         try:
                             validate_local_path(
                                 entry.path, label="b-roll asset")
@@ -258,7 +304,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                 # bounded read (stat-then-read races a growing file).
                 # O_NONBLOCK + fstat on the fd: a swap to symlink/FIFO
                 # between lstat and open must not block or escape.
-                if os.path.islink(sidecar):
+                if os.path.islink(sidecar) \
+                        or _is_reparse_point(sidecar):
                     raise ValueError(
                         "symlink não aceito; passe arquivo real "
                         f"(não o link): {sidecar}")
@@ -306,13 +353,17 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                 # never a bare ELOOP / silent metadata loss.
                 if isinstance(error, OSError) \
                         and error.errno == errno.ELOOP:
-                    meta = {"sidecar_error":
+                    meta = {"sidecar_error": _truncate_sidecar_error(
                             "symlink não aceito; passe arquivo real "
-                            f"(não o link): {sidecar}"}
+                            f"(não o link): {sidecar}")}
                 else:
                     # Keep the reason (bad JSON vs too large vs wrong
-                    # type): the path alone is not actionable.
-                    meta = {"sidecar_error": f"{sidecar}: {error}"}
+                    # type): the path alone is not actionable. Capped
+                    # at 8192 like the catalog validator: a deep path
+                    # plus a long parser error otherwise emitted a
+                    # catalog plan/match refuse as forged.
+                    meta = {"sidecar_error": _truncate_sidecar_error(
+                        f"{sidecar}: {error}")}
         raw_title = meta.get("title")
         title = (raw_title.strip() if isinstance(raw_title, str)
                  and raw_title.strip()
@@ -336,7 +387,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
             "tokens": sorted(t for t in _tokens(
                 title + " " + " ".join(tags) + " " + path.stem)
                 if len(t) <= MAX_TOKEN_CHARS)[:MAX_TOKENS_PER_ASSET],
-            **({"sidecar_error": meta["sidecar_error"]}
+            **({"sidecar_error":
+                _truncate_sidecar_error(meta["sidecar_error"])}
                if "sidecar_error" in meta else {}),
         })
     return assets
@@ -570,14 +622,14 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     on top and speaker below. Audio always comes from the base.
     """
     if has_audio is not None and not isinstance(has_audio, bool):
-        raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
+        raise ValueError(f"has_audio must be a boolean: {_short_repr(has_audio)}")
     if mode is not None and (not isinstance(mode, str)
                              or mode not in {"pip", "fullscreen", "split"}):
         raise ValueError("mode must be pip, fullscreen or split")
     if not isinstance(preset, str) or preset not in PRESETS:
-        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+        raise ValueError(f"unknown preset {_short_repr(preset)}; choose from {sorted(PRESETS)}")
     if isinstance(fps, bool) or not isinstance(fps, int) or not 1 <= fps <= 240:
-        raise ValueError(f"fps must be an integer 1-240: {fps!r}")
+        raise ValueError(f"fps must be an integer 1-240: {_short_repr(fps)}")
     from .core import require_distinct_output, validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="b-roll output")
@@ -673,6 +725,11 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     require_distinct_output(
         [("b-roll asset", slot["asset"]) for slot in slots],
         output, output_label="b-roll output")
+    from .ffmpeg_tools import _refuse_existing_non_regular
+    _refuse_existing_non_regular(base, label="b-roll base")
+    for _slot in slots:
+        _refuse_existing_non_regular(_slot["asset"], label="b-roll asset")
+    _refuse_existing_non_regular(output, label="b-roll output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     from .core import local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
@@ -687,7 +744,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
             # vanishing mid-slot; -t bounds the looped input.
             command += ["-stream_loop", "-1", "-t", slot_len]
         command += ["-i", _safe(slot["asset"])]
-    base_chain = (f"[0:v]{SAR_NORMALIZE},scale={width}:{height}:force_original_aspect_ratio=increase,"
+    base_chain = (f"[0:v]setpts=PTS-STARTPTS,{SAR_NORMALIZE},scale={width}:{height}:force_original_aspect_ratio=increase,"
                   f"crop={width}:{height},fps={fps},setsar=1,format=yuv420p")
     if not slots:
         graph = base_chain + "[vout]"
@@ -725,7 +782,9 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
                 # slot the full-frame main passes through untouched.
                 parts.append(
                     f"{current}split=2[full{i}][src{i}];"
-                    f"[src{i}]scale={width}:{half},setsar=1[bottom{i}];"
+                    f"[src{i}]scale={width}:{half}:"
+                    f"force_original_aspect_ratio=increase,"
+                    f"crop={width}:{half},setsar=1[bottom{i}];"
                     f"[full{i}][bottom{i}]overlay=x=0:y={half}:"
                     f"enable='gte(t,{slot['start']:.3f})*"
                     f"lt(t,{slot['end']:.3f})':eof_action=pass[comp{i}]"
@@ -775,6 +834,7 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
         # first. The video runs its full length; apad/atrim only
         # apply above, when the duration is actually known.
     command += [
+        "-map_metadata", "-1", "-map_chapters", "-1",
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-movflags", "+faststart", safe_output,
     ]

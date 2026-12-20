@@ -46,9 +46,13 @@ def catalog(mode: int | None = None) -> list[dict]:
     if mode is not None and (isinstance(mode, bool)
                              or not isinstance(mode, int)
                              or mode not in (1, 2, 3)):
-        raise ValueError(f"mode must be 1, 2, 3 or None: {mode!r}")
+        from .core import _short_repr
+        raise ValueError(
+            f"mode must be 1, 2, 3 or None: {_short_repr(mode)}")
     rows = [{"name": n, "repo": r, "url": f"https://github.com/{r}",
-             "stars": s, "license": lic, "role": role, "modes": list(m),
+             "stars": s, "stars_as_of": "2026-12-18",
+             "consent_required_before_install": True,
+             "license": lic, "role": role, "modes": list(m),
              "install": f"git clone https://github.com/{r}.git",
              "warning": ("AGPL/unclear license: run as external tool only, "
                          "never copy code into ReelForge (MIT), verify "

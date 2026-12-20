@@ -15,7 +15,7 @@ arquivo que você lê, compara e versiona no Git.
 [Read in English](README.md) ·
 **[Dashboard interativo](https://rogerpimenteladv.github.io/reelforge-claude-code/)** ·
 [Guia do Studio](docs/STUDIO.md) · [Benchmark](docs/BENCHMARK.md) · [Biblioteca de cenas](docs/SCENE-LIBRARY.md) · [Banco de prompts](docs/PROMPT-BANK.md) · [Comparação honesta](docs/COMPARISON.md) ·
-[Brainstorm](docs/BRAINSTORM.md) · [Fluxo completo](docs/FLOW.md) · [Ecossistema](docs/ECOSYSTEM.md) · [Cinema](docs/CINEMA.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Tracking-áudio](docs/TRACKING-AUDIO.md) · [Guia Windows](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
+[Brainstorm](docs/BRAINSTORM.md) · [Fluxo completo](docs/FLOW.md) · [Ecossistema](docs/ECOSYSTEM.md) · [Cinema](docs/CINEMA.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Tracking-áudio](docs/TRACKING-AUDIO.md) · [Voz](docs/VOICE.md) · [Motion/B-roll/3D](docs/MOTION-BROLL-3D.md) · [Workflows](docs/WORKFLOWS.md) · [Roadmap](docs/ROADMAP.md) · [Guia Windows](docs/WINDOWS-CLAUDE-CODE-DESKTOP.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/assets/pipeline.svg" alt="Pipeline do ReelForge" width="100%"></p>
 
@@ -159,9 +159,11 @@ Windows avulso.
    e depois `/plugin install reelforge-claude-code@reelforge`:
    15 comandos, 6 skills, 6 agentes e hook de QA.
 3. Se Python/FFmpeg já estavam presentes, instale o motor que o
-   plugin opera com `pip install reelforge-claude-code` (fornece o
-   CLI `reelforge` e o servidor MCP, 9 ferramentas; adicione
-   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]"` —
+   plugin opera com `pip install reelforge-claude-code==6.4.50`
+   (pinado para casar com o plugin; instalação sem pin arrisca
+   divergência CLI/plugin; fornece o CLI `reelforge` e o servidor MCP,
+   9 ferramentas; adicione `[transcribe]` —
+   `pip install "reelforge-claude-code[transcribe]==6.4.50"` —
    para transcrição local com faster-whisper). Garanta FFmpeg/FFprobe
    no PATH (Windows: winget; Mac: brew), reabra o Claude Code
    Desktop e rode `/reelforge-claude-code:doctor`
@@ -247,7 +249,8 @@ ponto: **a timeline é código.**
   video-shotcraft (`reelforge ecosystem catalog`), instalados só com
   consentimento do usuário e licenças conferidas.
 - **Setup Windows e Mac** — `pip install reelforge-claude-code` para o
-  motor/MCP; no Windows, `install.ps1` verifica ou instala Git, Python 3.11+ e FFmpeg via winget, instala o ReelForge via pip (`[transcribe]` com fallback), persiste o PATH e roda o doctor; no Mac, `./install.sh` verifica ou instala Git, Python 3.11+ e FFmpeg via brew, instala o ReelForge via pip (`[transcribe]` com fallback para o core, com aviso, igual ao Windows), persiste o PATH no perfil do shell de login (`~/.zprofile`, `~/.bash_profile` ou config do fish) e roda o doctor.
+  motor/MCP (sem pin de propósito nesta rota engine-only/Codex: sem
+  plugin para casar versão, sem skew); no Windows, `install.ps1` verifica ou instala Git, Python 3.11+ e FFmpeg via winget, instala o ReelForge via pip (`[transcribe]` com fallback), persiste o PATH e roda o doctor; no Mac, `./install.sh` verifica ou instala Git, Python 3.11+ e FFmpeg via brew, instala o ReelForge via pip (`[transcribe]` com fallback para o core, com aviso, igual ao Windows), persiste o PATH no perfil do shell de login (`~/.zprofile`, `~/.bash_profile` ou config do fish) e roda o doctor.
 - **Planejador Studio** — `reelforge studio` transforma a transcrição
   num storyboard com função por cena (hook, número-prova, risco,
   B-roll, CTA), cues de visual/SFX/música e checklist de QA.
@@ -309,7 +312,8 @@ ponto: **a timeline é código.**
   exatamente 5 hashtags, capítulos.
 - **Servidor MCP + manifesto do plugin** (`reelforge mcp`,
   `.claude-plugin/`, `.mcp.json`): qualquer agente pode buscar
-  prompts/cenas/estilos/benchmark.
+  as 9 tools do MCP (prompts, cenas, estilos, benchmark, cinema,
+  ecossistema, stats).
 - **Instaladores** (`install.ps1`/`install.sh`): Windows winget / Mac
   brew Git/Python/FFmpeg + pip (com o fallback do `[transcribe]`
   acima) + PATH persistente + doctor.
@@ -436,7 +440,7 @@ tests/                Testes unitários (PYTHONPATH=src python3 -m unittest disc
 
 ## Status honesto
 
-O ReelForge está na **v6.4.48**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1310 testes passando.
+O ReelForge está na **v6.4.50**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1491 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

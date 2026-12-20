@@ -40,8 +40,10 @@ from .core import (
     local_input_args,
     read_bounded_text,
     require_regular_file,
+    symlinked_components,
     validate_local_path,
     validate_output_extension,
+    validate_windows_directory_path,
     validate_windows_output_path,
 )
 from .prompts import PROMPTS, get_prompt, list_prompts, search_prompts
@@ -293,11 +295,33 @@ def _run_media(command: list[str], output: object, kind: str = "video",
             run_render(cmd, timeout=timeout)
 
 
+# Shared with core/other modules; core's walk also catches Windows
+# junctions on Python 3.11 (no Path.is_junction before 3.12) via
+# the reparse-point attribute.
+_symlinked_components = symlinked_components
+
+
+def _refuse_symlink_output(out: object, *, label: str) -> None:
+    """Refuse an output that IS a symlink/junction or sits under
+    one: the write would land outside the folder the user named
+    (and could overwrite the source through the link)."""
+    linked = _symlinked_components(out)
+    if linked:
+        raise ValueError(
+            f"refusing to write {label} through symlink(s): "
+            + ", ".join(linked)
+            + "; remove the link or choose a real folder")
+
+
 def _refuse_symlink_frames(frame_dir: Path, frames: list[Path]) -> None:
     """Approval/preview frames must never be written through symlinks:
     a linked frame dir/file would redirect frame writes outside the
     chosen output folder (and could overwrite the source)."""
-    linked = [str(path) for path in [frame_dir, *frames] if path.is_symlink()]
+    linked = []
+    for _path in [frame_dir, *frames]:
+        for _component in _symlinked_components(_path):
+            if _component not in linked:
+                linked.append(_component)
     if linked:
         raise ValueError(
             "refusing to write frames through symlink(s): "
@@ -310,7 +334,9 @@ def _validate_writable_output(out: Path, *, label: str = "output") -> None:
     existing directory/FIFO at the output path, a file where the
     parent folder should be, or a read-only parent must fail here,
     not after the frames were already replaced."""
-    if out.exists() and not out.is_file():
+    validate_windows_output_path(out, label=label)
+    _refuse_symlink_output(out, label=label)
+    if os.path.lexists(out) and not out.is_file():
         raise ValueError(
             f"{label} exists and is not a regular file: {out}; "
             "choose another output path")
@@ -341,13 +367,17 @@ def _check_output_possible(out: object, *, label: str = "output") -> None:
     """Dry-run output sanity without side effects: an existing
     directory/FIFO at the output, or a file where a parent folder
     must be, fails now instead of rc=0 dry-run / raw Errno real."""
+    if out is None:
+        return
+    validate_windows_output_path(out, label=label)
+    _refuse_symlink_output(out, label=label)
     path = Path(str(out))
-    if path.exists() and not path.is_file():
+    if os.path.lexists(path) and not path.is_file():
         raise ValueError(
             f"{label} exists and is not a regular file: {path}; "
             "choose another output path")
     for parent in path.parents:
-        if parent.exists():
+        if os.path.lexists(parent):
             if not parent.is_dir():
                 raise ValueError(
                     f"{label} folder is not a directory: {parent}")
@@ -571,22 +601,30 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    if not str(args.directory):
+        raise ValueError(
+            "init directory must not be empty; pass a real folder, "
+            "e.g. `reelforge init my-video`")
     # Validate EVERY path before any side effect: a UNC/reserved/
     # trailing-dot directory must fail here, not after mkdirs.
-    validate_windows_output_path(args.directory, label="init directory")
+    validate_windows_directory_path(args.directory,
+                                    label="init directory")
     root = Path(args.directory)
     for _name in ("input", "work", "output", "assets", "project.json",
                   "CLAUDE.md", ".gitignore"):
         validate_windows_output_path(root / _name, label="init path")
     # Never write through a symlink: a linked project folder/file would
     # redirect init's writes (even --force) outside the chosen folder.
-    linked = [str(path) for path in
-              [root] + [root / name for name in
-                        ("input", "work", "output", "assets",
-                         "project.json", "CLAUDE.md", ".gitignore")]
-              + [root / folder / ".gitkeep"
-                 for folder in ("input", "work", "output", "assets")]
-              if path.is_symlink()]
+    linked = []
+    for _path in ([root]
+                  + [root / name for name in
+                     ("input", "work", "output", "assets",
+                      "project.json", "CLAUDE.md", ".gitignore")]
+                  + [root / folder / ".gitkeep"
+                     for folder in ("input", "work", "output", "assets")]):
+        for _component in _symlinked_components(_path):
+            if _component not in linked:
+                linked.append(_component)
     if linked:
         raise ValueError(
             "refusing to init through symlink(s): " + ", ".join(linked)
@@ -856,6 +894,10 @@ def cmd_title(args: argparse.Namespace) -> int:
 def cmd_preview(args: argparse.Namespace) -> int:
     validate_local_path(args.out_dir, label="preview out-dir")
     out_dir = Path(args.out_dir)
+    if os.path.lexists(out_dir) and not out_dir.is_dir():
+        raise ValueError(
+            f"preview out-dir exists and is not a directory: {out_dir}; "
+            "choose another --out-dir")
     info = probe(args.source)
     _require_video(info, args.source)
     duration = _video_duration(info)
@@ -877,7 +919,12 @@ def cmd_preview(args: argparse.Namespace) -> int:
     for output in outputs:  # validate everything before any side effect
         _check_distinct(args.source, output)
     _refuse_symlink_frames(out_dir, outputs)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise ValueError(
+            f"preview out-dir is not writable: {out_dir} ({error})"
+        ) from error
     _refuse_symlink_frames(out_dir, outputs)
     for output in outputs:
         _validate_writable_output(output, label="preview frame")
@@ -894,6 +941,8 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     _check_ext(args.output, JSON_EXT, "transcribe output")
     _check_distinct(args.source, args.output)
     validate_local_path(args.source, label="transcribe source")
+    require_regular_file(args.source, label="transcribe source")
+    _check_output_possible(args.output, label="transcribe output")
     _whisper_models = {
         "tiny", "tiny.en", "base", "base.en", "small", "small.en",
         "medium", "medium.en", "large", "large-v1", "large-v2",
@@ -924,8 +973,6 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
             f"(inside .venv: {venv_hint}). "
             "Transcription then runs 100% locally."
         ) from error
-    if not Path(args.source).is_file():
-        raise FileNotFoundError(f"transcribe source not found: {args.source}")
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -972,9 +1019,10 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
 
 
 def cmd_batch(args: argparse.Namespace) -> int:
-    validate_local_path(args.input_dir, label="batch input directory")
-    validate_windows_output_path(args.output_dir,
-                                 label="batch output directory")
+    validate_windows_directory_path(args.input_dir,
+                                    label="batch input directory")
+    validate_windows_directory_path(args.output_dir,
+                                    label="batch output directory")
     source_dir, output_dir = Path(args.input_dir), Path(args.output_dir)
     if not source_dir.is_dir():
         raise ValueError(f"batch input is not a directory: {source_dir}")
@@ -1178,6 +1226,8 @@ def cmd_broll(args: argparse.Namespace) -> int:
             "--catalog to plan from a catalog file OR --folder to "
             "scan a folder, not both")
     if args.action == "scan":
+        if args.output:
+            _check_output_possible(args.output, label="broll output")
         catalog = broll_mod.scan_catalog(args.folder or "assets/broll")
         for asset in catalog:
             _check_distinct_asset(asset["path"], args.output)
@@ -1195,6 +1245,8 @@ def cmd_broll(args: argparse.Namespace) -> int:
     if args.action == "plan":
         _require(args, "transcript",
                  usage="reelforge broll plan --transcript work/transcript.json")
+        if args.output:
+            _check_output_possible(args.output, label="broll output")
         words = load_words(args.transcript)
         if args.edl:
             edl = _load_json(args.edl, "EDL")
@@ -1229,6 +1281,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
                    "--base output/final.mp4 -o output/final-broll.mp4")
     _check_distinct(args.base, args.output)
     _check_distinct(args.plan, args.output)
+    _check_output_possible(args.output, label="broll output")
     plan = _load_json(args.plan, "b-roll plan")
     if not isinstance(plan.get("slots", []), list) or not all(
             isinstance(slot, dict) for slot in plan.get("slots", [])):
@@ -1269,7 +1322,12 @@ def cmd_broll(args: argparse.Namespace) -> int:
                     "match this video")
     _slots = plan.get("slots", [])
     _unmatched = sum(1 for slot in _slots if not slot.get("asset"))
-    if _unmatched and len(_slots) > _unmatched:
+    if _unmatched and _unmatched == len(_slots):
+        print(f"warning: all {len(_slots)} b-roll slots have no asset; "
+              "the render will contain no B-roll (base video only) — "
+              "add assets to the plan or re-run `broll plan` with a "
+              "populated catalog/folder", file=sys.stderr)
+    elif _unmatched:
         print(f"warning: {_unmatched} of {len(_slots)} b-roll slots "
               "have no asset and will render without B-roll",
               file=sys.stderr)
@@ -1435,6 +1493,9 @@ def cmd_tracking(args: argparse.Namespace) -> int:
                   f"(local OpenCV Haar, boxes only) -> "
                   f"{args.output or 'stdout'}")
             return 0
+        require_regular_file(args.source, label="tracking source")
+        if args.output:
+            _check_output_possible(args.output, label="tracking output")
         result = tracking_mod.detect_faces_opencv(args.source)
         if args.output:
             dump_json(result, args.output)
@@ -1452,6 +1513,8 @@ def cmd_tracking(args: argparse.Namespace) -> int:
         _check_distinct(args.source, args.output)
     _check_distinct(args.detections, args.output)
     _check_distinct(args.source, args.output)
+    if args.output:
+        _check_output_possible(args.output, label="tracking output")
     detections = tracking_mod.load_detections(args.detections)
     info = probe(args.source) if args.source else {}
     if args.source:
@@ -1552,6 +1615,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
     if args.action == "sfx":
         _check_ext(args.output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
                    "mix output")
+        _check_output_possible(args.output, label="mix sfx output")
         command = mix_mod.synth_sfx_command(args.kind, args.output)
         if getattr(args, "dry_run", False):
             _check_output_possible(args.output, label="mix sfx output")
@@ -1582,11 +1646,14 @@ def cmd_mix(args: argparse.Namespace) -> int:
             _check_distinct(target, args.video)
             _check_distinct(target, args.music)
             _check_distinct(target, args.studio)
-            if target.is_symlink():
+            _linked_target = _symlinked_components(target)
+            if _linked_target:
                 raise ValueError(
-                    f"refusing to synthesize SFX through symlink: {target}")
+                    "refusing to synthesize SFX through symlink(s): "
+                    + ", ".join(_linked_target))
             _check_distinct(cue.get("path"), args.output)
     _check_ext(args.output, VIDEO_EXT, "mix output")
+    _check_output_possible(args.output, label="mix output")
     if cues or str(args.sfx_dir) != "assets/sfx":
         # Only a mix that synthesizes SFX (or an explicitly passed
         # --sfx-dir) cares about the folder; a music-only mix must
@@ -1594,10 +1661,12 @@ def cmd_mix(args: argparse.Namespace) -> int:
         # the video so a symlinked dir is refused by name, not masked
         # by an ffprobe failure on an unrelated input.
         validate_local_path(args.sfx_dir, label="sfx directory")
-        if Path(args.sfx_dir).is_symlink():
+        _linked_sfx = _symlinked_components(args.sfx_dir)
+        if _linked_sfx:
             raise ValueError(
                 f"refusing to synthesize SFX through symlinked "
-                f"--sfx-dir: {args.sfx_dir}; remove the link or "
+                f"--sfx-dir: {args.sfx_dir} "
+                f"({', '.join(_linked_sfx)}); remove the link or "
                 "choose a real folder")
         if Path(args.sfx_dir).exists() \
                 and not Path(args.sfx_dir).is_dir():
@@ -1734,6 +1803,7 @@ def cmd_qa(args: argparse.Namespace) -> int:
 def cmd_approval(args: argparse.Namespace) -> int:
     _check_ext(args.output, HTML_EXT, "approval output")
     _check_distinct(getattr(args,'source',None), args.output); _check_distinct(getattr(args,'edl',None), args.output)
+    _check_output_possible(args.output, label="approval output")
     edl = _load_optional(args.edl, "EDL")
     _check_edl_source(edl, args.source)
     segments = segments_from_edl(edl)  # normalized/validated first
@@ -1951,12 +2021,20 @@ def _add_render_timeout(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    # allow_abbrev=False everywhere: "--out" silently meaning
+    # --output (or "--dur" --duration) makes scripts depend on
+    # which flags exist today; an abbreviation that is unique now
+    # breaks or changes meaning when a flag is added.
     parser = argparse.ArgumentParser(
         prog="reelforge",
         description="Code-only video editing for Claude Code Desktop and Codex Desktop (Windows and Mac).",
+        allow_abbrev=False,
     )
     parser.add_argument("--version", action="version", version=__version__)
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(
+        dest="command", required=True,
+        parser_class=lambda **kwargs: argparse.ArgumentParser(
+            allow_abbrev=False, **kwargs))
 
     sub.add_parser("doctor", help="Check Python, FFmpeg and FFprobe").set_defaults(
         func=cmd_doctor
@@ -2374,7 +2452,7 @@ def _validate_args(args: argparse.Namespace) -> None:
                   "title_file", "folder", "catalog", "transcript",
                   "base", "plan", "script", "music", "studio",
                   "detections", "analysis", "sample", "voice_output",
-                  "input_dir", "output_dir", "out_dir", "sfx_dir",
+                  "input_dir", "output_dir", "out_dir", "sfx_dir", "directory",
                   "model", "hdri"):
         if getattr(args, _name, None) == "":
             raise ValueError(
@@ -2384,7 +2462,11 @@ def _validate_args(args: argparse.Namespace) -> None:
     # Every numeric flag has a ceiling, not just a floor: a typo'd
     # 1e12 duration/padding must fail here, not inside FFmpeg hours later.
     rules = [
-        ("duration", lambda v: 0 < v <= 86400, "within (0, 86400]"),
+        # Core timeline ceiling is 7 days (MAX_TIMELINE_SECONDS);
+        # plan --duration used to stop at 86400 while core accepted
+        # a week. Motion/title/3d keep their 3600 caps below.
+        ("duration", lambda v: 0 < v <= 7 * 24 * 3600,
+         "within (0, 604800]"),
         ("max_gap", lambda v: 0 <= v <= 3600, "between 0 and 3600"),
         ("padding", lambda v: 0 <= v <= 60, "between 0 and 60"),
         ("start", lambda v: 0 <= v <= 86400, "between 0 and 86400"),
@@ -2427,7 +2509,7 @@ def _validate_args(args: argparse.Namespace) -> None:
                     or not 0 <= _pos <= 1:
                 raise ValueError(
                     f"--{_axis} must be within 0-1: {_pos!r}")
-    # Per-command duration caps: the global 86400 ceiling is the
+    # Per-command duration caps: the global 7d ceiling is the
     # plan/source duration, but motion/title/3d layers cap at 3600
     # internally — and motion chart adds a 2s hold, so --duration
     # 3599 used to die inside bar_chart_ass with a bare "duration

@@ -13,6 +13,14 @@ $__reelforgeInstaller = {
     # success, return and throw alike, instead of leaving it at "Stop".
     $__reelforgePrevEAP = $ErrorActionPreference
     $__reelforgeSavedPipEnv = $null
+    # Save the session PATH before Refresh-Path rewrites it: under
+    # `irm ... | iex` the rewrite (Machine+User merge, relative/empty
+    # entries dropped) must not leak into the user's session. The
+    # outer finally restores the original PATH on success, return
+    # and throw alike, keeping only the promised scripts-dir prepend.
+    $__reelforgePrevPathSet = Test-Path Env:Path
+    $__reelforgePrevPath = $env:Path
+    $__reelforgeSessionPrepend = $null
     try {
     $ErrorActionPreference = "Stop"
     # Inner try: its finally restores the pip env vars cleared below on
@@ -48,6 +56,11 @@ $__reelforgeInstaller = {
         }
         $env:Path = $parts -join ";"
     }
+    # Sanitize/merge PATH BEFORE the first external probe (git /
+    # python / ffmpeg / winget): with the inherited PATH a relative
+    # entry would resolve a planted git.exe/python.exe/ffmpeg.exe
+    # from the installer cwd before any validation.
+    Refresh-Path
     # PIP_REQUIRE_VIRTUALENV / PIP_USER / PYTHONNOUSERSITE / PYTHONHOME /
     # PYTHONPATH inherited from
     # the user's environment silently break this install (pip refuses a
@@ -90,13 +103,13 @@ $__reelforgeInstaller = {
         # from (a private mirror, or a stale/dead one): warn with the
         # effective value -- credentials in the URL redacted -- but do not
         # block: a deliberate corporate mirror is legitimate.
-        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
+        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
                     $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
                     Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
-                    if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY")) {
+                    if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT")) {
                         Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
                     } else {
                         Write-Host "It is cleared for this install only (your session value is restored afterwards); if you need it, adjust any manual pip command yourself." -ForegroundColor Yellow
@@ -273,10 +286,11 @@ $__reelforgeInstaller = {
         $fallback = @()
         $seen = @{}
         $candidates = @()
-        if (Get-Command py -ErrorAction SilentlyContinue) {
+        $pyCmd = Get-Command py -CommandType Application -ErrorAction SilentlyContinue
+        if ($pyCmd) {
             foreach ($ver in @("-3.12", "-3.11", "-3")) {
                 if (Test-Python "py" @($ver)) {
-                    $path = & py $ver -c "import sys; print(sys.executable)"
+                    $path = & $pyCmd.Source $ver -c "import sys; print(sys.executable)"
                     if ($LASTEXITCODE -eq 0 -and $path) { $candidates += "$path".Trim() }
                 }
             }
@@ -313,14 +327,16 @@ $__reelforgeInstaller = {
         return $chosen.Path
     }
     function Install-WithWinget($id, $label, $scope, $verifyCommand) {
-        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        if (-not (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
             throw "winget not found, so $label cannot be installed automatically. Install 'App Installer' from the Microsoft Store (or $label manually), then rerun this installer."
         }
         # Out-Host: keep winget's stdout out of this function's return value.
         $wingetArgs = @("install", "-e", "--id", $id, "--source", "winget",
             "--accept-source-agreements", "--accept-package-agreements")
         if ($scope) { $wingetArgs += @("--scope", $scope) }
-        winget @wingetArgs | Out-Host
+        $wingetCmd = Get-Command winget -CommandType Application -ErrorAction SilentlyContinue
+        if (-not $wingetCmd) { throw "winget not found (no winget.exe application); install 'App Installer' from the Microsoft Store, then rerun." }
+        & $wingetCmd.Source @wingetArgs | Out-Host
         $exitCode = $LASTEXITCODE
         Refresh-Path
         # Retry decision by EXECUTION, not existence: a broken shim/stub
@@ -357,7 +373,7 @@ $__reelforgeInstaller = {
             # --scope user is not supported by every package/installer:
             # retry once without a scope before giving up on $label.
             Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
-            winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements | Out-Host
+            & $wingetCmd.Source install -e --id $id --source winget --accept-source-agreements --accept-package-agreements | Out-Host
             $exitCode = $LASTEXITCODE
             Refresh-Path
         } elseif ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $shadowedTools.Count -gt 0) {
@@ -447,7 +463,7 @@ $__reelforgeInstaller = {
     }
     $incomplete = @()
     if (-not (Test-ToolRuns "git" @("--version"))) {
-        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        if (-not (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
             # Git is only needed for marketplace/hook: never abort the whole
             # install (Python/FFmpeg may already be present) for lack of winget.
             Write-Host "WARNING: Git not found and winget is unavailable; continuing without Git. Install Git for Windows manually before /plugin marketplace add." -ForegroundColor Yellow
@@ -604,11 +620,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.48"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.50"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.48 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.50 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -628,9 +644,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.48"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.50"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.48 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.50 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -758,6 +774,7 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     if ($scriptsPathPersistable) {
         $restSessionPath = @($env:Path -split ";" | Where-Object { $_ -and (& $normSeg $_) -ne (& $normSeg $scripts) })
         $env:Path = (@($scripts) + $restSessionPath) -join ";"
+        $__reelforgeSessionPrepend = $scripts
     }
     # A pip config target/prefix/root redirects where pip installs, so
     # the exe never lands in $scripts: when pip config was reported
@@ -784,11 +801,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.48") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.48 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.48; rerun the installer once 6.4.48 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.50") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.50 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.50; rerun the installer once 6.4.50 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.48)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.50)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.
@@ -827,6 +844,21 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
         Restore-InstallerPipEnv $__reelforgeSavedPipEnv
     }
     } finally {
+        # Restore the original session PATH (see save at the top),
+        # keeping only the promised scripts-dir prepend, deduped.
+        if ($__reelforgeSessionPrepend) {
+            $normPrepend = { param($e) $e.Trim().TrimEnd("\").ToLower() }
+            $restPrevPath = @()
+            if ($__reelforgePrevPath) {
+                $restPrevPath = @($__reelforgePrevPath -split ";" |
+                    Where-Object { (& $normPrepend $_) -ne (& $normPrepend $__reelforgeSessionPrepend) })
+            }
+            $env:Path = (@($__reelforgeSessionPrepend) + $restPrevPath) -join ";"
+        } elseif ($__reelforgePrevPathSet) {
+            $env:Path = $__reelforgePrevPath
+        } else {
+            Remove-Item Env:Path -ErrorAction SilentlyContinue
+        }
         $ErrorActionPreference = $__reelforgePrevEAP
     }
 }

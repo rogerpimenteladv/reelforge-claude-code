@@ -118,7 +118,7 @@ class TrackingSarTests(unittest.TestCase):
             "in.mp4", "out.mp4", path)
         graph = next(a for a in command if "scale=" in a)
         # Autorotation inverts SAR: normalize height by 1/sar.
-        self.assertIn("scale=iw:trunc(ih/sar/2)*2,setsar=1", graph)
+        self.assertIn("scale=iw:max(2,trunc(ih/sar/2)*2),setsar=1", graph)
 
     def test_plain_sar_graph_and_square_pixels_unchanged(self):
         path = tracking.crop_path(
@@ -126,7 +126,7 @@ class TrackingSarTests(unittest.TestCase):
             sample_aspect_ratio=4 / 3)
         graph = next(a for a in tracking.build_tracked_render_command(
             "in.mp4", "out.mp4", path) if "scale=" in a)
-        self.assertIn("scale=trunc(iw*sar/2)*2:ih,setsar=1", graph)
+        self.assertIn("scale=max(2,trunc(iw*sar/2)*2):ih,setsar=1", graph)
         square = tracking.crop_path(
             self.DETS, source_width=720, source_height=480)
         self.assertEqual(square["source"],
@@ -167,8 +167,8 @@ class TrackingSarTests(unittest.TestCase):
                     ffmpeg_tools, "require_tool",
                     return_value="ffprobe"), \
                     mock.patch.object(
-                        ffmpeg_tools.subprocess, "run",
-                        return_value=completed):
+                        ffmpeg_tools, "_run_ffprobe_capped",
+                        return_value=completed.stdout):
                 return ffmpeg_tools.probe(__file__)
 
         self.assertAlmostEqual(

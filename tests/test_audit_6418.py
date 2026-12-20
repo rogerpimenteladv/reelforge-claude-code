@@ -380,15 +380,18 @@ class ClearErrorTests(unittest.TestCase):
                             (argv, err))
 
     def test_transcribe_hint_per_platform(self):
-        with mock.patch.dict(sys.modules, {"faster_whisper": None}):
-            with mock.patch.object(cli.sys, "platform", "darwin"):
-                code, _, err = run_main(["transcribe", "in.mp4"])
-            self.assertEqual(code, 2)
-            self.assertIn(".venv/bin/python", err)
-            self.assertNotIn("Scripts", err)
-            with mock.patch.object(cli.sys, "platform", "win32"):
-                code, _, err = run_main(["transcribe", "in.mp4"])
-            self.assertIn(".venv\\Scripts\\python.exe", err)
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "in.mp4"
+            src.write_bytes(b"fake")
+            with mock.patch.dict(sys.modules, {"faster_whisper": None}):
+                with mock.patch.object(cli.sys, "platform", "darwin"):
+                    code, _, err = run_main(["transcribe", str(src)])
+                self.assertEqual(code, 2)
+                self.assertIn(".venv/bin/python", err)
+                self.assertNotIn("Scripts", err)
+                with mock.patch.object(cli.sys, "platform", "win32"):
+                    code, _, err = run_main(["transcribe", str(src)])
+                self.assertIn(".venv\\Scripts\\python.exe", err)
 
 
 class MinorFixTests(unittest.TestCase):

@@ -76,7 +76,7 @@ class Plugin6426(unittest.TestCase):
         self.assertIn("NOT fully working yet", read("install.ps1"))
         render = read("scripts/windows/Render-Example.ps1")
         self.assertIn("NativeCommandError", render)
-        self.assertIn('try { ffmpeg -version', render)
+        self.assertIn('try { & $ffmpegCmd.Source -version', render)
 
 
 if __name__ == "__main__":

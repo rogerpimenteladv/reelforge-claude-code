@@ -7,7 +7,7 @@ argument-hint: '[details]'
 Face tracking auto-reframe + retake detection. Details: $ARGUMENTS
 
 First run `reelforge doctor` and compare the `reelforge` version
-it reports with this plugin's version (6.4.48): if they differ,
+it reports with this plugin's version (6.4.50): if they differ,
 say so plainly — this command may call flags the installed CLI
 does not have — and offer the installer to align them; never
 silently proceed on a CLI/plugin skew.
@@ -18,7 +18,7 @@ consent — install it with the SAME interpreter `reelforge doctor`
 reports as `python_executable`, never assuming `py -3.12`/`python3.12`
 is that interpreter (a 3.11/.venv/framework install would get the
 extra in the wrong environment):
-`'<python_executable>' -P -m pip install 'reelforge-claude-code[tracking]==6.4.48'`
+`'<python_executable>' -P -m pip install 'reelforge-claude-code[tracking]==6.4.50'`
 (single-quote the interpreter path exactly like that: a `$` or
 backtick in the path expands inside double quotes in both
 PowerShell and POSIX shells, and an apostrophe in the path is
@@ -51,3 +51,12 @@ prompt for the user's consent. The same applies to the skills:
 their `allowed-tools` lists pre-approve only the exact
 `reelforge` subcommands and paths listed there; anything else
 prompts.
+
+Scope note: `allowed-tools` pre-approves only the exact `reelforge`
+subcommands listed above — subcomandos exatos pré-aprovados;
+argumentos/caminhos NÃO restringidos pelo curinga: the `:*`
+wildcard does not restrict arguments or paths, so any arguments
+or paths after a listed subcommand are pre-approved too and must
+be reviewed before running. `Read`/`Edit` globs above cover any
+file under the listed trees. Anything not listed still prompts
+for the user's consent.

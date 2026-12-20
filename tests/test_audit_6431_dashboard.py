@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.48</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.50</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -90,7 +90,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('Se work/transcript.json não existir, transcreva antes '
                       'com reelforge transcribe input/source.mp4', HTML)
         self.assertIn('reelforge-claude-code[transcribe]', HTML)
-        self.assertIn('a versão instalada é >= a versão 6.4.48 (a deste '
+        self.assertIn('a versão instalada é >= a versão 6.4.50 (a deste '
                       'dashboard', HTML)
         self.assertIn('placeholders \\"SEU TÍTULO\\" e subtítulo '
                       '\\"Sua promessa\\"', HTML)
@@ -101,7 +101,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('h1{background:none!important;color:#000!important;'
                       '-webkit-text-fill-color:#000}', HTML)
         self.assertIn('.lead,.card p,th,pre,td', HTML)
-        self.assertIn('.card,details,.badge,.stat,pre{background:none'
+        self.assertIn('.card,details,.badge,.stat,pre,.step,.install{background:none'
                       '!important}', HTML)
 
     def test_canvas_role_img_and_labels(self):
@@ -130,7 +130,7 @@ class Audit6431Dashboard(unittest.TestCase):
                       'navigator.userAgent||""))$("#osSel").value="sh";',
                       HTML)
         self.assertEqual(
-            HTML.count('s.onScreen&&(s.playing||!s.drawn)'), 2)
+            HTML.count('s.onScreen&&(s.playing||!s.drawn)'), 4)
         self.assertIn('s.playing=!s.playing;s.drawn=false;syncDemo()', HTML)
         self.assertIn('s.playing=!s.playing;s.drawn=false;syncCap()', HTML)
 
@@ -206,8 +206,9 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn("@media print{nav.top,#topBtn,#palette,"
                       "#sceneModal,.btns,.toast,#styleChips,#cats,"
                       "button.act,.promptCopy,.sceneCopy,.capToggle,"
-                      ".demoToggle,.demoCopy,#sceneMore,.phone"
-                      "{display:none!important}",
+                      ".demoToggle,.demoCopy,#sceneMore,.phone,"
+                      ".scenePreview,.demoState,canvas,select,input,.check,"
+                      "label[for],#sceneHint{display:none!important}",
                       HTML)
 
     def test_simulator_reduced_motion_static_final(self):
@@ -261,8 +262,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.48</b>', HTML)  # bumped by orchestrator each round
-        self.assertIn('(repo 6.4.48)', HTML)
+        self.assertIn('<b>6.4.50</b>', HTML)  # bumped by orchestrator each round
+        self.assertIn('(repo 6.4.50)', HTML)
 
 
 if __name__ == "__main__":

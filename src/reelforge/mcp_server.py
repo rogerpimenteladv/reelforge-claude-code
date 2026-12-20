@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import reprlib
 import sys
 from typing import Any
 
@@ -24,13 +25,13 @@ from .styles import STYLES
 
 TOOLS = [
     {"name": "reelforge_prompts_search", "description": "Search the 100 curated briefs",
-     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"term": {"type": "string"}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"term": {"type": "string", "minLength": 1, "maxLength": 200}},
                      "required": ["term"]}},
     {"name": "reelforge_scenes_search", "description": "Search the 768-scene library",
-     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"term": {"type": "string"}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"term": {"type": "string", "minLength": 1, "maxLength": 200}},
                      "required": ["term"]}},
     {"name": "reelforge_scene_show", "description": "Full prompt for one scene id",
-     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"id": {"type": "string"}},
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"id": {"type": "string", "minLength": 1, "maxLength": 200}},
                      "required": ["id"]}},
     {"name": "reelforge_benchmark", "description": "Feature checklist vs adoption",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
@@ -44,12 +45,12 @@ TOOLS = [
     {"name": "reelforge_ecosystem",
      "description": "3 onboarding modes + companion repo catalog (consent-gated)",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
-         "mode": {"type": "integer"}}}},
+         "mode": {"type": ["integer", "null"], "enum": [0, 1, 2, 3, None]}}}},
     {"name": "reelforge_cinema_plan",
      "description": "Build a cinema scene plan from template names",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
-         "templates": {"type": "array", "items": {"type": "string"}},
-         "title": {"type": "string"}}, "required": ["templates"]}},
+         "templates": {"type": "array", "minItems": 1, "maxItems": 52, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
+         "title": {"type": "string", "maxLength": 200}}, "required": ["templates"]}},
 ]
 
 
@@ -59,8 +60,22 @@ MAX_LINE_CHARS = 1_000_000
 MAX_LINE_BYTES = 4 * MAX_LINE_CHARS  # UTF-8 worst case
 
 
+_REPR = reprlib.Repr()
+_REPR.maxlevel = 2
+_REPR.maxdict = 4
+_REPR.maxarray = 4
+_REPR.maxlong = 24
+_REPR.maxstring = 80
+_REPR.maxother = 80
+_REPR.maxtuple = 4
+_REPR.maxlist = 4
+
+
 def _short(value: object, cap: int = 160) -> str:
-    text = repr(value)
+    try:
+        text = _REPR.repr(value)
+    except Exception:
+        text = f"<{type(value).__name__}>"
     return text if len(text) <= cap else text[:cap] + '…[truncated]'
 # Draining an oversized line is itself bounded: a peer streaming
 # forever without "\n" must not pin the server in the drain loop.
@@ -98,9 +113,13 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
     if name == "reelforge_prompts_search":
         # Same search as the CLI (id+title+goal+prompt): searching
         # only id/title/category hid briefs the CLI finds.
-        return search_prompts(_require_str(arguments, "term"))[:20]
+        found = search_prompts(_require_str(arguments, "term"))
+        return {"total": len(found), "truncated": len(found) > 20,
+                "results": found[:20]}
     if name == "reelforge_scenes_search":
-        return search_scenes(_require_str(arguments, "term"))[:20]
+        found = search_scenes(_require_str(arguments, "term"))
+        return {"total": len(found), "truncated": len(found) > 20,
+                "results": found[:20]}
     if name == "reelforge_scene_show":
         return get_scene(_require_str(arguments, "id"))
     if name == "reelforge_ecosystem":
@@ -136,7 +155,8 @@ def call_tool(name: str, arguments: dict[str, Any]) -> Any:
                 f"too many templates: {len(templates)} "
                 f"(cap {len(CINEMA_TEMPLATES)})")
         if not isinstance(templates, list) or not templates or not all(
-                isinstance(t, str) and t.strip() for t in templates):
+                isinstance(t, str) and t.strip()
+                and len(t) <= MAX_TERM_CHARS for t in templates):
             raise ValueError(
                 f"templates must be a list of template names: "
                 f"{_short(templates)}")
@@ -308,20 +328,40 @@ def serve() -> int:
         # crash: BrokenPipeError/OSError on send ends serve() with 0.
         try:
             _send(response)
-        except (BrokenPipeError, OSError):
+        except (BrokenPipeError, OSError, ValueError):
             return False
         return True
 
     first_line = True
     while True:
         if buffer is not None:
-            raw = buffer.readline(MAX_LINE_BYTES + 2)
+            try:
+                raw = buffer.readline(MAX_LINE_BYTES + 2)
+            except (ValueError, OSError):
+                return 0  # closed stdin: clean shutdown
             if not raw:
                 break
             oversized = len(raw) > MAX_LINE_BYTES and not raw.endswith(b"\n")
             drained = 0
             while oversized:  # drain the rest of the oversized line
-                chunk = buffer.readline(MAX_LINE_BYTES + 2)
+                # A peer that goes silent mid-line must not pin the
+                # server in the drain: wait with a deadline where
+                # select works (POSIX pipes), then answer and close.
+                try:
+                    import select as _select
+                    _ready, _, _ = _select.select([buffer], [], [], 5)
+                    if not _ready:
+                        safe_send({"jsonrpc": "2.0", "id": None,
+                                   "error": {"code": -32600,
+                                             "message": "request too large; "
+                                                        "closing connection"}})
+                        return 0
+                except (OSError, ValueError, ImportError):
+                    pass  # Windows pipes: bounded drain below
+                try:
+                    chunk = buffer.readline(MAX_LINE_BYTES + 2)
+                except (ValueError, OSError):
+                    return 0
                 if not chunk or chunk.endswith(b"\n"):
                     break
                 drained += len(chunk)
@@ -347,13 +387,19 @@ def serve() -> int:
                         return 0
                     continue
         else:  # text stream without .buffer (tests/embedders)
-            line = sys.stdin.readline(MAX_LINE_CHARS + 2)
+            try:
+                line = sys.stdin.readline(MAX_LINE_CHARS + 2)
+            except (ValueError, OSError):
+                return 0  # closed stdin: clean shutdown
             if not line:
                 break
             oversized = len(line) > MAX_LINE_CHARS and not line.endswith("\n")
             drained = 0
             while oversized:
-                chunk = sys.stdin.readline(MAX_LINE_CHARS + 2)
+                try:
+                    chunk = sys.stdin.readline(MAX_LINE_CHARS + 2)
+                except (ValueError, OSError):
+                    return 0  # closed stdin mid-drain: clean shutdown
                 if not chunk or chunk.endswith("\n"):
                     break
                 drained += len(chunk)

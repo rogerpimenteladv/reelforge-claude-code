@@ -184,10 +184,11 @@ function Get-PythonInfo($exe) {
     $fallback = @()
     $seen = @{}
     $candidates = @()
-    if (Get-Command py -ErrorAction SilentlyContinue) {
+    $pyCmd = Get-Command py -CommandType Application -ErrorAction SilentlyContinue
+    if ($pyCmd) {
         foreach ($ver in @("-3.12", "-3.11", "-3")) {
             if (Test-PythonExe "py" @($ver)) {
-                $path = & py $ver -c "import sys; print(sys.executable)"
+                $path = & $pyCmd.Source $ver -c "import sys; print(sys.executable)"
                 if ($LASTEXITCODE -eq 0 -and $path) { $candidates += "$path".Trim() }
             }
         }
@@ -265,6 +266,21 @@ function Refresh-Path {
     }
     $env:Path = $parts -join ";"
 }
+# Save/restore the session PATH around Refresh-Path: this script
+# promises NOT to change PATH, so the Machine+User merge (and the
+# relative/empty-entry drop) must not leak into a session that
+# dot-sources or `&`-invokes it, on exit and throw alike (the
+# try/finally around the main body below calls the restore).
+$script:ReelForgePrevPathSet = $null
+$script:ReelForgePrevPath = $null
+function Restore-OriginalPath {
+    if ($null -eq $script:ReelForgePrevPathSet) { return }
+    if ($script:ReelForgePrevPathSet) {
+        $env:Path = $script:ReelForgePrevPath
+    } else {
+        Remove-Item Env:Path -ErrorAction SilentlyContinue
+    }
+}
 function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     # Same contract as install.ps1: winget also returns non-zero when
     # the package is already installed / no upgrade applies, so the
@@ -274,7 +290,9 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     $wingetArgs = @("install", "--id", $id, "--exact", "--source", "winget",
         "--accept-source-agreements", "--accept-package-agreements")
     if ($scope) { $wingetArgs += @("--scope", $scope) }
-    winget @wingetArgs | Out-Host
+    $wingetCmd = Get-Command winget -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $wingetCmd) { throw "winget not found (no winget.exe application); install 'App Installer' from the Microsoft Store, then rerun." }
+    & $wingetCmd.Source @wingetArgs | Out-Host
     $exitCode = $LASTEXITCODE
     Refresh-Path
     # Retry decision by EXECUTION, not existence: a broken shim/stub
@@ -309,7 +327,7 @@ function Install-WithWinget($id, $label, $scope, $verifyCommand) {
     }
     if ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $retryUseful) {
         Write-Host "winget --scope $scope did not provide $label (exit $exitCode); retrying without a scope (this retry may prompt for administrator approval)..." -ForegroundColor Yellow
-        winget install --id $id --exact --source winget --accept-source-agreements --accept-package-agreements | Out-Host
+        & $wingetCmd.Source install --id $id --exact --source winget --accept-source-agreements --accept-package-agreements | Out-Host
         $exitCode = $LASTEXITCODE
         Refresh-Path
     } elseif ($scope -and $exitCode -ne 0 -and $verifyCommand -and -not $verifyRuns -and $shadowedTools.Count -gt 0) {
@@ -526,13 +544,13 @@ function Show-CustomPipIndexWarning {
     # from (a private mirror, or a stale/dead one): warn with the
     # effective value -- credentials in the URL redacted -- but do not
     # block: a deliberate corporate mirror is legitimate.
-    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
+    foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
                 $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
-                if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY")) {
+                if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT")) {
                     Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
                 } else {
                     Write-Host "It is cleared for this install only (your session value is restored afterwards); if you need it, adjust any manual pip command yourself." -ForegroundColor Yellow
@@ -566,8 +584,15 @@ function Show-PipConfigFileWarning($pythonExe) {
 # check-mode exits below and in the install finally.
 # Warn BEFORE clearing, or the cleared variables could never be
 # reported; the warning only reads the environment.
+try {
 Show-CustomPipIndexWarning
 $savedPipEnv = Clear-InstallerPipEnv
+# Sanitize/merge PATH BEFORE the first tool probe (check mode
+# Test-Tool included): a relative inherited entry would resolve a
+# planted python.exe/git.exe/ffmpeg.exe from the cwd.
+$script:ReelForgePrevPathSet = Test-Path Env:Path
+$script:ReelForgePrevPath = $env:Path
+Refresh-Path
 Write-Host "ReelForge setup check" -ForegroundColor Cyan
 $hasPython = Test-Tool "python"
 $hasFfmpeg = Test-Tool "ffmpeg"
@@ -982,4 +1007,7 @@ if ($incomplete.Count -gt 0) {
     Write-Host "`nINCOMPLETE SETUP - if doctor failed above, the CLI is NOT fully working yet; these items still need attention:" -ForegroundColor Yellow
     foreach ($item in $incomplete) { Write-Host "  - $item" -ForegroundColor Yellow }
     exit 2
+}
+} finally {
+    Restore-OriginalPath
 }

@@ -57,7 +57,7 @@ class TestSetupPlainReelforge(unittest.TestCase):
 class TestCredentialRedaction(unittest.TestCase):
     def test_sh_masks_query_and_fragment(self):
         self.assertEqual(
-            SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 2)
+            SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 4)
         out = subprocess.run(
             ["sed", "-e",
              r"s#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g",

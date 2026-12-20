@@ -6,15 +6,18 @@ list, printed with ``--dry-run``, and safe to paste into PowerShell (Windows) or
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
+import re
 import secrets
 from contextlib import contextmanager
 import shutil
 import stat
 import sys
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +40,25 @@ MAX_RENDER_TIMEOUT = 7 * 24 * 3600.0
 # branches in one filter graph; beyond this FFmpeg graph build/memory
 # explodes long before the 100k EDL parse cap. Split the edit.
 MAX_RENDER_SEGMENTS = 4096
+# ffprobe JSON is capped: -show_entries below already limits it to
+# the fields probe() reads, but a file with a huge stream count must
+# not make the agent buffer unbounded stdout/stderr.
+MAX_PROBE_OUTPUT_BYTES = 8 * 1024 * 1024
+# Only the fields probe() actually consumes. -show_format/-show_streams
+# dumped every tag/chapter/disposition (GPS/title metadata included)
+# into memory and logs for no reason.
+_PROBE_ENTRIES = (
+    "format=duration,size,format_name"
+    ":stream=codec_type,codec_name,width,height,duration,"
+    "sample_aspect_ratio"
+    ":stream_disposition=attached_pic"
+    ":stream_tags=rotate"
+    ":stream_side_data=rotation"
+)
+# SAR normalize: sar is 0 when unknown, and trunc(iw*0/2)*2 == 0 made
+# scale=w=0 refuse the whole render. Guard to square pixels and keep
+# an even width of at least 2.
+_SAR_SCALE = "scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)':h=ih"
 
 
 class ToolMissing(RuntimeError):
@@ -61,43 +83,193 @@ def require_tool(name: str) -> str:
     return path
 
 
+def _refuse_existing_non_regular(path: str | Path, *,
+                                 label: str) -> None:
+    """Refuse an EXISTING FIFO/directory/device/socket by name.
+
+    Builders are also dry-run command printers, so a missing path is
+    allowed (FFmpeg/ffprobe reports it at run time); but an existing
+    non-regular path would block FFmpeg forever (FIFO), read a device,
+    or fail obscurely, so it is refused here instead of reaching the
+    command line. Symlinks are followed: a link to a regular file is
+    a regular file.
+    """
+    validate_local_path(path, label=label)
+    # Walk symlink components BEFORE stat() follows them: a local
+    # name can be a symlink/junction to a UNC/SMB share, and stat()
+    # (then FFmpeg) would touch the network. The resolved string
+    # alone is not proof either -- POSIX resolve() collapses
+    # //server/share to /server/share, losing the UNC form -- so
+    # each link target is validated as written.
+    absolute = Path(str(path)).absolute()
+    cumulative = Path(absolute.anchor) if absolute.anchor else Path()
+    for part in absolute.parts[1:] if absolute.anchor \
+            else absolute.parts:
+        cumulative = cumulative / part
+        try:
+            if not cumulative.is_symlink():
+                continue
+            target = os.readlink(cumulative)
+        except OSError:
+            continue
+        if isinstance(target, bytes):
+            target = os.fsdecode(target)
+        for prefix in ("\\\\?\\", "\\??\\"):
+            if target.startswith(prefix) \
+                    and not target[len(prefix):].lower().startswith(
+                        "unc\\"):
+                # Extended-length local drive path (junctions
+                # readlink to \\?\C:\...): local, keep the rest.
+                target = target[len(prefix):]
+                break
+        validate_local_path(target, label=label)
+    try:
+        info = Path(str(path)).stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return  # absent: dry-run builders may still print the command
+    except OSError as error:
+        if error.errno == errno.ENAMETOOLONG:  # ENAMETOOLONG: cannot exist here;
+            return  # the command-length check names the real problem
+        from .core import _short_repr
+        raise ValueError(
+            f"{label} must be a regular file (cannot stat it: "
+            f"{error.strerror or error}): "
+            f"{_short_repr(str(path))}") from error
+    if stat.S_ISREG(info.st_mode):
+        return
+    if stat.S_ISDIR(info.st_mode):
+        kind = "directory"
+    elif stat.S_ISFIFO(info.st_mode):
+        kind = "FIFO"
+    elif stat.S_ISCHR(info.st_mode) or stat.S_ISBLK(info.st_mode):
+        kind = "device"
+    elif stat.S_ISSOCK(info.st_mode):
+        kind = "socket"
+    else:
+        kind = "non-regular file"
+    from .core import _short_repr
+    raise ValueError(
+        f"{label} must be a regular file ({kind}): "
+        f"{_short_repr(str(path))}")
+
+
+def _stderr_tail(value: object, *, limit: int = 2000) -> str:
+    if isinstance(value, bytes):
+        text = value.decode("utf-8", errors="replace")
+    elif isinstance(value, str):
+        text = value
+    else:
+        text = ""
+    text = text.strip()
+    return text[-limit:] if len(text) > limit else text
+
+
+def _run_ffprobe_capped(argv: list[str], *, path: object,
+                        cap: int = MAX_PROBE_OUTPUT_BYTES,
+                        timeout: float = 60) -> str:
+    """Run ffprobe buffering at most ``cap`` bytes per stream.
+
+    subprocess.run(capture_output=True) buffered the WHOLE output
+    and only then compared against the cap: a forged file making
+    ffprobe emit gigabytes was already in memory before the check
+    fired. Popen + reader threads enforce the cap DURING the read
+    and kill ffprobe the moment either stream crosses it (stderr
+    included: it is drained concurrently so a chatty ffprobe
+    cannot deadlock on a full pipe either).
+    """
+    try:
+        proc = subprocess.Popen(
+            argv, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as error:
+        raise RuntimeError(
+            f"ffprobe could not run for {path}: {error}") from error
+    buffers: dict[str, bytearray] = {"stdout": bytearray(),
+                                     "stderr": bytearray()}
+    overflow: list[str] = []
+
+    def _drain(name: str, stream) -> None:
+        total = 0
+        try:
+            while True:
+                chunk = stream.read(65536)
+                if not chunk:
+                    return
+                total += len(chunk)
+                if total > cap:
+                    if name not in overflow:
+                        overflow.append(name)
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+                    return
+                buffers[name] += chunk
+        except (OSError, ValueError):
+            return
+
+    readers = [
+        threading.Thread(target=_drain, args=("stdout", proc.stdout),
+                         daemon=True),
+        threading.Thread(target=_drain, args=("stderr", proc.stderr),
+                         daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    timed_out = False
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        proc.wait()
+    for reader in readers:
+        reader.join(timeout=5)
+    for stream in (proc.stdout, proc.stderr):
+        try:
+            stream.close()
+        except (OSError, ValueError):
+            pass
+    if overflow:
+        raise RuntimeError(
+            f"ffprobe {overflow[0]} for {path} exceeds the "
+            f"{cap}-byte cap; refusing to buffer it")
+    if timed_out:
+        tail = _stderr_tail(bytes(buffers["stderr"]))
+        raise RuntimeError(
+            f"ffprobe timed out after {timeout:g}s for {path}"
+            + (f": {tail}" if tail else ""))
+    if proc.returncode != 0:
+        tail = _stderr_tail(bytes(buffers["stderr"]))
+        raise RuntimeError(
+            f"ffprobe failed for {path} (exit {proc.returncode})"
+            + (f": {tail}" if tail else ""))
+    return bytes(buffers["stdout"]).decode("utf-8", errors="replace")
+
+
 def probe(path: str | Path) -> dict[str, Any]:
     validate_local_path(path, label="probe input")
     # Existing non-regular inputs (FIFO/device) block ffprobe; a missing
     # path still gets ffprobe's own error (and mocked unit tests).
-    _existing = Path(str(path))
-    try:
-        _is_existing = _existing.exists()
-    except OSError:
-        _is_existing = False
-    if _is_existing and not _existing.is_file():
-        from .core import _short_repr
-        raise ValueError(
-            f"probe input must be a regular file: "
-            f"{_short_repr(str(path))}")
+    _refuse_existing_non_regular(path, label="probe input")
     ffprobe = require_tool("ffprobe")
-    result = subprocess.run(
+    stdout_text = _run_ffprobe_capped(
         [
             ffprobe,
             "-v",
             "error",
-            "-show_format",
-            "-show_streams",
+            "-show_entries",
+            _PROBE_ENTRIES,
             "-of",
             "json",
             *local_input_args(),
             _safe_input_path(path),
-        ],
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-        timeout=60,
-    )
+        ], path=path)
     try:
-        data = json.loads(result.stdout)
+        data = json.loads(stdout_text)
     except (json.JSONDecodeError, RecursionError) as error:
         raise RuntimeError(f"ffprobe returned invalid JSON for {path}: {error}") from error
     # Cover art in an MP3/M4A is a "video" stream with attached_pic=1:
@@ -166,7 +338,10 @@ def probe(path: str | Path) -> dict[str, Any]:
         return None
 
     def _codec(value: object) -> str | None:
-        return value if isinstance(value, str) and value else None
+        # Cap forged-probe strings: a megabyte codec_name would
+        # ride into logs/JSON reports verbatim. Real codec names
+        # are a few chars; 64 is generous.
+        return value[:64] if isinstance(value, str) and value else None
 
     def _sample_aspect_ratio(value: object) -> float:
         # ffprobe reports "4:3" / "N/A". Anamorphic sources must
@@ -245,10 +420,16 @@ def probe(path: str | Path) -> dict[str, Any]:
     rotation = 0
     tags = video.get("tags") if isinstance(video.get("tags"), dict) else {}
     side_data = video.get("side_data_list")
-    candidates = [tags.get("rotate")]
+    # Display-matrix side_data is authoritative; the legacy rotate
+    # tag is the fallback. Tag-first let a stale rotate=0 mask a
+    # real side_data rotation of -90 (portrait phone video probed
+    # as landscape). Only EXACT multiples of 90 count: int(float())
+    # truncated "90.9" to a fake quarter-turn.
+    candidates: list[object] = []
     if isinstance(side_data, list):
         candidates += [item.get("rotation") for item in side_data
                        if isinstance(item, dict)]
+    candidates.append(tags.get("rotate"))
     for candidate in candidates:
         if isinstance(candidate, bool) or candidate is None:
             continue
@@ -256,19 +437,23 @@ def probe(path: str | Path) -> dict[str, Any]:
             # int(float(10**400)) OverflowErrors; name the field.
             finite_float(candidate, field="video.rotation")
         try:
-            value = int(float(candidate))  # type: ignore[arg-type]
+            number = float(candidate)  # type: ignore[arg-type]
         except OverflowError as error:
             raise ValueError(
                 f"video.rotation must be a finite number: {candidate!r}"
             ) from error
         except (TypeError, ValueError):
             continue
-        if value % 90 == 0:
-            rotation = value % 360
+        if not math.isfinite(number):
+            continue
+        if number == int(number) and int(number) % 90 == 0:
+            rotation = int(number) % 360
             break
     return {
         "path": str(path),
-        "format_name": fmt.get("format_name") if isinstance(
+        # Same cap discipline as codec names (a real format list
+        # like "mov,mp4,m4a,3gp,3g2,mj2" is well under 256).
+        "format_name": fmt.get("format_name")[:256] if isinstance(
             fmt.get("format_name"), str) else "",
         "rotation": rotation,
         "duration": round(duration, 3),
@@ -299,10 +484,37 @@ def _safe_input_path(path: str | Path) -> str:
 
 def _escape_filter_path(path: str | Path) -> str:
     validate_local_path(path, label="captions/overlay file")
+    _refuse_existing_non_regular(path, label="captions/overlay file")
     # subtitles= value passes two FFmpeg parsing levels (filtergraph, then
     # filter options): specials need backslashes at both levels and no
     # surrounding quotes. Verified with apostrophe/colon/brackets/;/,/=.
     text = str(Path(path).resolve())
+    # Revalidate the RESOLVED path: the caller's string can be a
+    # innocent local name whose symlink/junction target is a UNC/SMB
+    # share (\\server\share, //server/share) or a Windows device.
+    # validate_local_path on the unresolved string never saw it.
+    if text.startswith("\\\\?\\"):
+        # Extended-length prefix: \\?\C:\... is a local drive path,
+        # \\?\UNC\server\share is network and stays refused below.
+        rest = text[4:]
+        if not rest.lower().startswith("unc\\"):
+            text = rest
+    validate_local_path(text, label="captions/overlay file")
+    if sys.platform.startswith("win"):
+        for component in re.split(r"[/\\]+", text):
+            if component in ("", ".", "..") \
+                    or re.fullmatch(r"[A-Za-z]:", component):
+                continue
+            stem = component.split(".")[0].strip().lower()
+            if stem in {"con", "prn", "aux", "nul", "conin$",
+                        "conout$"} \
+                    or re.fullmatch(r"(?:com|lpt)[0-9¹²³]", stem) \
+                    or ":" in component:
+                from .core import _short_repr
+                raise ValueError(
+                    "captions/overlay file resolves to a Windows "
+                    f"device/ADS component {_short_repr(component)}: "
+                    f"{_short_repr(str(path))}")
     if sys.platform.startswith("win"):
         text = text.replace("\\", "/")
     out = []
@@ -331,7 +543,9 @@ def _overlay_list(overlay_ass) -> list:
     """
     if overlay_ass is None:
         return []
-    items = overlay_ass if isinstance(overlay_ass, list) \
+    # Tuple accepted like segments (list|tuple): a tuple used to be
+    # wrapped as ONE item and refused as a non-path downstream.
+    items = overlay_ass if isinstance(overlay_ass, (list, tuple)) \
         else [overlay_ass]
     for index, item in enumerate(items):
         if isinstance(item, str) and not item.strip():
@@ -349,7 +563,7 @@ def build_filter_graph(
     fps: int = 30,
     segments: list[Segment] | None = None,
     captions: str | Path | None = None,
-    overlay_ass: str | Path | list[str | Path] | None = None,
+    overlay_ass: str | Path | list[str | Path] | tuple[str | Path, ...] | None = None,
     progress_bar: bool = False,
     edited_duration: float | None = None,
     has_audio: bool = True,
@@ -401,6 +615,7 @@ def build_filter_graph(
         raise ValueError(f"too many ASS overlays: {len(overlays)} (cap 32)")
     for _overlay in overlays:
         validate_local_path(_overlay, label="overlay file")
+        _refuse_existing_non_regular(_overlay, label="overlay file")
     if captions is not None:
         # False/0/[]/b"" are not None: they silently omitted the
         # captions instead of naming the type error.
@@ -411,6 +626,7 @@ def build_filter_graph(
                 "value would silently omit captions); pass None "
                 f"to omit: {captions!r}")
         validate_local_path(captions, label="captions file")
+        _refuse_existing_non_regular(captions, label="captions file")
     width, height = PRESETS[preset]
     if segments is not None:
         if not isinstance(segments, (list, tuple)):
@@ -420,6 +636,18 @@ def build_filter_graph(
             raise ValueError(
                 f"segments must be a list of Segment: "
                 f"{_short_repr(segments)}")
+        # Cap BEFORE validating every segment: a 100k-entry forged
+        # EDL must be refused by count, not after 100k validations
+        # (and a cap breach must not be masked by a type error deep
+        # in the list).
+        if len(segments) == 0:
+            raise ValueError(
+                "EDL has no segments; refusing to render the whole video")
+        if len(segments) > MAX_RENDER_SEGMENTS:
+            raise ValueError(
+                f"EDL has too many segments to render in one filter "
+                f"graph: {len(segments)} (cap {MAX_RENDER_SEGMENTS}); "
+                "split the edit into parts and render each part")
         for _i, _seg in enumerate(segments):
             if not isinstance(_seg, Segment):
                 raise ValueError(
@@ -461,13 +689,6 @@ def build_filter_graph(
                 f"the segments' total "
                 f"{sum(s.end - s.start for s in segments):.3f}s; "
                 "progress/audio trim would use the wrong timeline")
-    if segments is not None and len(segments) == 0:
-        raise ValueError("EDL has no segments; refusing to render the whole video")
-    if segments is not None and len(segments) > MAX_RENDER_SEGMENTS:
-        raise ValueError(
-            f"EDL has too many segments to render in one filter graph: "
-            f"{len(segments)} (cap {MAX_RENDER_SEGMENTS}); split the "
-            "edit into parts and render each part")
     parts: list[str] = []
 
     if segments:
@@ -478,7 +699,20 @@ def build_filter_graph(
             split_a = "".join(f"[a{i}]" for i in range(count))
             parts.append(f"[0:a]asplit={count}{split_a}")
         concat_inputs = []
+        # Common quantized duration per segment: video frames land on
+        # the fps grid, audio on the sample grid, so an un-normalized
+        # trim/atrim pair disagrees by up to a frame per segment and
+        # concat accumulates that as A/V drift. Both sides are forced
+        # to exactly frames/fps seconds before concat.
+        segment_durations = [
+            max(1, round((float(s.end) - float(s.start)) * fps)) / fps
+            for s in segments]
         for index, segment in enumerate(segments):
+            seg_dur = segment_durations[index]
+            video_norm = (
+                f"trim=end={seg_dur:.6f},"
+                f"tpad=stop_mode=clone:stop_duration={seg_dur:.6f},"
+                f"trim=end={seg_dur:.6f},setpts=PTS-STARTPTS")
             zoom = segment.zoom if segment.zoom and segment.zoom > 1.0 else 1.0
             zw, zh = int(width * zoom), int(height * zoom)
             if fit == "blur":
@@ -504,7 +738,7 @@ def build_filter_graph(
                 )
             if seg_framing is None:
                 parts.append(
-                    f"[v{index}]scale=trunc(iw*sar/2)*2:ih,setsar=1,trim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"[v{index}]{_SAR_SCALE},setsar=1,trim=start={segment.start:.3f}:end={segment.end:.3f},"
                     f"setpts=PTS-STARTPTS,split[fg{index}][bg{index}];"
                     f"[bg{index}]scale={width}:{height}:"
                     f"force_original_aspect_ratio=increase,crop={width}:{height},"
@@ -513,18 +747,22 @@ def build_filter_graph(
                     f"force_original_aspect_ratio=decrease,"
                     f"crop=w='min(iw,{width})':h='min(ih,{height})'[fgs{index}];"
                     f"[bgb{index}][fgs{index}]overlay=(W-w)/2:(H-h)/2,"
-                    f"fps={fps},setsar=1,format=yuv420p[vt{index}]"
+                    f"fps={fps},setsar=1,{video_norm},"
+                    f"format=yuv420p[vt{index}]"
                 )
             else:
                 parts.append(
-                    f"[v{index}]scale=trunc(iw*sar/2)*2:ih,setsar=1,trim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"[v{index}]{_SAR_SCALE},setsar=1,trim=start={segment.start:.3f}:end={segment.end:.3f},"
                     f"setpts=PTS-STARTPTS,{seg_framing},fps={fps},setsar=1,"
-                    f"format=yuv420p[vt{index}]"
+                    f"{video_norm},format=yuv420p[vt{index}]"
                 )
             concat_inputs.append(f"[vt{index}]")
             if has_audio:
                 parts.append(
                     f"[a{index}]atrim=start={segment.start:.3f}:end={segment.end:.3f},"
+                    f"asetpts=PTS-STARTPTS,aresample=48000,"
+                    f"apad=whole_dur={seg_dur:.6f},"
+                    f"atrim=end={seg_dur:.6f},"
                     f"asetpts=PTS-STARTPTS[at{index}]"
                 )
                 concat_inputs.append(f"[at{index}]")
@@ -561,7 +799,7 @@ def build_filter_graph(
         # Segments were already framed (with punch-in zoom) before concat.
         video_chain = f"{video_in}null"
     else:
-        video_chain = f"{video_in}scale=trunc(iw*sar/2)*2:ih,setsar=1,{framing},fps={fps},setsar=1,format=yuv420p"
+        video_chain = f"{video_in}{_SAR_SCALE},setsar=1,{framing},fps={fps},setsar=1,format=yuv420p"
     if grade_filter:
         video_chain += f",{grade_filter}"
     for overlay in overlays:
@@ -582,24 +820,44 @@ def build_filter_graph(
             f"edited_duration must be finite within (0, 7d]: "
             f"{edited_duration!r}")
     if progress_bar and edited_duration:
+        # Growing gold bar: a full-width color strip slid in from
+        # the left by overlay (x re-evaluates every frame), over a
+        # dim drawbox track. The old drawbox w='iw*min(t/ED,1)'
+        # never grew on builds that evaluate drawbox geometry
+        # once (its t= option is thickness, not time).
         video_chain += (
-            f",drawbox=x=0:y=ih-10:w='iw*min(t/{edited_duration:.3f},1)':"
-            "h=10:color=0xFFD700@0.95:t=fill"
+            ",drawbox=x=0:y=ih-10:w=iw:h=10:"
+            "color=0xFFD700@0.25:t=fill[vbase]"
         )
-    video_chain += "[vout]"
-    parts.append(video_chain)
+        parts.append(video_chain)
+        parts.append(
+            f"color=c=0xFFD700@0.95:s={width}x10:r={fps}"
+            f":d={edited_duration:.3f},format=yuva420p[pbar]")
+        parts.append(
+            "[vbase][pbar]overlay="
+            f"x='-W+W*min(t/{edited_duration:.3f},1)':y=H-10[vout]")
+    else:
+        video_chain += "[vout]"
+        parts.append(video_chain)
 
+    # With segments the edited duration is known even when the
+    # caller omitted it: derive the quantized segment sum so the
+    # final audio still gets its apad/atrim match instead of
+    # drifting past (or ending before) the concatenated picture.
+    final_duration = edited_duration
+    if final_duration is None and segments:
+        final_duration = sum(segment_durations)
     if has_audio:
         audio_chain = f"{audio_in}aresample=48000"
         if loudnorm:
             # loudnorm upsamples to 192 kHz and pads: resample back.
             audio_chain += ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
-        if edited_duration:
+        if final_duration:
             # Match durations exactly: apad fills a source whose
             # audio track ends before the picture (short-audio
             # renders used to fail post-render verify and discard
             # the output), atrim cuts loudnorm/overlong audio.
-            audio_chain += (f",apad,atrim=0:{edited_duration:.3f},"
+            audio_chain += (f",apad,atrim=0:{final_duration:.6f},"
                             "asetpts=PTS-STARTPTS")
         audio_chain += "[aout]"
         parts.append(audio_chain)
@@ -615,7 +873,7 @@ def build_render_command(
     fps: int = 30,
     segments: list[Segment] | None = None,
     captions: str | Path | None = None,
-    overlay_ass: str | Path | list[str | Path] | None = None,
+    overlay_ass: str | Path | list[str | Path] | tuple[str | Path, ...] | None = None,
     progress_bar: bool = False,
     edited_duration: float | None = None,
     has_audio: bool = True,
@@ -624,7 +882,15 @@ def build_render_command(
     grade_filter: str = "",
 ) -> list[str]:
     validate_local_path(source, label="render source")
+    _refuse_existing_non_regular(source, label="render source")
+    if captions is not None and isinstance(captions, (str, Path)) \
+            and str(captions).strip():
+        _refuse_existing_non_regular(captions, label="captions file")
+    for _overlay in _overlay_list(overlay_ass):
+        if isinstance(_overlay, (str, Path)) and str(_overlay).strip():
+            _refuse_existing_non_regular(_overlay, label="overlay file")
     validate_output_extension(output, VIDEO_EXTENSIONS, label="render output")
+    _refuse_existing_non_regular(output, label="render output")
     # -y would truncate the source/captions/overlay before FFmpeg
     # reads them; the CLI guards its paths, the builder must too.
     require_distinct_output(
@@ -675,6 +941,12 @@ def build_render_command(
         str(crf),
         "-movflags",
         "+faststart",
+        # Source metadata/chapters (GPS, title, device) must not
+        # leak into the published render.
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
         safe_output,
     ]
     return check_command_length(command, label="render command")
@@ -711,7 +983,10 @@ def atomic_media_output(output: str | Path, verify=None):
     otherwise) and os.replace()d over the target; on any failure the
     temp is removed and a previous good output is left untouched.
     """
-    target = Path(output)
+    # Absolute at entry (not resolve: a symlinked parent stays the
+    # caller's chosen location): a chdir during the render must not
+    # retarget the private dir, the verify, or the final replace.
+    target = Path(output).absolute()
     validate_windows_output_path(target, label="media output")
 
     def _refuse_non_regular() -> None:
@@ -746,14 +1021,50 @@ def atomic_media_output(output: str | Path, verify=None):
     import tempfile
     private = Path(tempfile.mkdtemp(prefix=".rf-media-",
                                      dir=str(target.parent)))
-    try:
-        os.chmod(private, 0o700)
-    except OSError:
-        pass  # Windows ACLs: best-effort
+
+    def _remove_private_tree() -> None:
+        # FFmpeg/verify can leave siblings beside tmp (faststart
+        # second pass, sidecars); a bare rmdir then failed silently
+        # and leaked the whole .rf-media-* tree. Remove recursively,
+        # but only after confirming the private dir itself was not
+        # swapped for a symlink during the render: a planted link is
+        # unlinked, never followed into its target.
+        try:
+            info = private.lstat()
+        except OSError:
+            return
+        try:
+            if stat.S_ISLNK(info.st_mode) \
+                    or not stat.S_ISDIR(info.st_mode):
+                private.unlink()
+            else:
+                shutil.rmtree(private, ignore_errors=True)
+        except OSError:
+            pass
+
+    def _private_intact() -> bool:
+        try:
+            info = private.lstat()
+        except OSError:
+            return False
+        return stat.S_ISDIR(info.st_mode) \
+            and not stat.S_ISLNK(info.st_mode)
+
     tmp = private / _temp_sibling(target).name
-    tmp.touch(exist_ok=False)
     try:
+        try:
+            os.chmod(private, 0o700)
+        except OSError:
+            pass  # Windows ACLs: best-effort
+        tmp.touch(exist_ok=False)
         yield tmp
+        if not _private_intact():
+            # Swapped for a symlink mid-render: verify/replace/unlink
+            # through it would read/move/delete the link target's
+            # files. Refuse; cleanup unlinks only the link itself.
+            raise ValueError(
+                f"media output staging dir {private} was replaced "
+                "during the render; refusing to follow it")
         if verify is not None:
             verify(tmp)
         elif not tmp.exists() or tmp.stat().st_size == 0:
@@ -772,16 +1083,14 @@ def atomic_media_output(output: str | Path, verify=None):
             pass  # Windows ACLs: best-effort
         os.replace(tmp, target)
     except BaseException:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        if _private_intact():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
         raise
     finally:
-        try:
-            private.rmdir()
-        except OSError:
-            pass
+        _remove_private_tree()
 
 
 def _retarget_output(command: list[str], output: Path, tmp: Path) -> list[str]:
@@ -868,7 +1177,9 @@ def run_render(command: list[str], output: str | Path | None = None,
 def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     """16 kHz mono WAV: the shape speech recognizers expect."""
     validate_local_path(source, label="extract-audio source")
+    _refuse_existing_non_regular(source, label="extract-audio source")
     validate_output_extension(output, {".wav"}, label="extract-audio output")
+    _refuse_existing_non_regular(output, label="extract-audio output")
     require_distinct_output(
         [("extract-audio source", source)], output,
         output_label="extract-audio output")
@@ -886,6 +1197,10 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
         "1",
         "-ar",
         "16000",
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
         _safe_output_path(output),
     ]
     return check_command_length(command, label="extract-audio command")
@@ -904,8 +1219,10 @@ def preview_command(
     cover the video; captions and titles must live between them.
     """
     validate_local_path(source, label="preview source")
+    _refuse_existing_non_regular(source, label="preview source")
     validate_output_extension(output, {".png", ".jpg", ".jpeg", ".webp"},
                               label="preview output")
+    _refuse_existing_non_regular(output, label="preview output")
     require_distinct_output(
         [("preview source", source)], output,
         output_label="preview output")
@@ -935,5 +1252,7 @@ def preview_command(
             "drawbox=x=0:y=ih*0.12:w=iw:h=4:color=yellow@0.9:t=fill,"
             "drawbox=x=0:y=ih*0.78:w=iw:h=4:color=yellow@0.9:t=fill",
         ]
-    command.append(_safe_output_path(output))
+    # A preview frame must not carry the source's EXIF/GPS/title.
+    command += ["-map_metadata", "-1", "-map_chapters", "-1",
+                _safe_output_path(output)]
     return check_command_length(command, label="preview command")

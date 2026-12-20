@@ -45,10 +45,12 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
     _margin_v = max(20, round(150 * _hscale))
     _sub_margin_v = max(16, round(190 * _hscale))
     words = title.upper().split()
-    if any(len(word) > 14 for word in words):
+    _line_chars = max(14, int((width - 120) / (0.62 * _title_fs)))
+    if any(len(word) > _line_chars for word in words):
         raise ValueError(
-            "cover title has a word longer than 14 chars that cannot "
-            "wrap inside the canvas; shorten it")
+            f"cover title has a word longer than {_line_chars} chars "
+            f"that cannot wrap inside the {width}px canvas; "
+            "shorten it")
     if any(len(word) > 36 for word in subtitle.split()):
         raise ValueError(
             "cover subtitle has a word longer than 36 chars that "
@@ -58,7 +60,7 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         # +1 for the joining space: without it two words totalling
         # 14 chars produced a 15-char line (15*0.62*118 = 1098px,
         # off the 960px the 60px margins leave on 1080 wide).
-        if current and len(current) + 1 + len(word) > 14:
+        if current and len(current) + 1 + len(word) > _line_chars:
             lines.append(current)
             current = word
         else:
@@ -116,9 +118,10 @@ def _sanitize_text(text: str, *, cap: int) -> str:
     cleaned = re.sub(
         r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", " ", cleaned)
     cleaned = re.sub(
-        r"\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|br|dev|app|site|"
-        r"online|info|me|co)(?:/\S*)?\b", " ", cleaned, flags=re.I)
-    cleaned = re.sub(r"[@#](?=[\wÀ-ÿ])", "", cleaned)
+        r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:/\S*)?\b",
+        " ", cleaned, flags=re.I)
+    cleaned = cleaned.replace("＃", "#").replace("＠", "@")
+    cleaned = re.sub(r"[@#](?=[\wÀ-ÖØ-öø-ÿ])", "", cleaned)
     cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if len(cleaned) > cap:
@@ -138,18 +141,25 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     words = sorted(_collect_words(words), key=lambda w: w.start)
     if not words:
         raise ValueError("SEO pack needs a non-empty transcript")
-    text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÿ]+", " ",
+    text = re.sub(r"https?://\S+|www\.\S+|@[\wÀ-ÖØ-öø-ÿ]+", " ",
                   " ".join(w.text for w in words))
-    tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÿ]{4,}", text)]
+    tokens = [t.lower() for t in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]{4,}", text)]
     keywords = [word for word, _ in Counter(
         t for t in tokens if t not in STOP).most_common(12)]
     niche_words = []
-    for w in re.findall(r"[a-zà-ÿ]{3,}",
+    for w in re.findall(r"[a-zà-öø-ÿ]{3,}",
                         _sanitize_text(niche, cap=80).lower()):
         if w not in keywords and w not in niche_words:
             niche_words.append(w)
     keywords = (niche_words + keywords)[:12]
-    hook = _sanitize_text(" ".join(w.text for w in words[:9]), cap=120)
+    _hook_words = []
+    for _w in words:
+        _clean_word = _sanitize_text(_w.text, cap=120)
+        if _clean_word and has_visible_text(_clean_word):
+            _hook_words.extend(_clean_word.split())
+        if len(_hook_words) >= 9:
+            break
+    hook = _sanitize_text(" ".join(_hook_words[:9]), cap=120)
     if not hook or not has_visible_text(hook):
         # A combining-mark-only hook is a non-empty string that
         # renders blank; the fallback hashtags hid the emptiness.
@@ -157,10 +167,10 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
             "transcript hook has no visible text after sanitization")
     niche_clean = " ".join(dict.fromkeys(
         _sanitize_text(niche, cap=80).split()))
-    niche_tag = "#" + re.sub(r"[^a-zà-ÿ0-9]", "", niche_clean.lower())
+    niche_tag = "#" + re.sub(r"[^a-zà-öø-ÿ0-9]", "", niche_clean.lower())
     hashtags: list[str] = []
     for candidate in ([niche_tag] if len(niche_tag) > 1 else []) \
-            + ["#" + re.sub(r"[^a-zà-ÿ0-9]", "", k) for k in keywords] \
+            + ["#" + re.sub(r"[^a-zà-öø-ÿ0-9]", "", k) for k in keywords] \
             + ["#reels", "#video", "#conteudo", "#dica", "#aprenda"]:
         if candidate != "#" and candidate not in hashtags:
             hashtags.append(candidate)

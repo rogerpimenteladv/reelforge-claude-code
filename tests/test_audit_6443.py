@@ -235,10 +235,13 @@ class VoiceQaMcp(unittest.TestCase):
         with self.assertRaises(ValueError):
             qa.export_cmx3600({"segments": [
                 {"start": 86399.0, "end": 86399.999}]})
+        with self.assertRaises(ValueError):
+            qa.export_fcpxml({"segments": [
+                {"start": 10.031, "end": 10.039}],
+                "source_duration": 10.039})
         xml = qa.export_fcpxml({"segments": [
-            {"start": 10.031, "end": 10.039}],
-            "source_duration": 10.039})
-        self.assertIn('duration="302/30s"', xml)
+            {"start": 10, "end": 11}], "source_duration": 11})
+        self.assertIn('duration="330/30s"', xml)
         with self.assertRaises(ValueError):
             qa.approval_sheet_html(
                 {"segments": [{"start": 0, "end": 1}]}, ["x" * 100000])

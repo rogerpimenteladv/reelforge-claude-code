@@ -42,6 +42,26 @@ if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "pyproject.toml")) -or
     -not (Test-Path -LiteralPath (Join-Path $RepoRoot "examples\transcript.json"))) {
     throw "render-example: pyproject.toml/examples not found under $RepoRoot - run it from a ReelForge clone (scripts\windows\Render-Example.ps1), not via a stray copy or broken symlink."
 }
+# Installer parity: drop relative/empty PATH entries before the
+# ffmpeg/ffprobe/reelforge probes (a planted ffmpeg.exe in the cwd
+# would run before validation), clear PYTHONHOME/PYTHONPATH and
+# set PYTHONSAFEPATH=1 for the reelforge entry point. Saved values
+# are restored in the finally below (dot-source safe).
+$__rfPrevEnv = @{}
+foreach ($__rfName in @("Path", "PYTHONHOME", "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
+    $__rfPrevEnv[$__rfName] = if (Test-Path "Env:$__rfName") {
+        (Get-Item "Env:$__rfName").Value
+    } else { $null }
+}
+$env:Path = (@("$env:Path" -split ";" | Where-Object {
+    $e = $_.Trim().Trim('"')
+    $expanded = [System.Environment]::ExpandEnvironmentVariables($e)
+    $expanded -match '^([A-Za-z]:[\\/]|\\\\)'
+}) -join ";")
+foreach ($__rfName in @("PYTHONHOME", "PYTHONPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
+    Remove-Item "Env:$__rfName" -ErrorAction SilentlyContinue
+}
+$env:PYTHONSAFEPATH = "1"
 Push-Location -LiteralPath $RepoRoot
 try {
     $reelforge = if (Test-Path -LiteralPath ".venv\Scripts\reelforge.exe") {
@@ -57,11 +77,13 @@ try {
     $prevEAP = $ErrorActionPreference
     try {
         $ErrorActionPreference = "Continue"
-        if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
-            try { ffmpeg -version *> $null; $ffmpegOk = ($LASTEXITCODE -eq 0) } catch { $ffmpegOk = $false }
+        $ffmpegCmd = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue
+        if ($ffmpegCmd) {
+            try { & $ffmpegCmd.Source -version *> $null; $ffmpegOk = ($LASTEXITCODE -eq 0) } catch { $ffmpegOk = $false }
         }
-        if (Get-Command ffprobe -ErrorAction SilentlyContinue) {
-            try { ffprobe -version *> $null; $ffprobeOk = ($LASTEXITCODE -eq 0) } catch { $ffprobeOk = $false }
+        $ffprobeCmd = Get-Command ffprobe -CommandType Application -ErrorAction SilentlyContinue
+        if ($ffprobeCmd) {
+            try { & $ffprobeCmd.Source -version *> $null; $ffprobeOk = ($LASTEXITCODE -eq 0) } catch { $ffprobeOk = $false }
         }
     } finally { $ErrorActionPreference = $prevEAP }
     if (-not $ffmpegOk -or -not $ffprobeOk) {
@@ -141,7 +163,7 @@ try {
 
     # Always synthesize fresh in work\: reusing input\example.mp4 by
     # size alone rendered a truncated clip (or the user's own file).
-    ffmpeg -hide_banner -y `
+    & $ffmpegCmd.Source -hide_banner -y `
         -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" `
         -f lavfi -i "sine=frequency=220:duration=8" `
         -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest `
@@ -166,5 +188,12 @@ try {
 
     Write-Host "`nExample render ready: output\example-final.mp4"
 } finally {
+    foreach ($__rfName in @("Path", "PYTHONHOME", "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3")) {
+        if ($null -eq $__rfPrevEnv[$__rfName]) {
+            Remove-Item "Env:$__rfName" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item "Env:$__rfName" $__rfPrevEnv[$__rfName]
+        }
+    }
     Pop-Location
 }

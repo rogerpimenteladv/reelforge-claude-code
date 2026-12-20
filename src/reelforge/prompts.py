@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import unicodedata
 
+from .core import _short_repr
 from .prompts_extra import EXTRA_PROMPTS
 
 
@@ -146,7 +147,7 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
     if category is not None and not isinstance(category, str):
         raise TypeError(
             f"category must be a string or None, "
-            f"got {type(category).__name__}: {category!r}"[:160])
+            f"got {type(category).__name__}: {_short_repr(category)}")
     if category is None:
         return [dict(p) for p in PROMPTS]
     if len(category) > 200:
@@ -172,7 +173,7 @@ def get_prompt(prompt_id: str) -> dict[str, str]:
     if not isinstance(prompt_id, str):
         raise TypeError(
             f"prompt_id must be a string, "
-            f"got {type(prompt_id).__name__}: {prompt_id!r}"[:160])
+            f"got {type(prompt_id).__name__}: {_short_repr(prompt_id)}")
     prompt_id = PROMPT_ALIASES.get(prompt_id, prompt_id)
     for prompt in PROMPTS:
         if prompt["id"] == prompt_id:
@@ -187,7 +188,7 @@ def search_prompts(term: str) -> list[dict[str, str]]:
     if not isinstance(term, str):
         raise TypeError(
             f"term must be a string, "
-            f"got {type(term).__name__}: {term!r}"[:160])
+            f"got {type(term).__name__}: {_short_repr(term)}")
     if not term.strip():
         raise ValueError("prompt search term must be non-empty")
     if len(term) > 200:
@@ -198,9 +199,13 @@ def search_prompts(term: str) -> list[dict[str, str]]:
         raise ValueError(
             f"prompt search term has no searchable characters: "
             f"{term[:160]!r}")
+    _aliases = {}
+    for _alias, _target in PROMPT_ALIASES.items():
+        _aliases.setdefault(_target, []).append(_alias)
     return [
         dict(p)
         for p in PROMPTS
         if needle in _fold("\n".join(
-            (p["id"], p["title"], p["goal"], p["prompt"])))
+            (p["id"], p["category"], p["title"], p["goal"], p["prompt"],
+             *_aliases.get(p["id"], ()))))
     ]

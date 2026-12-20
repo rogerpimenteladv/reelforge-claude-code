@@ -29,13 +29,20 @@ transcription) — mind PATH (the `reelforge` script folder may not be
 on PATH; reopen the app after fixing it) and PEP 668 (on an
 externally-managed Python, e.g. Homebrew/Debian, pip refuses: use
 `pipx install reelforge-claude-code` + `pipx ensurepath`, a virtualenv,
-or the one-command installer). Then close the branch for your app:
+or the one-command installer). That unpinned pip route is engine-only.
+It is acceptable for Codex/no-plugin use, where there is no Claude Code
+plugin to skew against; the Claude Code plugin branch below pins the
+engine to the plugin version. Then close the branch for your app:
 
 - **Claude Code Desktop:** `/plugin marketplace add rogerpimenteladv/reelforge-claude-code`
   then `/plugin install reelforge-claude-code@reelforge` (needs Git;
   on a clean machine the one-command installer above brings it).
   Pip alone gives only CLI + MCP — the slash commands/skills/agents/
-  hook come from the plugin. Restart the app and run
+  hook come from the plugin. If you use the pip route for the engine
+  the plugin drives, pin it: `pip install reelforge-claude-code==6.4.50`
+  (or `pip install "reelforge-claude-code[transcribe]==6.4.50"` for
+  local transcription), so the CLI/MCP cannot skew from the plugin.
+  Restart the app and run
   `/reelforge-claude-code:doctor` (plain `/doctor` is Claude Code's
   built-in).
 - **Codex Desktop, route A — repo clone:** clone the repo and open
@@ -44,11 +51,15 @@ or the one-command installer). Then close the branch for your app:
   **no** global MCP registration and **no** copied files. The clone
   alone does not install the engine: on a clean machine the
   one-command installer above already did; otherwise run
-  `pip install reelforge-claude-code`. Then reopen Codex Desktop (so
+  `pip install reelforge-claude-code` (unpinned is fine on this
+  Codex/engine-only route: no Claude Code plugin is loaded, so there
+  is no CLI/plugin skew to prevent). Then reopen Codex Desktop (so
   it inherits the updated PATH) and ask it to run
   `reelforge doctor`.
 - **Codex Desktop, route B — your own project (no clone):** install
-  the engine (`pip install reelforge-claude-code`, or the clean-machine
+  the engine (`pip install reelforge-claude-code` — unpinned is fine on
+  this Codex/engine-only route: no Claude Code plugin is loaded, so
+  there is no CLI/plugin skew to prevent — or the clean-machine
   installer above), register the MCP server globally with
   `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: GUI apps may not inherit your shell PATH; find it with `where.exe reelforge` on Windows or `command -v reelforge` on Mac — if neither prints a path, the script folder is not on PATH: use the one-command installer, which persists PATH, then reopen the app), and put **both**
   `AGENTS.md` **and** `CLAUDE.md` in your project root, downloaded
@@ -100,13 +111,13 @@ Then you choose 1 of 3 modes:
 3. Raw video: probe, transcribe, cut pauses/retakes, plan punch-ins,
    captions in the chosen style, motion/B-roll built to surpass the references (measured in the QA loop, never guaranteed).
 4. Render -> QA loop until pass, max iterations reached, or the
-   user stops -> final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`).
+   user stops -> final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`). AI label reminder where synthetic media was used.
 
 ## Mode 3 — Edit from scratch (raw video + your choice)
 1. You send the raw video; the agent lists every possibility:
    24 styles, 52 cinema templates, 768 scenes, 100 prompts,
    kinetic type, motion graphics, B-roll, 3D, tracking, voice, mix.
-2. You pick; full pipeline runs; QA loop; final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`).
+2. You pick; full pipeline runs; QA loop; final video + caption pack (`reelforge seo` pack + remapped SRT from `reelforge captions work/transcript.json --edl work/edl.json --format srt -o work/captions.srt`). AI label reminder where synthetic media was used.
 
 ## Under the hood, always
 MCP 9 tools, loop engineering QA and every decision in Git-diffable
