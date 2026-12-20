@@ -1,5 +1,30 @@
 # Changelog
 
+## 6.4.40
+
+- Audit loop (6 parallel fronts; dashboard and publication clean at
+  6.4.39 — main = release = PyPI = Pages verified live; CI #76 red,
+  same known cause: hardened local workflows cannot be pushed
+  through the GitHub integration (no workflows permission) while
+  guard tests require them on the remote; Publish #44 green;
+  dependabot #6/#7/#8 open). Code 6: approval stale-frame cleanup
+  can no longer delete a source/EDL/output named cut-NNN.jpg in the
+  frame dir, motion literal backslash-N stays inert and callout
+  never slices an escape, CMX3600 refuses record in == out,
+  crop_path caps during iteration, dry-run refuses directory
+  outputs (extract-audio/mix sfx+render/cinema player+render/
+  broll/tracking), forged unhashable studio job named. Docs 2:
+  dry-run taxonomy includes mix sfx in 7 files (+ STUDIO/
+  TRACKING-AUDIO), README --fit values are cover/contain/blur.
+  Plugin 8: Setup executes plain `reelforge --version` (broken/
+  stale shim no longer false-green), credential redaction masks
+  ?query/#fragment in pip URLs, Conda treated as disposable
+  environment, install.sh finds python3.13/3.14, Windows pip
+  --no-input, /doctor discloses installer scope before consent,
+  reference-superiority/distribution allowed-tools least-privilege,
+  PATH persistence refuses separator/%VAR% paths. Guards
+  tests/test_audit_6440_{code,docs,plugin}.py; 1036 tests.
+
 ## 6.4.39
 
 - Audit loop (6 parallel fronts; docs and publication clean at

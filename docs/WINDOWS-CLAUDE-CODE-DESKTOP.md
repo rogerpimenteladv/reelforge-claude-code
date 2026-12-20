@@ -103,7 +103,7 @@ Two ways in — pick one:
 - `work\edl.json` — every cut, as numbers. Edit and re-render.
 - `work\captions.ass` — every caption card and highlight.
 - `--dry-run` on the FFmpeg-rendering actions (render, batch,
-  broll render, mix render, tracking render, cinema render,
+  broll render, mix render/sfx, tracking render, cinema render,
   extract-audio) — the exact FFmpeg command, e.g.
   `reelforge render ... --dry-run`; other dry-run actions print
   JSON, a message or the plan (broll scan/plan, tracking

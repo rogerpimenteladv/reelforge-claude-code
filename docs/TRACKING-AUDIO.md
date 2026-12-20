@@ -30,7 +30,7 @@ Review first: intentional rhetorical repetition looks like a retake.
 
 Voice is the sidechain key: music ducks automatically under speech.
 SFX cues come from the studio cue sheet; whoosh/pop/hit/tick/riser/
-chime can be synthesized with FFmpeg, no sample pack needed. Final
+chime can be synthesized with FFmpeg (`reelforge mix sfx --kind pop -o pop.wav`), no sample pack needed. Final
 loudnorm -14 LUFS.
 
 ```text

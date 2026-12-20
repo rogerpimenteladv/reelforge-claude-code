@@ -609,6 +609,8 @@ def cmd_extract_audio(args: argparse.Namespace) -> int:
     require_regular_file(args.source, label="extract-audio source")
     command = extract_audio(args.source, args.output)
     if args.dry_run:
+        _check_output_possible(args.output,
+                               label="extract-audio output")
         print(_quote_cmd(command))
         return 0
     _run_media(command, args.output, "audio",
@@ -1230,6 +1232,7 @@ def cmd_broll(args: argparse.Namespace) -> int:
         has_audio=(bool(base_info.get("has_audio"))
                    if base_info is not None else None))
     if args.dry_run:
+        _check_output_possible(args.output, label="broll output")
         print(_quote_cmd(command))
         return 0
     _run_media(command, args.output,
@@ -1450,6 +1453,7 @@ def cmd_tracking(args: argparse.Namespace) -> int:
         has_audio=bool(info.get("has_audio", True)),
         duration=_video_duration(info) or None)
     if args.dry_run:
+        _check_output_possible(args.output, label="tracking output")
         print(_quote_cmd(command))
         return 0
     _run_media(command, args.output,
@@ -1492,6 +1496,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
                    "mix output")
         command = mix_mod.synth_sfx_command(args.kind, args.output)
         if getattr(args, "dry_run", False):
+            _check_output_possible(args.output, label="mix sfx output")
             print(_quote_cmd(command))
             return 0
         _run_media(command, args.output, "audio",
@@ -1567,6 +1572,7 @@ def cmd_mix(args: argparse.Namespace) -> int:
         return True
 
     if args.dry_run:
+        _check_output_possible(args.output, label="mix output")
         for cue in cues:
             target = Path(args.sfx_dir) / f"{cue['kind']}.wav"
             if not target.exists():
@@ -1685,7 +1691,12 @@ def cmd_approval(args: argparse.Namespace) -> int:
     frame_dir = out.parent / (out.stem + "-frames")
     frame_paths = [frame_dir / f"cut-{position:03d}.jpg"
                    for position in range(len(segments))]
-    for frame_path in frame_paths:
+    # Distinct from every canonical frame name, not just this
+    # round's: the stale-frame cleanup unlinks cut-{len..511}.jpg,
+    # so a source/EDL/output living at e.g. cut-100.jpg in the
+    # frame dir would be deleted by a successful approval run.
+    for index in range(512):
+        frame_path = frame_dir / f"cut-{index:03d}.jpg"
         _check_distinct(args.source, frame_path)
         _check_distinct(args.edl, frame_path)
         _check_distinct(out, frame_path)
@@ -1854,6 +1865,8 @@ def cmd_cinema(args: argparse.Namespace) -> int:
     if args.action == "player":
         args.output = args.output or "cinema.html"
         if args.dry_run:
+            _check_output_possible(args.output,
+                                   label="cinema player output")
             print(f"dry-run: would write cinema player -> {args.output}")
             return 0
         target = atomic_write_text(cinema_mod.html_player(plan), args.output)
@@ -1861,6 +1874,7 @@ def cmd_cinema(args: argparse.Namespace) -> int:
     args.output = args.output or "cinema.mp4"
     cmd = cinema_mod.render_command(plan, args.output)
     if args.dry_run:
+        _check_output_possible(args.output, label="cinema output")
         print(_quote_cmd(cmd)); return 0
     require_tool("ffmpeg")
     _run_media(cmd, args.output,

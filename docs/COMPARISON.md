@@ -28,7 +28,7 @@ reviewable JSON + zero dependencies in the core (optional extras:
 ## Where ReelForge is ahead today
 
 - **Reviewability:** every cut is a number in `edl.json`; every caption
-  is text; The FFmpeg-rendering actions (render, batch, broll render, mix render, tracking render, cinema render, extract-audio) print their exact command with `--dry-run`; other dry-run actions print JSON, a message or the plan (broll scan/plan, tracking plan/detect, cinema plan/player); preview/approval extract frames directly.
+  is text; The FFmpeg-rendering actions (render, batch, broll render, mix render/sfx, tracking render, cinema render, extract-audio) print their exact command with `--dry-run`; other dry-run actions print JSON, a message or the plan (broll scan/plan, tracking plan/detect, cinema plan/player); preview/approval extract frames directly.
 - **Caption sync after cuts** is a tested invariant, not a hope.
 - **Desktop-first:** Claude Code + Codex, Windows/Mac setup, PATH guidance,
   CI on `windows-latest`, `macos-latest` and `ubuntu-latest`, paths with spaces/accents treated as normal.
@@ -58,7 +58,7 @@ The roadmap in [ROADMAP.md](ROADMAP.md) and the brainstorm in
 one tested feature at a time.
 
 
-## Studio update (v1.0, 2026-12-16; current v6.4.39)
+## Studio update (v1.0, 2026-12-16; current v6.4.40)
 
 ReelForge ships a studio storyboard planner, kinetic typography, ASS
 motion graphics, a license-aware B-roll engine, a consent-first

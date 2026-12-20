@@ -253,10 +253,23 @@ def crop_path(detections: list[dict[str, float]], *, source_width: int,
     crop_h = max(2, crop_h - crop_h % 2)
     crop_w = min(crop_w, source_width - source_width % 2 or 2)
     crop_h = min(crop_h, source_height - source_height % 2 or 2)
-    if not detections:
+    if detections is None or isinstance(detections, (str, bytes, dict)) \
+            or not hasattr(detections, "__iter__"):
+        raise TypeError(
+            "detections must be a list/iterable of detection objects, "
+            f"got {type(detections).__name__}: {detections!r}"[:160])
+    # Collect with the cap DURING iteration: sorted() on a huge or
+    # infinite generator materialized everything before smooth_path
+    # ever saw its 200k cap (hang/OOM instead of a named error).
+    collected = []
+    for det in detections:
+        collected.append(det)
+        if len(collected) > 200_000:
+            raise ValueError("too many detections: >200000 (cap 200000)")
+    if not collected:
         raise ValueError("crop_path needs at least one detection")
     ordered = sorted(
-        detections,
+        collected,
         key=lambda d: _validate_detection(d, duration=duration)["t"])
     keyframes = []
     for point in smooth_path(ordered, duration=duration):

@@ -40,7 +40,7 @@ anything.
    face. Extract preview frames and look at them before final render.
 6. Prefer `--dry-run` to show the exact FFmpeg command when the user
    asks how a render works. Only the FFmpeg-rendering actions print
-   that command: render, batch, broll render, mix render, tracking
+   that command: render, batch, broll render, mix render/sfx, tracking
    render, cinema render, extract-audio. Other dry-run actions print
    JSON, a message or the plan (broll scan/plan, tracking
    plan/detect, cinema plan/player); preview/approval extract frames
@@ -93,7 +93,7 @@ First interaction: install first, then offer the companion ecosystem (`reelforge
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code==6.4.39` (pinned to match the
+  marketplace, or `pip install reelforge-claude-code==6.4.40` (pinned to match the
   plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;

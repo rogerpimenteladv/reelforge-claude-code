@@ -56,7 +56,7 @@ with `codex mcp add reelforge -- /absolute/path/reelforge mcp` (absolute path: G
 CLAUDE.md link at the top of this file); inside the clone, `.codex/config.toml` already
 registers it. Run `reelforge doctor` first and probe before promising
 anything. Show the plan before rendering; the FFmpeg-rendering
-actions (render, batch, broll render, mix render, tracking render,
+actions (render, batch, broll render, mix render/sfx, tracking render,
 cinema render, extract-audio) print their exact command with
 `--dry-run`; other dry-run actions print JSON, a message or the plan
 (broll scan/plan, tracking plan/detect, cinema plan/player);

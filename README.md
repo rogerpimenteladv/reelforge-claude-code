@@ -198,7 +198,7 @@ not like, you edit one number and re-render. That is the whole point:
   export. Captions are remapped onto the edited timeline, so they stay
   in sync after cuts.
 - **Platform presets** — Reels, TikTok and Shorts (1080×1920), YouTube
-  (1920×1080), square and portrait, with cover / contain / blur-fill
+  (1920×1080), square and portrait, with cover / contain / blur
   framing.
 - **Bounded renders** — every FFmpeg render runs under a timeout
   (default 6 hours; `--render-timeout SECONDS` on the ten commands
@@ -291,7 +291,7 @@ not like, you edit one number and re-render. That is the whole point:
 - **Interactive dashboard** — pipeline map, caption simulator, command
   builder and searchable prompt bank on GitHub Pages.
 - **Zero dependencies in the core** (optional extras: `[transcribe]`, `[tracking]`) — standard library only; FFmpeg does the
-  heavy lifting. The FFmpeg-rendering actions (render, batch, broll render, mix render, tracking render, cinema render, extract-audio) print their exact command with `--dry-run`; other dry-run actions print JSON, a message or the plan (broll scan/plan, tracking plan/detect, cinema plan/player); preview/approval extract frames directly.
+  heavy lifting. The FFmpeg-rendering actions (render, batch, broll render, mix render/sfx, tracking render, cinema render, extract-audio) print their exact command with `--dry-run`; other dry-run actions print JSON, a message or the plan (broll scan/plan, tracking plan/detect, cinema plan/player); preview/approval extract frames directly.
 
 ## Quick start (Windows)
 
@@ -397,7 +397,7 @@ tests/                Unit tests (PYTHONPATH=src python -m unittest discover -s 
 
 ## Honest status
 
-ReelForge is at **v6.4.39**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1007 unit tests passing.
+ReelForge is at **v6.4.40**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1036 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

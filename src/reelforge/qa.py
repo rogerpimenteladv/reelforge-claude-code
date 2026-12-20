@@ -130,7 +130,8 @@ def self_check(*, edl: dict[str, Any] | None = None,
                            "proof-number", "risk", "question",
                            "kinetic", "motion", "three_d", "3d"}
             for s in scenes:
-                if s.get("job") not in _KNOWN_JOBS:
+                if not isinstance(s.get("job"), str) \
+                        or s.get("job") not in _KNOWN_JOBS:
                     raise ValueError(
                         f"studio scene job must be one of "
                         f"{sorted(_KNOWN_JOBS)}: {s.get('job')!r}")
@@ -277,7 +278,11 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
     clean = lambda text: re.sub(r"[\r\n]+", " ", strip_c0(str(text)))
     lines = [f"TITLE: {clean(title)}", "FCM: NON-DROP FRAME", ""]
     for segment in edl.get("segments", []):
-        if _tc(segment["start"]) == _tc(segment["end"]):
+        if _tc(segment["start"]) == _tc(segment["end"]) \
+                or _tc(segment["timeline_start"]) \
+                == _tc(segment["timeline_end"]):
+            # A sub-frame segment can pass the source pair yet
+            # quantize to record in == out (zero-duration event).
             raise ValueError(
                 "CMX3600 segment shorter than one frame at 30fps: "
                 f"{segment['start']}-{segment['end']}s")

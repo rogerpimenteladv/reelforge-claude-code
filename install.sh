@@ -68,9 +68,13 @@ else
   # (VIRTUAL_ENV unset) used to win over a brew python3.11 and end
   # INCOMPLETE. Venv candidates are only a last resort.
   PY_FALLBACK=""
-  for cand in python3.12 python3.11 python3; do
+  for cand in python3.12 python3.11 python3.13 python3.14 python3; do
     if command -v "$cand" >/dev/null && env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-      if env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)' 2>/dev/null; then
+      # Permanent = neither venv nor Conda: a Conda python has
+      # sys.prefix == sys.base_prefix yet lives in a deletable
+      # environment (conda-meta under the prefix, or the prefix is
+      # the active $CONDA_PREFIX), so it is only a last resort.
+      if env -u PYTHONHOME -u PYTHONPATH "$cand" -c 'import os, sys; conda = os.path.isdir(os.path.join(sys.prefix, "conda-meta")) or (os.environ.get("CONDA_PREFIX") and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ["CONDA_PREFIX"]))); raise SystemExit(0 if sys.prefix == sys.base_prefix and not conda else 1)' 2>/dev/null; then
         PY="$cand"; break
       elif [ -z "$PY_FALLBACK" ]; then
         PY_FALLBACK="$cand"
@@ -90,6 +94,17 @@ elif [ -n "$PY" ] && env -u PYTHONHOME -u PYTHONPATH "$PY" -c 'import sys; raise
   echo "WARNING: $PY is inside a virtualenv (VIRTUAL_ENV is not set). ReelForge"
   echo "will install into that venv and its bin/ will NOT be persisted to"
   echo "your shell profile; rerun with a non-venv Python for a permanent user install."
+  VENV_INSTALL=1
+elif [ -n "$PY" ] && env -u PYTHONHOME -u PYTHONPATH "$PY" -c 'import os, sys; conda = os.path.isdir(os.path.join(sys.prefix, "conda-meta")) or (os.environ.get("CONDA_PREFIX") and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ["CONDA_PREFIX"]))); raise SystemExit(0 if conda else 1)' 2>/dev/null; then
+  # Conda is not a permanent Python either: the environment can be
+  # deleted/recreated, so treat it exactly like a venv (no persisted
+  # PATH, INCOMPLETE) instead of persisting a ghost profile entry.
+  IN_VENV=1
+  echo "WARNING: $PY is a Conda Python (conda-meta under its prefix, or the"
+  echo "active CONDA_PREFIX). ReelForge will install into that Conda"
+  echo "environment and its bin/ will NOT be persisted to your shell"
+  echo "profile; run 'conda deactivate' (outside any Conda environment)"
+  echo "and rerun for a permanent user install."
   VENV_INSTALL=1
 fi
 INCOMPLETE=""
@@ -123,7 +138,7 @@ ffmpeg_ok() {
 }
 
 if [ -n "${VENV_INSTALL:-}" ]; then
-  note_incomplete "Installed into a venv: PATH was not persisted, so plain 'reelforge' will not resolve in new terminals/apps and the absolute MCP registration points inside a deletable venv. Deactivate and rerun for a permanent user install."
+  note_incomplete "Installed into a venv: PATH was not persisted, so plain 'reelforge' will not resolve in new terminals/apps and the absolute MCP registration points inside a deletable venv. Deactivate (or 'conda deactivate', outside any Conda environment) and rerun for a permanent user install."
 fi
 if ! ffmpeg_ok; then
   need_brew "FFmpeg (ffmpeg + ffprobe)"
@@ -185,7 +200,7 @@ if [ -n "$IN_VENV" ]; then PIP_BREAK=""; else PIP_BREAK="--break-system-packages
 for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
-    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g')"
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     echo "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun."
   fi
 done
@@ -198,7 +213,7 @@ show_pip_config() {
     && PIP_CONFIG_PROBE_OK=1 || PIP_CONFIG_PROBE_OK=0
   if [ -n "$PIP_CONFIG_LIST" ]; then
     echo "WARNING: pip config file settings are in effect for $PY:"
-    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g'
+    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
     echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
   fi
 }
@@ -258,10 +273,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.39"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.40"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.39 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.40 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -272,15 +287,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   echo "WARNING: reelforge-claude-code[transcribe] could not be installed on this Python."
   echo "Installing the core package instead: editing/rendering works, but transcription"
   echo "(faster-whisper) will be UNAVAILABLE until you install the extra on Python 3.11-3.12:"
-  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.39\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
+  echo "  python3.12 -m pip install --break-system-packages \"reelforge-claude-code[transcribe]==6.4.40\"  (Python 3.11-3.12; --break-system-packages is required on Homebrew Python, PEP 668; if python3.12 is missing, rerun this installer instead)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.39"; then
+  if pip_install "reelforge-claude-code==6.4.40"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.39 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.40 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.39"
+    pip_fail_incomplete "reelforge-claude-code==6.4.40"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -292,7 +307,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.39"
+PIN = "6.4.40"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -323,11 +338,32 @@ else:
 # the same profile as the scripts dir below whenever the exact line
 # is absent -- shellenv prepends, which fixes precedence -- or say so
 # via note_incomplete.
-BREW_PERSIST=""
-if [ -n "$BREW" ] && [ -n "$BREW_BIN" ]; then
-  BREW_PERSIST=1
+# A ':' or newline inside the scripts dir / brew prefix cannot be a
+# PATH entry (':' is the separator, a newline breaks the profile
+# line): persisting it would write a broken export. Refuse to
+# persist, say so via INCOMPLETE, and give the manual instruction.
+SCRIPTS_PATH_OK=1
+case "$SCRIPTS" in
+  *:*|*"
+"*) SCRIPTS_PATH_OK="" ;;
+esac
+if [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ] && [ -z "$SCRIPTS_PATH_OK" ]; then
+  echo "WARNING: the scripts dir '$SCRIPTS' contains ':' or a newline, so it cannot be persisted as a PATH entry; PATH was NOT persisted."
+  note_incomplete "PATH was not persisted: the scripts dir '$SCRIPTS' contains ':' or a newline, which breaks PATH entries. Manually reinstall Python/ReelForge under a path without ':' or newline (or always invoke the absolute path '$SCRIPTS/reelforge'); plain 'reelforge' will not resolve in new terminals/apps until then."
 fi
-if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ]; }; }; then
+BREW_PATH_OK=1
+case "$BREW_BIN" in
+  *:*|*"
+"*) BREW_PATH_OK="" ;;
+esac
+BREW_PERSIST=""
+if [ -n "$BREW" ] && [ -n "$BREW_BIN" ] && [ -n "$BREW_PATH_OK" ]; then
+  BREW_PERSIST=1
+elif [ -n "$BREW" ] && [ -n "$BREW_BIN" ]; then
+  echo "WARNING: the Homebrew prefix '$BREW_BIN' contains ':' or a newline, so it cannot be persisted as a PATH entry; Homebrew PATH was NOT persisted."
+  note_incomplete "Homebrew prefix '$BREW_BIN' was not persisted: it contains ':' or a newline, which breaks PATH entries. Manually move/reinstall Homebrew under a path without ':' or newline, or add its tools to PATH by another means, or brew-installed ffmpeg/ffprobe will not resolve in new terminals."
+fi
+if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ] && [ -n "$SCRIPTS_PATH_OK" ]; }; }; then
   # $SHELL is the login shell even under curl|bash. Writing only
   # ~/.zprofile silently failed bash/fish users: success printed,
   # 'reelforge' unresolved in their new terminals.
@@ -363,7 +399,7 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
       esac ;;
     *) PROFILE=""; PROFILE_NAME="" ;;
   esac
-  if [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ]; then
+  if [ -n "$SCRIPTS" ] && [ -z "$IN_VENV" ] && [ -n "$SCRIPTS_PATH_OK" ]; then
     if [ "$LOGIN_SHELL" = "fish" ]; then
       # fish single quotes escape only \' and \\ (POSIX '\'' is wrong).
       ESCAPED=$(printf '%s' "$SCRIPTS" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
@@ -393,7 +429,7 @@ if [ -n "$HOME" ] && { [ -n "$BREW_PERSIST" ] || { [ -n "$SCRIPTS" ] && [ -z "$I
         note_incomplete "PATH was not persisted to $PROFILE_NAME; add the export line above manually or plain 'reelforge' will not resolve in new terminals/apps."
       fi
     fi
-  elif [ -z "$SCRIPTS" ] && [ -z "$IN_VENV" ]; then
+  elif [ -z "$SCRIPTS" ] && [ -z "$IN_VENV" ] && [ -n "$SCRIPTS_PATH_OK" ]; then
     echo "WARNING: scripts dir could not be determined; PATH was not persisted to your shell profile."
     note_incomplete "PATH was not persisted to your shell profile (scripts dir unknown); plain 'reelforge' may not resolve in new terminals/apps."
   fi
@@ -526,7 +562,7 @@ PYEOF2
       note_incomplete "Profile line order in $PROFILE_NAME could not be repaired; move the current ReelForge scripts export to the end of the profile manually (after the Homebrew shellenv line and any older scripts export) or a stale reelforge may win in new terminals."
     fi
   fi
-elif [ -z "$IN_VENV" ]; then
+elif [ -z "$IN_VENV" ] && [ -n "$SCRIPTS_PATH_OK" ]; then
   echo "WARNING: HOME or scripts dir could not be determined; PATH was not persisted to your shell profile."
   note_incomplete "PATH was not persisted to your shell profile (HOME/scripts unknown); plain 'reelforge' may not resolve in new terminals/apps."
 fi
@@ -535,6 +571,9 @@ if [ -n "$BREW_PERSIST" ] && [ -z "$HOME" ]; then
 fi
 # Session PATH: PREPEND segment-exact (also for a venv install, whose
 # bin/ is not persisted) so an older reelforge cannot shadow this one.
+# Skipped when the scripts dir contains ':'/newline: it cannot be a
+# PATH entry at all (INCOMPLETE above, exit 2 at the end).
+if [ -n "$SCRIPTS_PATH_OK" ]; then
 case ":$PATH:" in
   *":$SCRIPTS:"*)
     PATH="$SCRIPTS:$(printf '%s' "$PATH" | awk -v RS=: -v ORS=: -v drop="$SCRIPTS" '$0 != drop && $0 != ""' | sed 's/:$//')"
@@ -573,16 +612,17 @@ if [ "$RESOLVED" != "$EXPECTED" ]; then
   echo "export PATH=\"$SCRIPTS:\$PATH\" (then reopen the app) and rerun the installer."
   exit 1
 fi
+fi
 INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || {
   echo "ERROR: $EXPECTED --version failed; the installed CLI does not run."
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.39" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.39 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.39; rerun the installer once 6.4.39 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.40" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.40 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.40; rerun the installer once 6.4.40 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.39)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.40)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

@@ -80,7 +80,7 @@ $__reelforgeInstaller = {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
-                    $shown = $value -replace '://\S*@([^\s/]*)', '://***@$1'
+                    $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
                     Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                     Write-Host "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
                 }
@@ -105,7 +105,7 @@ $__reelforgeInstaller = {
             $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
             if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
                 Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-                foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://\S*@([^\s/]*)', '://***@$1')) -ForegroundColor Yellow }
+                foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***')) -ForegroundColor Yellow }
                 Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
             } else { $cfg = @() }
         } catch { $cfg = @() } finally { $ErrorActionPreference = $prev }
@@ -135,26 +135,61 @@ $__reelforgeInstaller = {
             $ErrorActionPreference = $prev
         }
     }
+    function Test-CondaPython($exe) {
+        # A Conda python has sys.prefix == sys.base_prefix yet lives in
+        # a deletable environment: conda-meta under its prefix, or its
+        # prefix is the active $env:CONDA_PREFIX. Probe under Continue
+        # + try/catch and decide only by exit code (PS 5.1 / Stop).
+        $prev = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            & $exe -c "import os,sys; raise SystemExit(0 if (os.path.isdir(os.path.join(sys.prefix,'conda-meta')) or (os.environ.get('CONDA_PREFIX') and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ['CONDA_PREFIX'])))) else 1)" 2>$null
+            return ($LASTEXITCODE -eq 0)
+        } catch {
+            return $false
+        } finally {
+            $ErrorActionPreference = $prev
+        }
+    }
+    function Test-VenvPython($exe) {
+        $prev = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            & $exe -c "import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)" 2>$null
+            return ($LASTEXITCODE -eq 0)
+        } catch {
+            return $false
+        } finally {
+            $ErrorActionPreference = $prev
+        }
+    }
     function Get-RealPython {
         # Prefer the py launcher (works even when python is not on PATH),
         # then every python on PATH; require 3.11+ by execution.
+        # Prefer a permanent Python over a venv/Conda one (that install
+        # ends INCOMPLETE, PATH not persisted); venv/Conda is a last
+        # resort, never a reason to skip a permanent interpreter.
+        $venvFallback = $null
         if (Get-Command py -ErrorAction SilentlyContinue) {
             # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer
             # default Python that would force the core-only fallback.
             foreach ($ver in @("-3.12", "-3.11", "-3")) {
                 if (Test-Python "py" @($ver)) {
                     $path = & py $ver -c "import sys; print(sys.executable)"
-                    if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
+                    if ($LASTEXITCODE -eq 0 -and $path) {
+                        $candidate = "$path".Trim()
+                        if (-not (Test-VenvPython $candidate) -and -not (Test-CondaPython $candidate)) {
+                            return $candidate
+                        }
+                        if (-not $venvFallback) { $venvFallback = $candidate }
+                    }
                 }
             }
         }
-        # Prefer a permanent Python over a venv one on PATH (the
-        # venv install ends INCOMPLETE); venv is a last resort.
-        $venvFallback = $null
         foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
             if (Test-Python $cmd.Source @()) {
                 & $cmd.Source -c "import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)" 2>$null
-                if ($LASTEXITCODE -eq 0) { return $cmd.Source }
+                if ($LASTEXITCODE -eq 0 -and -not (Test-CondaPython $cmd.Source)) { return $cmd.Source }
                 if (-not $venvFallback) { $venvFallback = $cmd.Source }
             }
         }
@@ -292,10 +327,15 @@ $__reelforgeInstaller = {
         # (VIRTUAL_ENV unset): pip --user would then be refused inside the
         # venv. Detect it via sys.prefix != sys.base_prefix and treat it
         # exactly like an active venv (no --user, no persisted PATH).
+        # A Conda python (conda-meta / active CONDA_PREFIX) is the same:
+        # its environment is deletable, so never persist its Scripts.
         $venvProbe = (& $python -c "import sys; print('1' if sys.prefix != sys.base_prefix else '0')")
         if ($LASTEXITCODE -eq 0 -and "$venvProbe".Trim() -eq "1") {
             $isVenv = $true
             Write-Host "Detected a venv Python on PATH ($python) without VIRTUAL_ENV: installing into that venv (no --user, not persisted to the user PATH). Deactivate/remove it from PATH and rerun for a permanent user install." -ForegroundColor Yellow
+        } elseif (Test-CondaPython $python) {
+            $isVenv = $true
+            Write-Host "Detected a Conda Python ($python): installing into that Conda environment (no --user, not persisted to the user PATH). Run 'conda deactivate' and rerun outside any Conda environment for a permanent user install." -ForegroundColor Yellow
         }
     }
     if (-not (Test-ToolRuns "ffmpeg" @("-version")) -or
@@ -313,7 +353,7 @@ $__reelforgeInstaller = {
     # extra, and if it cannot install, fall back to the core package with
     # a clear warning instead of aborting the whole install.
     $pyVersion = (& $python -c "import sys; print('{0}.{1}'.format(sys.version_info.major, sys.version_info.minor))").Trim()
-    $pipArgs = @("-m", "pip", "install", "--upgrade")
+    $pipArgs = @("-m", "pip", "install", "--no-input", "--upgrade")
     if (-not $isVenv) { $pipArgs += "--user" }
     # Upgrade pip ONLY when it is absent or older than 23; a working modern
     # pip is left alone. PS 5.1 turns redirected native stderr into a
@@ -378,11 +418,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.39"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.40"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.39 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.40 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -402,9 +442,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.39"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.40"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.39 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.40 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -418,15 +458,28 @@ $__reelforgeInstaller = {
     $__reelforgeSavedPipEnv = Clear-InstallerPipEnv
     # pip --user puts reelforge.exe in the user Scripts folder, which is often
     # NOT on PATH: add it persistently (user scope) and to this session.
+    $scriptsPathPersistable = $true
     if ($isVenv) {
         # Installed into the venv (no --user): its Scripts dir is where
         # reelforge.exe is, and it must NOT be persisted to the user PATH
         # (a deleted venv would leave a phantom entry).
         $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts'))").Trim()
         Write-Host "Installed into the venv ($scripts); not persisting it to the user PATH." -ForegroundColor Yellow
-        $incomplete += "Installed into a venv ($scripts): PATH was not persisted, so plain 'reelforge' will not resolve in new terminals/apps and the absolute MCP registration points inside a deletable venv. Deactivate and rerun for a permanent user install."
+        $incomplete += "Installed into a venv ($scripts): PATH was not persisted, so plain 'reelforge' will not resolve in new terminals/apps and the absolute MCP registration points inside a deletable venv. Deactivate (or 'conda deactivate', outside any Conda environment) and rerun for a permanent user install."
     } else {
         $scripts = (& $python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))").Trim()
+        # A ';' or newline in the scripts dir cannot be a PATH entry
+        # (';' is the separator), and a literal %VAR% would be expanded
+        # by the ExpandString registry kind into a different path:
+        # persisting any of those writes a broken PATH. Refuse to
+        # persist, report INCOMPLETE with the manual instruction, and
+        # never declare success for plain 'reelforge'.
+        if ($scripts -match '[;\r\n]' -or $scripts -match '%[^%\r\n;]+%') {
+            $scriptsPathPersistable = $false
+            Write-Host "WARNING: the scripts dir '$scripts' contains ';', a newline or a literal %VAR%, so it cannot be persisted as a user PATH entry; PATH was NOT persisted." -ForegroundColor Yellow
+            $incomplete += "PATH was not persisted: the scripts dir '$scripts' contains ';', a newline or a literal %VAR%, which breaks PATH entries (the ExpandString registry value would expand %VAR%). Manually reinstall Python/ReelForge under a path without ';', newline or %VAR% (or always invoke the absolute path '$scripts\reelforge.exe'); plain 'reelforge' will not resolve in new terminals/apps until then."
+        }
+        if ($scriptsPathPersistable) {
         # Read the RAW registry value: GetEnvironmentVariable returns it
         # expanded, and writing that back would freeze %USERPROFILE%-style
         # entries into absolute paths.
@@ -507,10 +560,19 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
                 }
             }
         }
+        }
+    }
+    # The venv Scripts dir gets the same separator check for the
+    # session PATH below (it is never persisted, but prepending a
+    # ';'-containing dir would corrupt this session's PATH too).
+    if ($isVenv -and ($scripts -match '[;\r\n]' -or $scripts -match '%[^%\r\n;]+%')) {
+        $scriptsPathPersistable = $false
     }
     $normSeg = { param($e) $e.Trim().TrimEnd("\").ToLower() }
-    $restSessionPath = @($env:Path -split ";" | Where-Object { $_ -and (& $normSeg $_) -ne (& $normSeg $scripts) })
-    $env:Path = (@($scripts) + $restSessionPath) -join ";"
+    if ($scriptsPathPersistable) {
+        $restSessionPath = @($env:Path -split ";" | Where-Object { $_ -and (& $normSeg $_) -ne (& $normSeg $scripts) })
+        $env:Path = (@($scripts) + $restSessionPath) -join ";"
+    }
     # A pip config target/prefix/root redirects where pip installs, so
     # the exe never lands in $scripts: when pip config was reported
     # above, name that as the likely cause instead of only accusing an
@@ -523,22 +585,24 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     } elseif ($pipConfigLines.Count -gt 0) {
         $pipConfigHint = " Note: pip config settings were reported above; check them for a target/prefix/root entry (pip config list), which would make pip install into that location instead of $scripts, before blaming PATH shadowing."
     }
-    $resolvedCmd = Get-Command reelforge -ErrorAction SilentlyContinue
-    if (-not $resolvedCmd) {
-        throw "reelforge was installed to $scripts but does not resolve on PATH.$pipConfigHint Open a new PowerShell and run: reelforge doctor"
-    }
     $expectedExe = Join-Path $scripts "reelforge.exe"
-    if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
-        throw "reelforge resolves to $($resolvedCmd.Source), not the just-installed $expectedExe - an older install may be shadowing it on PATH.$pipConfigHint Remove/reorder that entry, open a new PowerShell, and rerun the installer."
+    if ($scriptsPathPersistable) {
+        $resolvedCmd = Get-Command reelforge -ErrorAction SilentlyContinue
+        if (-not $resolvedCmd) {
+            throw "reelforge was installed to $scripts but does not resolve on PATH.$pipConfigHint Open a new PowerShell and run: reelforge doctor"
+        }
+        if ((& $normSeg $resolvedCmd.Source) -ne (& $normSeg $expectedExe)) {
+            throw "reelforge resolves to $($resolvedCmd.Source), not the just-installed $expectedExe - an older install may be shadowing it on PATH.$pipConfigHint Remove/reorder that entry, open a new PowerShell, and rerun the installer."
+        }
     }
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.39") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.39 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.39; rerun the installer once 6.4.39 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.40") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.40 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.40; rerun the installer once 6.4.40 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.39)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.40)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

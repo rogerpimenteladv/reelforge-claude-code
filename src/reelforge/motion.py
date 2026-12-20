@@ -40,12 +40,15 @@ def _require_text(value: object, label: str) -> str:
 
 
 def _fit_or_break(text: str, base: int, avail: float,
-                  factor: float = 0.62) -> tuple[str, int]:
-    """Fit one line; hard-break with \\N when even fs18 overflows
-    (the _fit_fs floor otherwise spills off the plate/canvas)."""
+                  factor: float = 0.62) -> tuple[list[str], int]:
+    """Fit one line; hard-break into raw lines when even fs18
+    overflows (the _fit_fs floor otherwise spills off the plate).
+    Returns RAW lines: callers escape each and join with \\N, so a
+    literal backslash-N in user text stays inert instead of being
+    mistaken for the break separator."""
     fs = _fit_fs(text, base, avail, factor=factor)
     if _text_units(text, factor) * fs <= avail:
-        return text, fs
+        return [text], fs
     capacity = max(factor, avail / 18)
     chunks, chunk, chunk_units = [], "", 0.0
     for ch in text:
@@ -56,7 +59,7 @@ def _fit_or_break(text: str, base: int, avail: float,
         chunk += ch
         chunk_units += ch_units
     chunks.append(chunk)
-    return "\\N".join(chunks), 18
+    return chunks, 18
 
 
 def _one_line(text: str, *, strip: bool = True) -> str:
@@ -172,13 +175,13 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     name_disp, name_fs = _fit_or_break(name.upper(), 64, text_avail)
     lines.append(_event(3, start, end, "Motion",
                         rf"{{\an7\move({x+40-slide},{y+18},{x+40},{y+18},0,{_anim})\fad({_fade},{_fade})\fs{name_fs}}}"
-                        + "\\N".join(_esc(p) for p in name_disp.split("\\N"))))
+                        + "\\N".join(_esc(p) for p in name_disp)))
     if role:
         role_disp, role_fs = _fit_or_break(role, 38, text_avail,
                                            factor=0.55)
         lines.append(_event(3, start, end, "MotionSmall",
                             rf"{{\an7\move({x+40-slide},{y+92},{x+40},{y+92},0,{_anim})\fad({_fade},{_fade})\c{GOLD}\fs{role_fs}}}"
-                            + "\\N".join(_esc(p) for p in role_disp.split("\\N"))))
+                            + "\\N".join(_esc(p) for p in role_disp)))
     return "\n".join(lines) + "\n"
 
 
@@ -223,7 +226,7 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
                                          width - 80, factor=0.55)
     lines.append(_event(4, start, start + duration + 1.2, "MotionSmall",
                         rf"{{\an5\pos({cx},{cy + 105})\fad(300,300)\fs{label_fs}}}"
-                        + "\\N".join(_esc(p) for p in label_disp.split("\\N"))))
+                        + "\\N".join(_esc(p) for p in label_disp)))
     return "\n".join(lines) + "\n"
 
 
@@ -278,7 +281,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
                                          width - left - 40)
     lines.append(_event(4, start, start + duration, "Motion",
                         rf"{{\an7\pos({left},{max(0, top - 110)})\fad(250,250)\c{GOLD}\fs{title_fs}}}"
-                        + "\\N".join(_esc(p) for p in title_disp.split("\\N"))))
+                        + "\\N".join(_esc(p) for p in title_disp)))
     for i, (label, value) in enumerate(items):
         y = top + i * row_h
         bar_w = int(chart_w * abs(value) / max_value)
@@ -294,7 +297,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
         # right edge. _fit_or_break hard-breaks instead.
         row_disp, row_fs = _fit_or_break(row_text, 38, width - left - 40,
                                          factor=0.55)
-        row_lines = row_disp.count("\\N") + 1
+        row_lines = len(row_disp)
         row_y = y + 50
         if row_lines > 1:
             # Keep the broken lines inside this row when they fit:
@@ -304,8 +307,7 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
             row_y = max(y + 46, min(row_y, y + row_h - text_h))
         lines.append(_event(4, start, start + duration, "MotionSmall",
                             rf"{{\an7\pos({left},{row_y})\fad({delay + 200},250)\fs{row_fs}}}"
-                            + "\\N".join(_esc(p)
-                                         for p in row_disp.split("\\N"))))
+                            + "\\N".join(_esc(p) for p in row_disp)))
     return "\n".join(lines) + "\n"
 
 
@@ -332,22 +334,34 @@ def callout_ass(text: str, *, x: float = 0.72, y: float = 0.34, start: float = 0
                 rf"\pos({cx},{cy})\fad({i * 180},300)}}"
                 + _circle_path(radius))
         lines.append(_event(3, start, start + duration, "Motion", ring))
-    from .core import _wrap_ass_lines
-    callout_text = _wrap_ass_lines(
-        text.upper(), max_chars=28, max_lines=3, label="callout text")
+    # Word-wrap the RAW text (max 28 chars/line, 3 lines), then
+    # hard-break raw lines that cannot fit even at fs18, and only
+    # then escape: slicing already-escaped text could split a
+    # \{ escape and leave a raw "{" opening an override block.
+    raw_lines, current = [], ""
+    for word in strip_c0(text.upper()).split():
+        if len(current) + len(word) + 1 > 28 and current:
+            raw_lines.append(current)
+            current = word
+        else:
+            current = f"{current} {word}".strip()
+    if current:
+        raw_lines.append(current)
+    if len(raw_lines) > 3:
+        raise ValueError(
+            f"callout text wraps to {len(raw_lines)} lines (max 3 "
+            "fit the canvas); shorten it instead of rendering "
+            "off-canvas text")
     # Longest wrapped line drives the fit; shrink to usable width,
     # then CLAMP the label centre inside the canvas: at x=0/1 or y
     # near the bottom a label centred on the anchor rendered half
     # off-canvas / inside the platform UI zone.
     avail = max(40.0, width - 40)
-    # Hard-break lines that cannot fit even at fs18 (one 80-char
-    # word wrapped to a single line wider than a 360px canvas).
     _cap = max(1, int(avail / (18 * 0.55)))
-    callout_text = "\\N".join(
-        line[i:i + _cap]
-        for line in callout_text.split("\\N")
-        for i in range(0, len(line), _cap))
-    longest_line = max(callout_text.split("\\N"),
+    raw_lines = [line[i:i + _cap] for line in raw_lines
+                 for i in range(0, len(line), _cap)]
+    callout_text = "\\N".join(_esc(line) for line in raw_lines)
+    longest_line = max(raw_lines,
                        key=lambda line: _text_units(line, 0.55))
     callout_fs = _fit_fs(longest_line, 38, avail, factor=0.55)
     label_w = _text_units(longest_line, 0.55) * callout_fs

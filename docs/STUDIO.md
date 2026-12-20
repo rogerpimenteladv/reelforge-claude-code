@@ -20,7 +20,7 @@ before a single frame is rendered.
 | Prompt OS | `reelforge prompts list\|show\|search`, `reelforge prompts-export` | 100 briefs in 17 categories |
 | Cinema | `reelforge cinema templates\|plan\|player\|render` | 52 product-film templates; easing/camera live in the plan/player metadata — the FFmpeg render is an animated gradient + kinetic title per scene |
 | Tracking + retakes | `reelforge tracking detect\|plan\|render`, `reelforge retakes` | auto-reframe crop path; repeated takes removed from the EDL |
-| Music/SFX mix | `reelforge mix render` | sidechain ducking, synthesized SFX, -14 LUFS |
+| Music/SFX mix | `reelforge mix render\|sfx` | sidechain ducking, synthesized SFX, -14 LUFS |
 | Styles | `reelforge styles`, `render --style` | 24 style recipes; `render --style` applies the color grade only — caption style, punch-in cadence and music/SFX density are listed by `reelforge styles` and applied in the captions/plan/mix steps, not by `render --style` |
 | QA + delivery | `reelforge approval`, `reelforge qa`, `reelforge cover`, `reelforge seo`, `reelforge export` | approval sheet, self-check, cover, SEO pack, CMX3600/FCPXML |
 | Ecosystem + MCP | `reelforge ecosystem catalog`, `reelforge mcp` | 13 companion repos (consent-gated), 9 MCP tools |

@@ -46,26 +46,53 @@ function Test-PythonExe($exe, $prefixArgs) {
         return ($LASTEXITCODE -eq 0)
     } catch { return $false } finally { $ErrorActionPreference = $prev }
 }
+function Test-CondaPython($exe) {
+    # A Conda python has sys.prefix == sys.base_prefix yet lives in a
+    # deletable environment: conda-meta under its prefix, or its
+    # prefix is the active $env:CONDA_PREFIX. Probe under Continue
+    # and decide only by exit code (PS 5.1 / Stop).
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $exe -c "import os,sys; raise SystemExit(0 if (os.path.isdir(os.path.join(sys.prefix,'conda-meta')) or (os.environ.get('CONDA_PREFIX') and os.path.normcase(os.path.abspath(sys.prefix)) == os.path.normcase(os.path.abspath(os.environ['CONDA_PREFIX'])))) else 1)" 2>$null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false } finally { $ErrorActionPreference = $prev }
+}
+function Test-VenvPython($exe) {
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $exe -c "import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)" 2>$null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false } finally { $ErrorActionPreference = $prev }
+}
 function Get-RealPython {
     # Validate by executing (real Store Python passes, the stub does not).
     # Prefer the py launcher: it finds Python even without PATH entries.
+    # Prefer a non-venv, non-Conda base: the .venv must be created
+    # from a real base interpreter, not one inside a deletable
+    # venv/Conda environment (last resort only, warned about below).
+    $venvFallback = $null
     if (Get-Command py -ErrorAction SilentlyContinue) {
         # Prefer 3.12/3.11 (the [transcribe] wheel range) over a newer
         # default Python that would force the core-only fallback.
         foreach ($ver in @("-3.12", "-3.11", "-3")) {
             if (Test-PythonExe "py" @($ver)) {
                 $path = & py $ver -c "import sys; print(sys.executable)"
-                if ($LASTEXITCODE -eq 0 -and $path) { return $path.Trim() }
+                if ($LASTEXITCODE -eq 0 -and $path) {
+                    $candidate = "$path".Trim()
+                    if (-not (Test-VenvPython $candidate) -and -not (Test-CondaPython $candidate)) {
+                        return $candidate
+                    }
+                    if (-not $venvFallback) { $venvFallback = $candidate }
+                }
             }
         }
     }
-    # Prefer a permanent Python over a venv one on PATH: the .venv
-    # must be created from a real base interpreter.
-    $venvFallback = $null
     foreach ($cmd in @(Get-Command python -All -ErrorAction SilentlyContinue)) {
         if (Test-PythonExe $cmd.Source @()) {
             & $cmd.Source -c "import sys; raise SystemExit(0 if sys.prefix == sys.base_prefix else 1)" 2>$null
-            if ($LASTEXITCODE -eq 0) { return $cmd.Source }
+            if ($LASTEXITCODE -eq 0 -and -not (Test-CondaPython $cmd.Source)) { return $cmd.Source }
             if (-not $venvFallback) { $venvFallback = $cmd.Source }
         }
     }
@@ -230,6 +257,32 @@ function Test-ToolRuns($name, $versionArgs) {
         return $false
     } finally { $ErrorActionPreference = $prev }
 }
+function Test-PlainReelforge($expectedVersion) {
+    # Plugin commands call plain 'reelforge': existence on PATH is
+    # not enough -- a broken shim or a stale install from another
+    # version must not read as green. Execute 'reelforge --version'
+    # (Continue + try/catch, exit code decides) and compare with
+    # this clone's version. Returns Ok/Status/Version/Source.
+    $cmd = Get-Command reelforge -ErrorAction SilentlyContinue
+    if (-not $cmd) {
+        return [pscustomobject]@{ Ok = $false; Status = "missing"; Version = $null; Source = $null }
+    }
+    $prev = $ErrorActionPreference
+    $out = $null; $code = 1
+    try {
+        $ErrorActionPreference = "Continue"
+        $out = & $cmd.Source --version 2>$null
+        $code = $LASTEXITCODE
+    } catch { $code = 1 } finally { $ErrorActionPreference = $prev }
+    $version = if ($out) { "$out".Trim() } else { $null }
+    if ($code -ne 0 -or -not $version) {
+        return [pscustomobject]@{ Ok = $false; Status = "broken"; Version = $version; Source = $cmd.Source }
+    }
+    if ($expectedVersion -and $version -ne $expectedVersion) {
+        return [pscustomobject]@{ Ok = $false; Status = "stale"; Version = $version; Source = $cmd.Source }
+    }
+    return [pscustomobject]@{ Ok = $true; Status = "ok"; Version = $version; Source = $cmd.Source }
+}
 function Test-Tool {
     param([string]$Name)
     if ($Name -eq "python") {
@@ -237,6 +290,10 @@ function Test-Tool {
         if ($real) {
             $ver = Get-PythonVersion $real
             Write-Host "[ok]      python $ver -> $real" -ForegroundColor Green
+            if (Test-CondaPython $real) {
+                Write-Host "          WARNING: that Python is a Conda Python (conda-meta / CONDA_PREFIX); a .venv" -ForegroundColor Yellow
+                Write-Host "          created from it depends on that Conda environment. Prefer a non-Conda Python 3.12/3.11." -ForegroundColor Yellow
+            }
             if ($ver -and [version]$ver -gt [version]"3.12") {
                 Write-Host "          WARNING: Python $ver is newer than 3.12; the .venv will use it and the" -ForegroundColor Yellow
                 Write-Host "          [transcribe] extra (faster-whisper wheels) may not install. Prefer 3.12/3.11." -ForegroundColor Yellow
@@ -269,7 +326,7 @@ function Show-CustomPipIndexWarning {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
-                $shown = $value -replace '://\S*@([^\s/]*)', '://***@$1'
+                $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                 Write-Host "pip will use that index/config instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
             }
@@ -291,7 +348,7 @@ function Show-PipConfigFileWarning($pythonExe) {
         $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
         if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
             Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-            foreach ($line in $cfg) { Write-Host ("  " + ($line -replace '://\S*@([^\s/]*)', '://***@$1')) -ForegroundColor Yellow }
+            foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***')) -ForegroundColor Yellow }
             Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
         }
     } catch { } finally { $ErrorActionPreference = $prev }
@@ -343,13 +400,13 @@ if (-not $Install) {
     # Not false-green: the .venv CLI must match this clone's version and
     # pass doctor (encoders/filters), not merely exist and run --version.
     $versionOk = $false; $doctorOk = $false; $transcribeOk = $false
+    $pyproject = Join-Path $RepoRoot "pyproject.toml"
+    $cloneVersion = $null
+    if (Test-Path $pyproject) {
+        $m = Select-String -Path $pyproject -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+        if ($m) { $cloneVersion = $m.Matches[0].Groups[1].Value }
+    }
     if ($hasReelforge) {
-        $pyproject = Join-Path $RepoRoot "pyproject.toml"
-        $cloneVersion = $null
-        if (Test-Path $pyproject) {
-            $m = Select-String -Path $pyproject -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
-            if ($m) { $cloneVersion = $m.Matches[0].Groups[1].Value }
-        }
         $versionOk = ($cloneVersion -and "$rfVersion".Trim() -eq $cloneVersion)
         if (-not $versionOk) {
             Write-Host "[stale]   reelforge $("$rfVersion".Trim()) in .venv != clone version $cloneVersion; run again with -Install." -ForegroundColor Yellow
@@ -381,10 +438,14 @@ if (-not $Install) {
     }
     # Plugin commands call plain 'reelforge': a green check while it
     # does not resolve on PATH is a false green.
-    $plainCmd = Get-Command reelforge -ErrorAction SilentlyContinue
-    $plainOk = [bool]$plainCmd
-    if (-not $plainOk) {
+    $plain = Test-PlainReelforge $cloneVersion
+    $plainOk = $plain.Ok
+    if ($plain.Status -eq "missing") {
         Write-Host "[missing] plain 'reelforge' does not resolve on PATH (plugin commands call it); add .venv\Scripts to PATH or run install.ps1." -ForegroundColor Yellow
+    } elseif ($plain.Status -eq "broken") {
+        Write-Host "[broken]  plain 'reelforge' -> $($plain.Source) exists but 'reelforge --version' fails (plugin commands call it); fix/remove that shim, add .venv\Scripts to PATH or run install.ps1." -ForegroundColor Yellow
+    } elseif ($plain.Status -eq "stale") {
+        Write-Host "[stale]   plain 'reelforge' -> $($plain.Source) reports $($plain.Version) != clone version $cloneVersion (plugin commands call it); add .venv\Scripts first on PATH or run install.ps1." -ForegroundColor Yellow
     }
     if ($hasPython -and $hasFfmpeg -and $hasFfprobe -and $hasGit -and $hasReelforge -and $versionOk -and $doctorOk -and $transcribeOk -and $plainOk) {
         Write-Host "`nEverything ReelForge needs is installed."
@@ -397,7 +458,7 @@ if (-not $Install) {
         } elseif (-not $versionOk) {
             Write-Host "`nReelForge in .venv is stale (version mismatch above). Run again with -Install to update it."
         } elseif ($doctorOk -and $transcribeOk -and -not $plainOk) {
-            Write-Host "`nReelForge is installed in .venv, but plain 'reelforge' does not resolve on PATH. Add .venv\Scripts to PATH or run install.ps1."
+            Write-Host "`nReelForge is installed in .venv, but plain 'reelforge' is $($plain.Status) on PATH (see above). Add .venv\Scripts first on PATH or run install.ps1."
             Restore-InstallerPipEnv $savedPipEnv
             exit 2
         } elseif ($doctorOk -and -not $transcribeOk) {
@@ -487,6 +548,10 @@ try {
         if (-not $pythonExe) {
             throw "Python 3.11+ was installed but is not on PATH yet. Close and reopen PowerShell, then rerun with -Install."
         }
+        if (Test-CondaPython $pythonExe) {
+            Write-Host "WARNING: creating .venv from a Conda Python ($pythonExe): this .venv depends on that Conda environment and breaks if it is deleted/recreated. Prefer a non-Conda Python 3.12/3.11 (rerun outside any Conda environment)." -ForegroundColor Yellow
+            $incomplete += ".venv was created from a Conda Python ($pythonExe) and depends on that Conda environment; delete .venv and rerun with -Install outside any Conda environment, using a non-Conda Python 3.12/3.11."
+        }
         & $pythonExe -m venv .venv
         Assert-LastExit "python -m venv .venv"
     }
@@ -514,10 +579,10 @@ try {
     # the pip config FILE with the .venv interpreter itself.
     Show-PipConfigFileWarning ".venv\Scripts\python.exe"
     if ($null -ne $pipMajor -and $pipMajor -lt 23) {
-        & ".venv\Scripts\python.exe" -m pip install --upgrade pip
+        & ".venv\Scripts\python.exe" -m pip install --no-input --upgrade pip
         Assert-LastExit "pip upgrade"
     }
-    & ".venv\Scripts\python.exe" -m pip install -e ".[transcribe]"
+    & ".venv\Scripts\python.exe" -m pip install --no-input -e ".[transcribe]"
     $transcribeExit = $LASTEXITCODE
     if ($transcribeExit -eq 0) {
         $prevEAP = $ErrorActionPreference
@@ -535,7 +600,7 @@ try {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra installs (Python 3.11-3.12)." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed in .venv; core package only."
-        & ".venv\Scripts\python.exe" -m pip install -e .
+        & ".venv\Scripts\python.exe" -m pip install --no-input -e .
         Assert-LastExit "pip install -e . (core fallback)"
     }
     # Verify the installed CLI version against this clone: a pip
@@ -585,8 +650,13 @@ Write-Host "NOT ReelForge), and /reelforge-claude-code:onboard for first-run onb
 if ($doctorExit -ne 0) {
     $incomplete += "reelforge doctor failed (exit $doctorExit): fix the items it reported, then rerun '.venv\Scripts\reelforge.exe doctor'."
 }
-if (-not (Get-Command reelforge -ErrorAction SilentlyContinue)) {
+$plain = Test-PlainReelforge $cloneVersion
+if ($plain.Status -eq "missing") {
     $incomplete += "Plain 'reelforge' does not resolve on PATH, and the plugin commands call it: add .venv\Scripts to your PATH or also run install.ps1, then reopen the app."
+} elseif ($plain.Status -eq "broken") {
+    $incomplete += "[broken] Plain 'reelforge' -> $($plain.Source) exists on PATH but 'reelforge --version' fails, and the plugin commands call it: fix/remove that shim, add .venv\Scripts first on your PATH or also run install.ps1, then reopen the app."
+} elseif ($plain.Status -eq "stale") {
+    $incomplete += "[stale] Plain 'reelforge' -> $($plain.Source) reports $($plain.Version) != clone version $cloneVersion, and the plugin commands call it: add .venv\Scripts first on your PATH or also run install.ps1, then reopen the app."
 }
 if ($incomplete.Count -gt 0) {
     Write-Host "`nINCOMPLETE SETUP - if doctor failed above, the CLI is NOT fully working yet; these items still need attention:" -ForegroundColor Yellow
