@@ -105,7 +105,7 @@ process.exit(fails.length?1:0);
                       'manualmente")', HTML)
 
     def test_live_counts_for_scenes_and_prompts(self):
-        self.assertIn('<p class="lead" id="sceneCount" aria-live="polite"',
+        self.assertIn('<p class="lead" id="sceneCount" tabindex="-1" aria-live="polite"',
                       HTML)
         self.assertIn('<p class="lead" id="promptCount" aria-live="polite"',
                       HTML)

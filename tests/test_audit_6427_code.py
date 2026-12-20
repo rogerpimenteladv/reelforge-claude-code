@@ -54,6 +54,20 @@ def _symlink_or_skip(test: unittest.TestCase, target: Path,
         test.skipTest(f"symlink unavailable: {error}")
 
 
+def _popen_from_run(fake):
+    """Adapt a subprocess.run-style fake to doctor's capped Popen."""
+    import io as _io
+    def popen(cmd, **kw):
+        done = fake(cmd)
+        proc = mock.Mock()
+        proc.stdout = _io.BytesIO((done.stdout or "").encode("utf-8"))
+        proc.stderr = _io.BytesIO((done.stderr or "").encode("utf-8"))
+        proc.wait = lambda timeout=None: done.returncode
+        proc.kill = lambda: None
+        return proc
+    return popen
+
+
 class VoiceRawFileTests(unittest.TestCase):
     def _analyze_capturing(self, path):
         """(captured_raw, report_or_exception); mock stays active
@@ -310,7 +324,7 @@ class DoctorAndGradeTests(unittest.TestCase):
         with mock.patch.object(cli.shutil, "which", side_effect=which), \
                 mock.patch.object(cli.platform, "platform",
                                   return_value="TestOS"), \
-                mock.patch.object(cli.subprocess, "run", side_effect=fake):
+                mock.patch.object(cli.subprocess, "Popen", side_effect=_popen_from_run(fake)):
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
                 code = cli.cmd_doctor(mock.Mock())

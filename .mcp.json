@@ -2,7 +2,13 @@
   "mcpServers": {
     "reelforge": {
       "command": "reelforge",
-      "args": ["mcp"]
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "PYTHONSAFEPATH": "1",
+        "PYTHONNOUSERSITE": "1"
+      }
     }
   }
 }

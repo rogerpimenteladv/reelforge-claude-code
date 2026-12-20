@@ -237,7 +237,11 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                     '"PYTHONHASHSEED", "PYTHONIOENCODING", '
                     '"PYTHONUTF8", "PYTHONMALLOC", '
                     '"PYTHONWARNINGS", "PY_PYTHON", '
-                    '"PY_PYTHON3")'),
+                    '"PY_PYTHON3", "PYTHONPYCACHEPREFIX", '
+                    '"PYTHONDEVMODE", "PYTHONBREAKPOINT", '
+                    '"PYTHONLEGACYWINDOWSFSENCODING", '
+                    '"PYTHONLEGACYWINDOWSSTDIO", '
+                    '"PYTHONCOERCECLOCALE")'),
                 2, rel)
         ps = read("install.ps1")
         # Cleared before the first Python probe, not just before pip.

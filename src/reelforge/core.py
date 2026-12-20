@@ -351,6 +351,13 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
             f"{_short_repr(encoding)}")
     encoding = encoding.strip().lower().replace("_", "-")
     text = validate_local_path(path, label=label)
+    # Windows has no O_NOFOLLOW: without this pre-check a final
+    # symlink/junction was refused on POSIX but read through on
+    # Windows (voice/tracking/broll already pre-check this way).
+    if is_link_or_junction(text):
+        raise ValueError(
+            "symlink não aceito; passe arquivo real "
+            f"(não o link): {path}")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
         | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -2095,6 +2102,16 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
         raise ValueError(f"content to write must be a string: {content!r}")
     data = content.encode("utf-8")  # raises before touching the target
     validate_windows_output_path(path, label="output")
+    # Text/JSON/ASS/HTML outputs follow the same rule as media
+    # outputs: never write through a symlinked/junction ancestor
+    # (the file would land outside the folder the user named).
+    # symlinked_components keeps the /tmp,/var,/etc system-link
+    # exemption every legitimate temp output needs.
+    _linked = symlinked_components(path)
+    if _linked:
+        raise ValueError(
+            f"output is a symlink (or under one): {_linked[0]}; "
+            "pass a real file path (not the link)")
     target = Path(path)
     # A parent (or ancestor) that is a regular file made mkdir
     # leak a bare FileExistsError/NotADirectoryError naming the

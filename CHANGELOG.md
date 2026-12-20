@@ -1,5 +1,35 @@
 # Changelog
 
+## 6.4.51
+
+- Audit loop (6 parallel fronts; publication clean at 6.4.50 --
+  main = release = PyPI = Pages verified live; docs clean; CI #85 red,
+  same known cause: hardened local workflows cannot be pushed through
+  the GitHub integration (no workflows permission) while guard tests
+  require them on the remote; Publish #53 green; dependabot PRs
+  #6/#7/#8 open). 21 findings fixed. Code 10: CRITICAL broll/tracking
+  SAR scale expression quoted (unquoted comma in max() made every real
+  broll/tracking render fail in FFmpeg) + sar=0 guard incl. rotated
+  variant; mix strips metadata/chapters like every other output;
+  FCPXML asset name is basename and Windows absolute paths no longer
+  leak on POSIX; text/JSON outputs refuse symlinked ancestors;
+  read_bounded_text pre-checks link/junction (Windows O_NOFOLLOW gap);
+  run_render executes the validated absolute ffmpeg (bare name =
+  cwd search on Windows); voice work/ guard covers junctions; doctor
+  caps tool output during the read and checks tpad/color filters;
+  MCP oversized-line drain peeks the buffer before select. Dashboard
+  6: builder prompt passes --analysis to QA and lists render under
+  edl-clean; benchmark stars marked ~; print .dashVer black + scene
+  preview hint hidden; caption gallery onload kicks redraw
+  (reduced-motion); scene-more keeps keyboard focus; palette/lang
+  label-in-name. Plugin 5: MCP servers (.mcp.json + Codex) run with
+  PYTHONSAFEPATH/PYTHONNOUSERSITE; QA hook env parity with
+  installers; proxy/CA/PIP_CACHE_DIR warn-only redacted in all
+  installers + doctor disclosure; PYTHONPYCACHEPREFIX/DEVMODE/
+  BREAKPOINT/LEGACYWINDOWS*/COERCECLOCALE cleared everywhere;
+  doctor installer path single-quoted. Guards
+  tests/test_audit_6451_{code_a,code_b,surfaces}.py; 1517 tests.
+
 ## 6.4.50
 
 - Audit loop (6 parallel fronts; live publication still at 6.4.48 --

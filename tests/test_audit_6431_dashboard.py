@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.50</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.51</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -90,7 +90,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('Se work/transcript.json não existir, transcreva antes '
                       'com reelforge transcribe input/source.mp4', HTML)
         self.assertIn('reelforge-claude-code[transcribe]', HTML)
-        self.assertIn('a versão instalada é >= a versão 6.4.50 (a deste '
+        self.assertIn('a versão instalada é >= a versão 6.4.51 (a deste '
                       'dashboard', HTML)
         self.assertIn('placeholders \\"SEU TÍTULO\\" e subtítulo '
                       '\\"Sua promessa\\"', HTML)
@@ -153,13 +153,13 @@ class Audit6431Dashboard(unittest.TestCase):
         # tracking: render source + clean EDL for captions/QA/SEO
         self.assertIn('if(track)exec.push("com tracking, o render usa '
                       'work/source.mp4 como fonte e '
-                      'captions/studio/kinetic/broll/approval/QA/SEO usam '
+                      'render/captions/studio/kinetic/broll/approval/QA/SEO usam '
                       'work/edl-clean.json', HTML)
         # QA: --caption-size from the style map (hoisted to build scope)
         self.assertEqual(HTML.count("const CAPSIZE={"), 1)
         self.assertLess(HTML.index("const CAPSIZE={"),
                         HTML.index('$("#agentPrompt")'))
-        self.assertIn("if(qa)exec.push(`passe --caption-size "
+        self.assertIn("if(qa)exec.push(`passe --analysis work/analysis.json e --caption-size "
                       "${CAPSIZE[st]||64}${studio?", HTML)
         # kinetic: explicit --style impact, matching the command block
         self.assertIn('exec.push("kinetic typography já gerada no plano com '
@@ -208,7 +208,7 @@ class Audit6431Dashboard(unittest.TestCase):
                       "button.act,.promptCopy,.sceneCopy,.capToggle,"
                       ".demoToggle,.demoCopy,#sceneMore,.phone,"
                       ".scenePreview,.demoState,canvas,select,input,.check,"
-                      "label[for],#sceneHint{display:none!important}",
+                      "label[for],#sceneHint,.scenePreviewHint{display:none!important}",
                       HTML)
 
     def test_simulator_reduced_motion_static_final(self):
@@ -262,8 +262,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.50</b>', HTML)  # bumped by orchestrator each round
-        self.assertIn('(repo 6.4.50)', HTML)
+        self.assertIn('<b>6.4.51</b>', HTML)  # bumped by orchestrator each round
+        self.assertIn('(repo 6.4.51)', HTML)
 
 
 if __name__ == "__main__":

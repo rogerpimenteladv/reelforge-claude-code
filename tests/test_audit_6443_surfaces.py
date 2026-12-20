@@ -115,9 +115,9 @@ process.exit(fails.length?1:0);
 
 class AriaState6443(unittest.TestCase):
     def test_lang_button_states_current_and_target(self):
-        self.assertIn('id="langBtn" aria-label="Idioma atual: português. '
+        self.assertIn('id="langBtn" aria-label="EN — Idioma atual: português. '
                       'Trocar para inglês"', HTML)
-        self.assertIn('"Current language: English. Switch to Portuguese"',
+        self.assertIn('"PT — Current language: English. Switch to Portuguese"',
                       HTML)
         self.assertNotIn("Switch language / Trocar idioma", HTML)
         # applyLang sincroniza depois do loop genérico de aria-label

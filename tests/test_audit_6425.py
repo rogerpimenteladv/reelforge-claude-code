@@ -40,6 +40,20 @@ def read(rel):
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+def _popen_from_run(fake):
+    """Adapt a subprocess.run-style fake to doctor's capped Popen."""
+    import io as _io
+    def popen(cmd, **kw):
+        done = fake(cmd)
+        proc = mock.Mock()
+        proc.stdout = _io.BytesIO((done.stdout or "").encode("utf-8"))
+        proc.stderr = _io.BytesIO((done.stderr or "").encode("utf-8"))
+        proc.wait = lambda timeout=None: done.returncode
+        proc.kill = lambda: None
+        return proc
+    return popen
+
+
 class DashboardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -282,7 +296,7 @@ class CliTests(unittest.TestCase):
                          "boxblur trim atrim apad scale crop pad split asplit "
                          "afade anoisesrc anull aresample asetpts bandpass "
                          "colorbalance eq format fps gblur highpass hue "
-                         "setpts setsar sine unsharp volume null")
+                         "setpts setsar sine unsharp volume null tpad color")
                 return subprocess.CompletedProcess(
                     cmd, 0,
                     stdout="".join(f" ... {n} A->A x\n"
@@ -296,7 +310,7 @@ class CliTests(unittest.TestCase):
         with mock.patch.object(cli.shutil, "which", side_effect=which), \
                 mock.patch.object(cli.platform, "platform",
                                   return_value="TestOS"), \
-                mock.patch.object(cli.subprocess, "run", side_effect=fake):
+                mock.patch.object(cli.subprocess, "Popen", side_effect=_popen_from_run(fake)):
             import contextlib
             import io
             buffer = io.StringIO()

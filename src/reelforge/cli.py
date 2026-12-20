@@ -507,14 +507,54 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         missing.append(f"python>=3.11 (running {platform.python_version()})")
 
     def _run(tool_path: str, *argv: str) -> tuple[int, str]:
+        # Cap DURING the read (like _run_ffprobe_capped): a broken
+        # or fake ffmpeg/ffprobe emitting gigabytes within the
+        # timeout must not be buffered whole by capture_output.
+        import threading as _threading
+        _cap = 4 * 1024 * 1024
         try:
-            out = subprocess.run(
-                [tool_path, *argv], capture_output=True,
-                stdin=subprocess.DEVNULL,
-                text=True, encoding="utf-8", errors="replace", timeout=15)
-        except (OSError, subprocess.TimeoutExpired):
+            proc = subprocess.Popen(
+                [tool_path, *argv], stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError:
             return 1, ""
-        return out.returncode, (out.stdout or "") + (out.stderr or "")
+        _bufs: dict[str, bytearray] = {"o": bytearray(), "e": bytearray()}
+        def _drain(key, stream):
+            total = 0
+            try:
+                while True:
+                    chunk = stream.read(65536)
+                    if not chunk:
+                        return
+                    total += len(chunk)
+                    if total > _cap:
+                        try:
+                            proc.kill()
+                        except OSError:
+                            pass
+                        return
+                    _bufs[key] += chunk
+            except (OSError, ValueError):
+                return
+        _threads = [_threading.Thread(target=_drain, args=(k, s),
+                                      daemon=True)
+                    for k, s in (("o", proc.stdout), ("e", proc.stderr))]
+        for _t in _threads:
+            _t.start()
+        try:
+            rc = proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            proc.wait()
+            return 1, ""
+        for _t in _threads:
+            _t.join(timeout=5)
+        text = (_bufs["o"] + _bufs["e"]).decode(
+            "utf-8", errors="replace")
+        return rc, text
 
     for tool in ("ffmpeg", "ffprobe"):
         if not checks[tool]:
@@ -552,7 +592,8 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                     "colorbalance": False, "eq": False, "format": False,
                     "fps": False, "gblur": False, "highpass": False,
                     "hue": False, "setpts": False, "setsar": False,
-                    "sine": False, "unsharp": False, "volume": False}
+                    "sine": False, "unsharp": False, "volume": False,
+                    "tpad": False, "color": False}
     ffmpeg_ok = bool(checks["ffmpeg"]) and not any(
         m.startswith("ffmpeg") for m in missing)
     if ffmpeg_ok:
@@ -586,7 +627,7 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                      "aresample", "asetpts", "bandpass",
                      "colorbalance", "eq", "format", "fps", "gblur",
                      "highpass", "hue", "setpts", "setsar", "sine",
-                     "unsharp", "volume", "null"):
+                     "unsharp", "volume", "null", "tpad", "color"):
             capabilities[name] = rc_fil == 0 and name in filter_names
     checks["capabilities"] = capabilities
     # Only a probed FFmpeg can be missing capabilities: a present but

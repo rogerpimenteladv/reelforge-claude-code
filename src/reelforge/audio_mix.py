@@ -322,6 +322,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             "pass a real file path (not the link)")
     safe_output = _safe(output)
     command += [*filter_complex_args(graph), "-map", "0:v:0", "-map", "[aout]",
+                "-map_metadata", "-1", "-map_chapters", "-1",
                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", safe_output]
     return check_command_length(command, label="mix command")

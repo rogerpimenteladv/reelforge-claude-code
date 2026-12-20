@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # missing one passed doctor and died mid-render ("No such filter").
 NEW_FILTERS = ("afade anoisesrc anull aresample asetpts bandpass "
                "colorbalance eq format fps gblur highpass hue setpts "
-               "setsar sine unsharp volume").split()
+               "setsar sine unsharp volume tpad color").split()
 OLD_FILTERS = ("gradients loudnorm sidechaincompress drawtext "
                "subtitles xfade overlay amix adelay concat drawbox "
                "boxblur trim atrim apad scale crop pad split "
@@ -36,6 +36,20 @@ OLD_FILTERS = ("gradients loudnorm sidechaincompress drawtext "
 
 def _graph(command):
     return command[command.index("-filter_complex") + 1]
+
+
+def _popen_from_run(fake):
+    """Adapt a subprocess.run-style fake to doctor's capped Popen."""
+    import io as _io
+    def popen(cmd, **kw):
+        done = fake(cmd)
+        proc = mock.Mock()
+        proc.stdout = _io.BytesIO((done.stdout or "").encode("utf-8"))
+        proc.stderr = _io.BytesIO((done.stderr or "").encode("utf-8"))
+        proc.wait = lambda timeout=None: done.returncode
+        proc.kill = lambda: None
+        return proc
+    return popen
 
 
 class DoctorFilterTests(unittest.TestCase):
@@ -65,7 +79,7 @@ class DoctorFilterTests(unittest.TestCase):
         with mock.patch.object(cli.shutil, "which", side_effect=which), \
                 mock.patch.object(cli.platform, "platform",
                                   return_value="TestOS"), \
-                mock.patch.object(cli.subprocess, "run", side_effect=fake):
+                mock.patch.object(cli.subprocess, "Popen", side_effect=_popen_from_run(fake)):
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
                 code = cli.cmd_doctor(mock.Mock())

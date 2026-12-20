@@ -10,3 +10,7 @@
 [mcp_servers.reelforge]
 command = "reelforge"
 args = ["mcp"]
+
+[mcp_servers.reelforge.env]
+PYTHONSAFEPATH = "1"
+PYTHONNOUSERSITE = "1"

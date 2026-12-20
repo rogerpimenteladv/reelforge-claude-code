@@ -16,7 +16,7 @@ class DashboardTests(unittest.TestCase):
         cls.html = read("docs/index.html")
 
     def test_print_selector_exists(self):
-        self.assertIn("#sceneHint{display:none!important}", self.html)
+        self.assertIn("#sceneHint,.scenePreviewHint{display:none!important}", self.html)
         self.assertNotIn(".sceneHintLine", self.html)
 
     def test_md_links_are_blob_urls(self):

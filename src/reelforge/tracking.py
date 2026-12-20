@@ -30,7 +30,11 @@ def _safe(path: str | Path) -> str:
 MAX_DETECTION_T = 7 * 24 * 3600  # 7 days, matching other timeline caps
 MAX_FRAME_DIM = 16384
 MAX_FRAME_PIXELS = 64_000_000
-SAR_NORMALIZE = "scale=max(2,trunc(iw*sar/2)*2):ih,setsar=1"
+# Quoted w='...' (like ffmpeg_tools._SAR_SCALE): the comma inside
+# max() would otherwise split the filtergraph. sar is 0 when
+# unknown, so guard it to square pixels instead of scale=w=0.
+SAR_NORMALIZE = ("scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)'"
+                 ":h=ih,setsar=1")
 
 
 def _finite(value: Any) -> bool:
@@ -758,8 +762,11 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
             f"crop path source rotation must be a finite number: "
             f"{_short_repr(_rotation)}; regenerate it with `reelforge tracking plan`")
     _sar = _check_sar(_meta.get("sample_aspect_ratio"))
+    # Rotated twin of SAR_NORMALIZE: quoted h='...' so the comma
+    # in max() cannot split the graph, sar=0 guarded to 1 (the
+    # unguarded ih/sar divided by zero on unknown SAR).
     _normalize = (
-        "scale=iw:max(2,trunc(ih/sar/2)*2),setsar=1"
+        "scale=w=iw:h='max(2,trunc(ih/if(gt(sar,0),sar,1)/2)*2)',setsar=1"
         if _sar != 1.0 and _rotation is not None
         and int(round(_rotation)) % 360 in (90, 270)
         else SAR_NORMALIZE)

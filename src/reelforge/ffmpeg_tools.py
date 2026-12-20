@@ -1153,7 +1153,14 @@ def run_render(command: list[str], output: str | Path | None = None,
         raise ValueError(
             "run_render only runs FFmpeg commands; refusing "
             f"{command[0] if command else command!r}")
-    require_tool("ffmpeg")
+    # Execute the validated absolute path, never the bare name:
+    # on Windows CreateProcess searches the app/cwd directory
+    # before PATH, so a planted ffmpeg.exe in a downloaded
+    # project folder would run instead of the real FFmpeg.
+    _ffmpeg_abs = require_tool("ffmpeg")
+    if not Path(_ffmpeg_abs).is_absolute():
+        _ffmpeg_abs = str(Path(_ffmpeg_abs).resolve())
+    command = [_ffmpeg_abs, *command[1:]]
     check_command_length(command, label="ffmpeg command")
     if output is None:
         cmd = materialize_filter_scripts(_with_nostdin(command))

@@ -159,11 +159,11 @@ Windows avulso.
    e depois `/plugin install reelforge-claude-code@reelforge`:
    15 comandos, 6 skills, 6 agentes e hook de QA.
 3. Se Python/FFmpeg já estavam presentes, instale o motor que o
-   plugin opera com `pip install reelforge-claude-code==6.4.50`
+   plugin opera com `pip install reelforge-claude-code==6.4.51`
    (pinado para casar com o plugin; instalação sem pin arrisca
    divergência CLI/plugin; fornece o CLI `reelforge` e o servidor MCP,
    9 ferramentas; adicione `[transcribe]` —
-   `pip install "reelforge-claude-code[transcribe]==6.4.50"` —
+   `pip install "reelforge-claude-code[transcribe]==6.4.51"` —
    para transcrição local com faster-whisper). Garanta FFmpeg/FFprobe
    no PATH (Windows: winget; Mac: brew), reabra o Claude Code
    Desktop e rode `/reelforge-claude-code:doctor`
@@ -440,7 +440,7 @@ tests/                Testes unitários (PYTHONPATH=src python3 -m unittest disc
 
 ## Status honesto
 
-O ReelForge está na **v6.4.50**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1491 testes passando.
+O ReelForge está na **v6.4.51**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1517 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

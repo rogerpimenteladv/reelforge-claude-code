@@ -556,7 +556,8 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     for _p in ["work", "work/voice-list.txt"] + [
             f"work/voice-{c['index']:03d}.{chunk_ext}"
             for c in chunks]:
-        if os.path.islink(_p):
+        from .core import is_link_or_junction
+        if is_link_or_junction(_p):
             raise ValueError(
                 f"{_p} is a symlink; remove it before running the "
                 "voice setup (it would redirect writes to its "

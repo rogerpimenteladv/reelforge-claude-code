@@ -34,7 +34,7 @@ class Dashboard6437(unittest.TestCase):
         # they kept the flat fallback background forever.
         start = HTML.index("animated caption gallery")
         section = HTML[start:]
-        onload = section.index("im.onload=()=>{s.drawn=false}")
+        onload = section.index("im.onload=()=>{s.drawn=false;if(s.el&&s.el._rfKick)s.el._rfKick()}")
         src = section.index("im.src=img.src")
         # Handler must be registered before src is assigned (a cached
         # or data-URI image could otherwise finish first) and after s

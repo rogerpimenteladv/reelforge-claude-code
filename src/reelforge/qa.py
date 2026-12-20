@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import html
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import quote
 from typing import Any
 from xml.sax.saxutils import escape as _xml_escape_raw
@@ -419,13 +419,23 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
             f"last segment end {last_end}s; the FCPXML asset would not "
             "contain its own clips")
     raw_source = _validated_source(edl)
-    source = xml_escape(raw_source, _QUOTE)
-    # Never leak the absolute CWD path (or a symlink target) into
-    # an exported file: relative sources stay relative, absolute
-    # ones reduce to their file name for relinking.
-    _src_path = Path(raw_source)
+    # Never leak the absolute path (or a symlink target) into an
+    # exported file — in the asset name either: the name is the
+    # basename, relative sources keep their relative URI, and
+    # absolute ones reduce to their file name for relinking.
+    # PureWindowsPath too: on POSIX, Path(r"C:\Users\...\a.mp4")
+    # is a single relative component, so is_absolute()/name both
+    # missed it and the whole Windows path leaked verbatim.
+    _win_path = PureWindowsPath(raw_source)
+    _posix_path = PurePosixPath(raw_source)
+    _basename = (_win_path.name if "\\" in raw_source or _win_path.drive
+                 else _posix_path.name) or "source"
+    _is_absolute = bool(
+        _win_path.is_absolute() or _win_path.root or _win_path.drive
+        or _posix_path.is_absolute())
+    source = xml_escape(_basename, _QUOTE)
     source_uri = quote(
-        _src_path.name if _src_path.is_absolute()
+        _basename if _is_absolute
         else raw_source.replace("\\", "/"))
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <fcpxml version="1.10">

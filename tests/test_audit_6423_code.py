@@ -37,6 +37,20 @@ def write_transcript(path, words=("ola", "mundo", "de", "novo")):
     return path
 
 
+def _popen_from_run(fake):
+    """Adapt a subprocess.run-style fake to doctor's capped Popen."""
+    import io as _io
+    def popen(cmd, **kw):
+        done = fake(cmd)
+        proc = mock.Mock()
+        proc.stdout = _io.BytesIO((done.stdout or "").encode("utf-8"))
+        proc.stderr = _io.BytesIO((done.stderr or "").encode("utf-8"))
+        proc.wait = lambda timeout=None: done.returncode
+        proc.kill = lambda: None
+        return proc
+    return popen
+
+
 class TrackingRenderTests(unittest.TestCase):
     def _path(self):
         return tracking.crop_path(
@@ -70,7 +84,7 @@ class DoctorTests(unittest.TestCase):
         with mock.patch.object(cli.shutil, "which", side_effect=which), \
                 mock.patch.object(cli.platform, "platform",
                                   return_value="TestOS"), \
-                mock.patch.object(cli.subprocess, "run", side_effect=fake_run):
+                mock.patch.object(cli.subprocess, "Popen", side_effect=_popen_from_run(fake_run)):
             code, out, _ = run_main(["doctor"])
         return code, json.loads(out)
 

@@ -349,7 +349,17 @@ def serve() -> int:
                 # select works (POSIX pipes), then answer and close.
                 try:
                     import select as _select
-                    _ready, _, _ = _select.select([buffer], [], [], 5)
+                    # Data already in Python's buffer is invisible
+                    # to select on the fd: a peer that sent the
+                    # whole oversized line and awaits the answer
+                    # would look silent and get disconnected.
+                    _buffered = False
+                    try:
+                        _buffered = bool(buffer.peek(1))
+                    except (AttributeError, OSError, ValueError):
+                        _buffered = False
+                    _ready = [buffer] if _buffered else _select.select(
+                        [buffer], [], [], 5)[0]
                     if not _ready:
                         safe_send({"jsonrpc": "2.0", "id": None,
                                    "error": {"code": -32600,

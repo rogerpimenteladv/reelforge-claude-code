@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.50): if they differ, say so plainly — commands may call
+version (6.4.51): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.50` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.51` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet, falling back further to the
 latest unpinned release), and persist PATH changes (the Windows
@@ -73,12 +73,19 @@ variables `PYTHONINSPECT` (which would hang probes in a REPL),
 `PYTHONDEBUG`, `PYTHONHASHSEED`, `PYTHONIOENCODING`,
 `PYTHONUTF8`, `PYTHONMALLOC`, `PYTHONWARNINGS` (invalid values of
 the first four kill every Python at startup; `PYTHONWARNINGS=error`
-turns pip/dependency warnings into install errors), `PY_PYTHON`
-and `PY_PYTHON3`, set `PYTHONSAFEPATH=1` (the env form
+turns pip/dependency warnings into install errors), `PY_PYTHON`,
+`PY_PYTHON3`, `PYTHONPYCACHEPREFIX`, `PYTHONDEVMODE`,
+`PYTHONBREAKPOINT`, `PYTHONLEGACYWINDOWSFSENCODING`,
+`PYTHONLEGACYWINDOWSSTDIO` and `PYTHONCOERCECLOCALE`, set `PYTHONSAFEPATH=1` (the env form
 of `python -P`, so a module in the current directory cannot
 hijack probes/pip) for their own Python invocations, and warn
 about but keep any custom pip index/proxy/CA (`PIP_INDEX_URL`,
-`PIP_PROXY`, `PIP_CERT`, `PIP_CLIENT_CERT`, ...); on Mac Homebrew (`brew`) is only needed if
+`PIP_PROXY`, `PIP_CERT`, `PIP_CLIENT_CERT`, `PIP_CACHE_DIR`,
+and the proxy/CA variables pip and Homebrew's curl honor:
+`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (and lowercase forms),
+`SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`,
+`CURL_CA_BUNDLE` — warned about redacted, never cleared, since a
+corporate proxy/CA may be the only route out); on Mac Homebrew (`brew`) is only needed if
 usable Git (via brew or Apple's Command Line Tools), Python 3.11+
 or FFmpeg is missing (the installer uses `brew` but does not install Homebrew
 itself; with everything present it completes
@@ -90,10 +97,14 @@ prompt is not a substitute for explaining this scope first.
 
 - If `reelforge` itself is not found (CLI missing, not just FFmpeg):
   install it first — Windows: `powershell -ExecutionPolicy Bypass -File
-  "${CLAUDE_PLUGIN_ROOT}/install.ps1"` (the installer at the plugin
+  '${CLAUDE_PLUGIN_ROOT}/install.ps1'` (the installer at the plugin
   root, never an editable install inside the plugin cache);
-  Mac: `sh "${CLAUDE_PLUGIN_ROOT}/install.sh"` (via `sh`, so it does
-  not depend on the exec bit). The pip package alone does not install
+  Mac: `sh '${CLAUDE_PLUGIN_ROOT}/install.sh'` (via `sh`, so it does
+  not depend on the exec bit). Quote the substituted plugin-root
+  path in SINGLE quotes (same rule as `python_executable` above:
+  double quotes would expand `$`/backticks in the path; escape an
+  embedded single quote as `''` in PowerShell, `'\''` in POSIX
+  sh, `\'` in fish). The pip package alone does not install
   this plugin's commands/skills/agents. These installers are
   deliberately not pre-approved in `allowed-tools`: the permission
   prompt is the user's consent — never work around it.
@@ -111,7 +122,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.50'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.51'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -119,7 +130,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.50 — if it differs, warn about the
+  matches this plugin's 6.4.51 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python

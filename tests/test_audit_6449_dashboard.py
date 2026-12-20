@@ -89,7 +89,7 @@ class Dashboard6449(unittest.TestCase):
         # Live region announces only the count; the long button
         # instruction is static text outside it.
         self.assertIn(
-            'id="sceneCount" aria-live="polite"', HTML)
+            'id="sceneCount" tabindex="-1" aria-live="polite"', HTML)
         self.assertNotIn("Preview button: generic canvas preview"
                          " · Copy prompt button: copy prompt", HTML)
         self.assertNotIn("botão Preview: preview genérico em canvas"

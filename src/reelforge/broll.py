@@ -47,7 +47,11 @@ MAX_BROLL_SLOTS = 128
 # the FFmpeg argv, so only rendering is bound by the 128 ceiling.
 MAX_PLAN_SLOTS = 512
 MAX_TOTAL_TOKENS = 8_000_000
-SAR_NORMALIZE = "scale=max(2,trunc(iw*sar/2)*2):ih,setsar=1"
+# Quoted w='...' (like ffmpeg_tools._SAR_SCALE): the comma inside
+# max() would otherwise split the filtergraph. sar is 0 when
+# unknown, so guard it to square pixels instead of scale=w=0.
+SAR_NORMALIZE = ("scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)'"
+                 ":h=ih,setsar=1")
 STOPWORDS = {
     "a", "o", "e", "de", "do", "da", "em", "no", "na", "que", "para", "com",
     "um", "uma", "você", "voce", "se", "por", "ao", "os", "as", "the", "and",

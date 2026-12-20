@@ -33,6 +33,20 @@ def _ass_seconds(text):
     return int(hours) * 3600 + int(minutes) * 60 + float(rest)
 
 
+def _popen_from_run(fake):
+    """Adapt a subprocess.run-style fake to doctor's capped Popen."""
+    import io as _io
+    def popen(cmd, **kw):
+        done = fake(cmd)
+        proc = mock.Mock()
+        proc.stdout = _io.BytesIO((done.stdout or "").encode("utf-8"))
+        proc.stderr = _io.BytesIO((done.stderr or "").encode("utf-8"))
+        proc.wait = lambda timeout=None: done.returncode
+        proc.kill = lambda: None
+        return proc
+    return popen
+
+
 class TimestampCollapseTests(unittest.TestCase):
     def test_ass_half_even_word_still_visible(self):
         # 0.015 and 0.020 both round to 2cs: start == end rendered
@@ -118,7 +132,9 @@ class TrackingSarTests(unittest.TestCase):
             "in.mp4", "out.mp4", path)
         graph = next(a for a in command if "scale=" in a)
         # Autorotation inverts SAR: normalize height by 1/sar.
-        self.assertIn("scale=iw:max(2,trunc(ih/sar/2)*2),setsar=1", graph)
+        self.assertIn(
+            "scale=w=iw:h='max(2,trunc(ih/if(gt(sar,0),sar,1)/2)*2)',setsar=1",
+            graph)
 
     def test_plain_sar_graph_and_square_pixels_unchanged(self):
         path = tracking.crop_path(
@@ -126,7 +142,9 @@ class TrackingSarTests(unittest.TestCase):
             sample_aspect_ratio=4 / 3)
         graph = next(a for a in tracking.build_tracked_render_command(
             "in.mp4", "out.mp4", path) if "scale=" in a)
-        self.assertIn("scale=max(2,trunc(iw*sar/2)*2):ih,setsar=1", graph)
+        self.assertIn(
+            "scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)':h=ih,setsar=1",
+            graph)
         square = tracking.crop_path(
             self.DETS, source_width=720, source_height=480)
         self.assertEqual(square["source"],
@@ -399,7 +417,7 @@ class DoctorCapabilityTests(unittest.TestCase):
         with mock.patch.object(cli.shutil, "which", side_effect=which), \
                 mock.patch.object(cli.platform, "platform",
                                   return_value="TestOS"), \
-                mock.patch.object(cli.subprocess, "run", side_effect=fake):
+                mock.patch.object(cli.subprocess, "Popen", side_effect=_popen_from_run(fake)):
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
                 cli.cmd_doctor(mock.Mock())
