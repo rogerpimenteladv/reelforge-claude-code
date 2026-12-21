@@ -1,6 +1,6 @@
 ---
 description: Edit the video in input/ end to end (probe, pause cuts, captions, render, verify)
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice providers:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
 argument-hint: '[preset: reels|tiktok|shorts|youtube|square|portrait] [style notes]'
 ---
 

@@ -228,6 +228,14 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
     from .core import validate_local_path
     validate_local_path(folder, label="b-roll folder")
     root = Path(folder)
+    # Root link refused BEFORE exists()/resolve(): a junctioned
+    # assets/broll to UNC touches SMB and catalogs a remote share
+    # into the agent context. Point --folder at the real folder.
+    from .core import symlinked_components as _linked_root
+    if _linked_root(root):
+        raise ValueError(
+            f"b-roll folder is a symlink/junction, not followed: "
+            f"{root}; pass the real folder")
     if not root.exists():
         raise FileNotFoundError(f"b-roll folder not found: {root}")
     if not root.is_dir():
@@ -241,7 +249,7 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
     visited = 0
     # Containment anchor: every descended folder / cataloged asset
     # must resolve inside the root the user pointed at (the root
-    # itself may be a junction -- that target IS the catalog).
+    # itself is refused above if linked).
     root_resolved = root.resolve()
     pending = [root]
     media_paths: list[Path] = []
@@ -368,6 +376,13 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                     # catalog plan/match refuse as forged.
                     meta = {"sidecar_error": _truncate_sidecar_error(
                         f"{sidecar}: {error}")}
+        from .core import strip_c0 as _strip_c0
+        for _f in ("title", "license", "source", "credit"):
+            if isinstance(meta.get(_f), str):
+                meta[_f] = _strip_c0(meta[_f])
+        if isinstance(meta.get("tags"), list):
+            meta["tags"] = [_strip_c0(t) if isinstance(t, str) else t
+                            for t in meta["tags"]]
         raw_title = meta.get("title")
         title = (raw_title.strip() if isinstance(raw_title, str)
                  and raw_title.strip()
@@ -729,12 +744,12 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     require_distinct_output(
         [("b-roll asset", slot["asset"]) for slot in slots],
         output, output_label="b-roll output")
-    from .ffmpeg_tools import _refuse_existing_non_regular
+    from .ffmpeg_tools import _refuse_existing_non_regular, safe_tool
     _refuse_existing_non_regular(base, label="b-roll base")
     for _slot in slots:
         _refuse_existing_non_regular(_slot["asset"], label="b-roll asset")
     _refuse_existing_non_regular(output, label="b-roll output")
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    ffmpeg = safe_tool("ffmpeg")
     from .core import local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
                *local_input_args(), "-i", _safe(base)]

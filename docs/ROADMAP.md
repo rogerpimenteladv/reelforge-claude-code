@@ -1,6 +1,6 @@
 # Roadmap
 
-ReelForge v6.4.52 ships, operated from Claude Code Desktop and Codex
+ReelForge v6.4.53 ships, operated from Claude Code Desktop and Codex
 Desktop on Windows and Mac (3 onboarding modes, companion ecosystem
 with consent-gated installs, MCP server with 9 tools, QA loop; the
 15 commands / 6 skills / 6 agents / QA hook are Claude Code plugin

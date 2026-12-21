@@ -1,5 +1,39 @@
 # Changelog
 
+## 6.4.53
+
+- Audit loop, 9-front round (dashboard/docs clean beyond bump;
+  publication consistent at 6.4.52; render clean end-to-end;
+  hardened workflows landed on main 2026-12-21, superseding the
+  "CI red / workflows unpushable" status -- that text is removed
+  everywhere). CI root cause found by reproducing the clean
+  remote tree: render-example.sh lost its executable bit in
+  snapshot publishing (documented form is now
+  `bash scripts/macos/render-example.sh`) and .gitattributes
+  forced CRLF on .ps1 against the anti-CRLF guard (now eol=lf).
+  Security: safe_tool refuses a planted cwd ffmpeg in every
+  dry-run builder; _check_distinct/require_distinct_output refuse
+  symlink/junction-to-UNC before resolve(); broll scan and batch
+  refuse linked roots; ecosystem install stops on any error,
+  verifies the pin before checkout and disables hooks/LFS smudge;
+  voice setup is one chained command per platform (check cannot
+  be skipped before delete/write); probe/voice-qa wildcard
+  pre-approval removed (arbitrary-path readers); Blender refuses
+  linked model/HDRI and planted frame symlinks; approval/cinema
+  HTML gets CSP; FCPXML refuses ../ traversal; sidecar/ffmpeg
+  stderr stripped of control chars. Code: voice sample FIFO no
+  longer hangs the hash; QA caption measure normalizes PlayResX,
+  accepts decimals and ignores comment \fs; single long words
+  keep the 48px caption floor (hard-break, extreme tokens refused
+  naming the word); build_edl source_duration covers the last
+  segment end; tracking formats aligned with probe. Journey:
+  init prints the cd step and generates AGENTS.md + 3 modes;
+  doctor warns about missing transcribe/claude/git; ecosystem
+  --mode help explains the modes. Plugin: install.sh refuses
+  non-macOS. Docs: broll --folder equivalence, voice scope parity,
+  MCP 9 tools enumerated, prompt-bank provider/--edl. Guards
+  tests/test_audit_6453.py; 1552 tests.
+
 ## 6.4.52
 
 - Audit loop, first 9-front round (dashboard, docs, code, plugin,

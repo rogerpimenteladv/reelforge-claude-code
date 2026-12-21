@@ -241,7 +241,10 @@ class FfmpegWhichTests(unittest.TestCase):
         self.assertEqual(command[0], shutil.which("ffmpeg") or "ffmpeg")
         cli_source = (REPO / "src" / "reelforge" / "cli.py").read_text(
             encoding="utf-8")
-        self.assertIn('shutil.which("ffmpeg") or "ffmpeg"', cli_source)
+        # 6.4.53: safe_tool refuses a planted cwd ffmpeg in
+        # dry-run commands (which-or-name printed ./ffmpeg).
+        self.assertIn('safe_tool("ffmpeg")', cli_source)
+        self.assertNotIn('shutil.which("ffmpeg")', cli_source)
 
 
 class VoiceGuardTests(unittest.TestCase):

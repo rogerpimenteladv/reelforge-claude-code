@@ -86,21 +86,22 @@ class TimestampCollapseTests(unittest.TestCase):
 
 class CaptionLineCapTests(unittest.TestCase):
     def test_thousand_char_token_refused_naming_word(self):
-        with self.assertRaisesRegex(ValueError, "16 lines.*1000 chars"):
+        with self.assertRaisesRegex(ValueError, "lines.*1000 chars"):
             to_ass([Word("x" * 1000, 0, 2)])
 
     def test_small_canvas_cap(self):
-        with self.assertRaisesRegex(ValueError, "42 lines.*320x240"):
+        with self.assertRaisesRegex(ValueError, "lines.*320x240"):
             to_ass([Word("x" * 500, 0, 2)], width=320, height=240)
 
     def test_cap_scales_with_height(self):
-        # 5 wrapped lines fit the 1920 cap (6) but not 1080 (4).
-        self.assertIn("Dialogue", to_ass([Word("x" * 300, 0, 2)]))
+        # At the 48px floor (6.4.53) ~120 chars wrap to 5 lines:
+        # fits the 1920 cap (6) but not 1080 (4).
+        self.assertIn("Dialogue", to_ass([Word("x" * 120, 0, 2)]))
         with self.assertRaisesRegex(ValueError, "max 4"):
-            to_ass([Word("x" * 300, 0, 2)], width=1080, height=1080)
+            to_ass([Word("x" * 120, 0, 2)], width=1080, height=1080)
 
     def test_existing_long_word_and_normal_captions_pass(self):
-        self.assertIn("\\N", to_ass([Word("A" * 300, 0, 1)]))
+        self.assertIn("\\N", to_ass([Word("A" * 60, 0, 1)]))
         words = [Word("uma", 0, 0.4), Word("legenda", 0.4, 0.9),
                  Word("normal", 0.9, 1.4), Word("aqui", 1.4, 1.8)]
         self.assertIn("LEGENDA", to_ass(words))

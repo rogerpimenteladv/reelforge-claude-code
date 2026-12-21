@@ -1,6 +1,6 @@
 ---
 name: reference-superiority
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Read(input/**), Read(work/**), Read(output/**)
 description: 'Surpass reference videos technique by technique: shot analysis, matrix of gaps, storyboard, QA loop. Use in modes 1 and 2.'
 ---
 

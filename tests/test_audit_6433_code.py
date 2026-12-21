@@ -50,21 +50,24 @@ def _fs_of(dialogue: str, ass: str = "") -> int:
 
 class LongWordFitTest(unittest.TestCase):
     def test_ass_40_char_word_shrinks_inside_canvas(self):
+        # 6.4.53: single words keep the 48px legibility floor and
+        # hard-break across lines instead of shrinking below it.
         for highlight in (True, False):
             ass = to_ass([Word("A" * 40, 0, 1)], highlight=highlight)
             dialogue = _dialogue(ass)
             fs = _fs_of(dialogue, ass)
-            # 1080 canvas minus the 70+70 style margins.
-            self.assertLessEqual(40 * 0.62 * fs, 1080 - 140)
-            self.assertLess(fs, 64)
+            self.assertGreaterEqual(fs, 48)
+            self.assertIn("\\N", dialogue)
+            for line in _text_of(dialogue).split("\\N"):
+                visible = re.sub(r"\{[^}]*\}", "", line)
+                self.assertLessEqual(
+                    len(visible) * 0.62 * fs, 1080 - 140)
 
     def test_ass_extreme_word_hard_breaks(self):
-        dialogue = _dialogue(to_ass([Word("A" * 300, 0, 1)]))
-        self.assertIn("\\N", dialogue)
-        text = _text_of(dialogue)
-        for line in text.split("\\N"):
-            visible = re.sub(r"\{[^}]*\}", "", line)
-            self.assertLessEqual(len(visible) * 0.62 * 18, 1080 - 140)
+        # At the 48px floor a 300-char token is a 12-line wall:
+        # refused naming the word, like the 1000-char token.
+        with self.assertRaisesRegex(ValueError, "300 chars"):
+            to_ass([Word("A" * 300, 0, 1)])
 
     def test_kinetic_40_char_word_shrinks_every_style(self):
         avail = {"impact": (1080 - 80) / 1.12,

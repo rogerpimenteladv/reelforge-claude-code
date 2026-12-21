@@ -153,9 +153,9 @@ def benchmark_markdown() -> str:
         8: ("3D scene generation (web + photoreal tier; photoreal output depends\n"
             "   on user-supplied assets/HDRI and suitable GPU/render setup — those\n"
             "   assets and hardware are not shipped or guaranteed)"),
-        15: ("zero-dependency core + tests/CI (CI matrix Windows/macOS/Ubuntu; "
-             "render smoke passes; badge currently red (guard tests require "
-             "hardened workflows the integration cannot push) — see README "
+        15: ("zero-dependency core + tests/CI (CI matrix Windows/macOS/Ubuntu with "
+             "hardened workflows (pinned actions, least-privilege "
+             "permissions); render smoke passes — see README "
              "honest status)"),
     }
     lines += [f"{i + 1}. {_qualified.get(i + 1, item)}"

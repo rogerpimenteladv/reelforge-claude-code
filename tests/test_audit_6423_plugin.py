@@ -36,7 +36,8 @@ class TestPowerShellParity6423(unittest.TestCase):
                     if e.startswith("Bash(reelforge ")}
             ps = {e[len("PowerShell("):-1] for e in entries
                   if e.startswith("PowerShell(reelforge ")}
-            self.assertTrue(bash, str(path))
+            # Empty is fine since 6.4.53 (probe pre-approval
+            # removed): everything prompts.
             self.assertEqual(bash, ps, str(path))
             self.assertNotIn("PowerShell(reelforge:*)", entries, str(path))
 

@@ -41,7 +41,7 @@ on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first:
 
 ```powershell
-irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.ps1 | iex
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.53/install.ps1 | iex
 ```
 
 Mac (checks Git — it may come with Apple's Command Line Tools — and
@@ -53,7 +53,7 @@ The installer uses `brew` but does not install Homebrew itself.
 Git may already come with Apple's Command Line Tools:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.53/install.sh | bash
 ```
 
 ### Already have Python 3.11+ and FFmpeg — pip
@@ -148,10 +148,10 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
    then `/plugin install reelforge-claude-code@reelforge`:
    15 slash commands, 6 skills, 6 agents and a QA hook.
 3. If Python/FFmpeg were already present, install the engine the
-   plugin drives with `pip install reelforge-claude-code==6.4.52`
+   plugin drives with `pip install reelforge-claude-code==6.4.53`
    (pinned to match the plugin; an unpinned install risks CLI/plugin
    skew; provides the `reelforge` CLI and the MCP server, 9 tools; add
-   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.52"` —
+   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.53"` —
    for local faster-whisper transcription). Make sure FFmpeg/FFprobe
    are on PATH (Windows: winget; Mac: brew), reopen Claude Code
    Desktop, and run `/reelforge-claude-code:doctor`
@@ -291,8 +291,9 @@ not like, you edit one number and re-render. That is the whole point:
 - **Cover + SEO pack** (`reelforge cover`, `reelforge seo`): cover
   typography ASS; hook line, keywords, exactly 5 hashtags, chapters.
 - **MCP server + plugin manifest** (`reelforge mcp`, `.claude-plugin/`,
-  `.mcp.json`): any agent can use the 9 MCP tools (prompts, scenes,
-  styles, benchmark, cinema, ecosystem, stats).
+  `.mcp.json`): any agent can use the 9 MCP tools (prompts list/show,
+  scenes list/show, styles, benchmark, cinema templates, ecosystem
+  catalog, stats).
 - **Installers** (`install.ps1`/`install.sh`): Windows winget / Mac brew Git/Python/FFmpeg + pip (with the `[transcribe]`-extra fallback above) + persistent PATH + doctor.
 - **Public benchmark** — feature checklist vs. adoption kept separate
   (`reelforge benchmark`, [docs/BENCHMARK.md](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/BENCHMARK.md)).
@@ -314,7 +315,7 @@ not like, you edit one number and re-render. That is the whole point:
 
 Clean machine (no Git yet)? `git clone` cannot be your first step:
 run the remote one-command installer first —
-`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.ps1 | iex`
+`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.53/install.ps1 | iex`
 — then reopen PowerShell so it sees the new PATH, and only then clone:
 
 ```powershell
@@ -352,14 +353,14 @@ Prefer the terminal? The same pipeline by hand:
 ```
 
 No footage handy? `scripts/windows/Render-Example.ps1` (Windows) or
-`scripts/macos/render-example.sh` (Mac) synthesizes a test clip and runs
+`bash scripts/macos/render-example.sh` (Mac; bash form because the snapshot-published file may lack the executable bit) synthesizes a test clip and runs
 the full pipeline on the bundled example transcript.
 
 ## Quick start (Mac)
 
 Clean machine (no Git yet)? `git clone` cannot be your first step:
 run the remote one-command installer first —
-`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.sh | bash`
+`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.53/install.sh | bash`
 — then reopen Terminal so it sees the new PATH, and only then clone:
 
 ```bash
@@ -428,15 +429,14 @@ tests/                Unit tests (PYTHONPATH=src python3 -m unittest discover -s
 
 ## Honest status
 
-ReelForge is at **v6.4.52**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1538 unit tests passing.
+ReelForge is at **v6.4.53**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1552 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
 render, verify — works and is tested (note: the
-GitHub CI badge is currently red not because the
-smokes fail, but because the guard tests require hardened workflow
-files that the publishing integration cannot push (no workflows
-permission); the render smoke job itself passes. CI also runs a
+GitHub CI runs the hardened workflows
+(pinned actions, least-privilege permissions) on
+Windows/macOS/Ubuntu. CI also runs a
 basic CLI smoke test on Windows/macOS/Ubuntu and one basic synthesized
 FFmpeg render smoke test — plan, captions, render, probe — on
 Windows, macOS and Ubuntu. The one-command installers are only
@@ -448,7 +448,7 @@ automated end-to-end render in CI). Voice fidelity depends on the chosen model/s
 photoreal 3D on real assets/HDRI/GPU; the workflow, QA and render
 pipeline are what ReelForge provides — QA evidence, not a guaranteed pass; voice consent is enforced by
 the CLI (`voice plan` refuses without `--consent <manifest.json>`
-matching the sample; the manifest itself is still a record the
+matching the sample and scope; the manifest itself is still a record the
 speaker/owner create, not a cryptographic proof). See the
 [honest comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) against HyperFrames,
 OpenMotion, video-shotcraft and friends: we do not claim to have

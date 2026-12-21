@@ -344,10 +344,10 @@ def render_command(plan: dict, output) -> list[str]:
         raise ValueError(
             f"cinema output is a symlink (or under one): {output}; "
             "pass a real file path (not the link)")
-    from .ffmpeg_tools import _refuse_existing_non_regular
+    from .ffmpeg_tools import _refuse_existing_non_regular, safe_tool
     _refuse_existing_non_regular(output, label="cinema output")
     return check_command_length(
-        [shutil.which("ffmpeg") or "ffmpeg",
+        [safe_tool("ffmpeg"),
          "-nostdin", "-hide_banner", "-y",
          *filter_complex_args(ffmpeg_filtergraph(plan)),
          "-map", "[out]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -461,6 +461,9 @@ def html_player(plan: dict) -> str:
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
     from .core import strip_c0 as _strip
     return ("<!doctype html><meta charset=utf-8>"
+            "<meta http-equiv=\"Content-Security-Policy\" "
+            "content=\"default-src 'none'; style-src 'unsafe-inline'; "
+            "script-src 'unsafe-inline'\">"
             "<meta name=viewport content='width=device-width,initial-scale=1'>"
             "<title>" + html.escape(_strip(plan["title"])) +
             " — ReelForge Cinema</title><body style='margin:0;background:#05070d'>"

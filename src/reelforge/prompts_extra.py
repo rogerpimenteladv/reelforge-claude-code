@@ -132,7 +132,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "B-roll",
         "title": "Plano de B-roll por frase",
         "goal": "Match por palavras-chave/tokens do catálogo (não é busca semântica)",
-        "prompt": "Gere o plano com reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas."
+        "prompt": "Gere o plano com reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json --edl work/edl.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas."
     },
     {
         "id": "broll-pip",

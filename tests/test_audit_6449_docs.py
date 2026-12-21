@@ -49,9 +49,9 @@ class Audit6449DocsTests(unittest.TestCase):
 
     def test_ci_claims_are_qualified(self):
         qualifier = (
-            "CI matrix Windows/macOS/Ubuntu; render smoke passes; "
-            "badge currently red (guard tests require hardened workflows "
-            "the integration cannot push) — see README honest status"
+            "CI matrix Windows/macOS/Ubuntu with hardened workflows "
+            "(pinned actions, least-privilege permissions); render "
+            "smoke passes — see README honest status"
         )
         for rel in (
             "docs/BRAINSTORM.md",

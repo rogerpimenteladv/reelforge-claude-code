@@ -519,6 +519,46 @@ def is_link_or_junction(path: str | Path) -> bool:
     return bool(getattr(info, "st_file_attributes", 0) & 0x400)
 
 
+def refuse_network_link(path: object, *, label: str = "path") -> None:
+    """Refuse a UNC string or a symlink/junction chain to UNC.
+
+    Must run BEFORE resolve()/exists()/samefile(): on Windows those
+    stat through the link and touch SMB (NTLM leak) before any
+    later validation can refuse. Link targets are validated as
+    written (POSIX resolve() collapses //server/share, losing the
+    UNC form). Local links to local files stay legal here; callers
+    that must not follow links at all use symlinked_components().
+    """
+    text = str(path)
+    if text.startswith(("//", "\\\\", "/\\", "\\/")):
+        raise ValueError(
+            f"{label} must be a local file path, not a network/UNC "
+            f"path: {_short_repr(text)}")
+    absolute = Path(text).absolute()
+    cumulative = Path(absolute.anchor) if absolute.anchor else Path()
+    parts = absolute.parts[1:] if absolute.anchor else absolute.parts
+    for part in parts:
+        cumulative = cumulative / part
+        if not is_link_or_junction(cumulative):
+            continue
+        try:
+            target = os.readlink(cumulative)
+        except OSError:
+            continue
+        if isinstance(target, bytes):
+            target = os.fsdecode(target)
+        for prefix in ("\\\\?\\", "\\??\\"):
+            if target.startswith(prefix) and not target[
+                    len(prefix):].lower().startswith("unc\\"):
+                target = target[len(prefix):]
+                break
+        if target.startswith(("//", "\\\\", "/\\", "\\/")) or \
+                target.lower().startswith("\\\\?\\unc\\"):
+            raise ValueError(
+                f"{label} is a symlink/junction to a network/UNC "
+                f"path, not followed: {_short_repr(text)}")
+
+
 def symlinked_components(path: object) -> list[str]:
     """Symlink/junction components of ``path`` and its ancestors.
 
@@ -911,6 +951,9 @@ def require_distinct_output(inputs, output, *,
     if output is None or not str(output).strip():
         return
     out_path = Path(str(output))
+    # Before ANY resolve()/exists(): a symlink/junction to UNC
+    # would touch SMB on Windows during the comparison itself.
+    refuse_network_link(out_path, label=output_label)
 
     def _fold(path: Path) -> str:
         folded = os.path.normcase(
@@ -926,6 +969,7 @@ def require_distinct_output(inputs, output, *,
         if source is None or not str(source).strip():
             continue
         src_path = Path(str(source))
+        refuse_network_link(src_path, label=label)
         same = _fold(src_path) == folded_out
         if not same:
             try:
@@ -1375,7 +1419,7 @@ def build_edl(
     return {
         "version": 1,
         "source": source,
-        "source_duration": round(source_duration, 3),
+        "source_duration": math.ceil(source_duration * 1000 - 1e-9) / 1000,
         "edited_duration": round(edited_duration, 3),
         "removed_duration": round(max(0.0, source_duration - edited_duration), 3),
         "settings": {"max_gap": max_gap, "padding": padding, "punch_in": punch_in},
@@ -1939,7 +1983,14 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
     plain = " ".join(texts)
     avail = max(1, width - 140)  # style MarginL/MarginR are 70 each
     fs = _fit_fs(plain, size, avail)
-    if _text_units(plain) * fs <= avail:
+    # Legibility floor: a multi-word card that only fits one line
+    # below 48px (the QA floor) wraps to two lines at 48 instead
+    # of shrinking -- the uniform shrink dragged a whole file to
+    # 39px because one 32-char card was allowed by grouping.
+    # 48px floor is at 1080 wide; scale it with the canvas.
+    _floor = (min(size, max(18, round(48 * width / 1080)))
+              if size >= 48 else 18)
+    if _text_units(plain) * fs <= avail and fs >= _floor:
         parts = []
         for position, text in enumerate(texts):
             escaped = _escape_ass(text)
@@ -1951,7 +2002,7 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
         return prefix + " ".join(parts)
     # Wrap by rendered units, not chars: CJK/capital glyphs are
     # wider than the 0.62em average the char capacity assumed.
-    capacity = max(0.62, avail / 18)
+    capacity = max(0.62, avail / _floor)
     lines: list[str] = []
     line, line_units = "", 0.0
     for position, text in enumerate(texts):
@@ -2000,7 +2051,7 @@ def _caption_event_text(group: list[Word], active_index: int | None, *,
             f"{longest[:60]!r} ({len(longest)} chars) — shorten "
             "or split it instead of rendering a wall of text "
             "over the picture")
-    return "{\\fs18}" + "\\N".join(lines)
+    return f"{{\\fs{_floor}}}" + "\\N".join(lines)
 
 def to_ass(
     words: Iterable[Word],
@@ -2073,6 +2124,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                               for w in group), size,
                      max(1, width - 140)) for group in groups]
     _uniform = min([size] + [f for f in _fits if f >= 18])
+    if size >= 48:
+        # Cards below the floor wrap (see _caption_event_text);
+        # the style size itself must not sink under it.
+        _uniform = max(_uniform,
+                       min(size, max(18, round(48 * width / 1080))))
     if _uniform < size:
         header = header.replace(f",{size},", f",{_uniform},", 1)
         size = _uniform

@@ -35,7 +35,7 @@ Checked 2026-12-16; star counts for HyperFrames, video-shotcraft and OpenMotion 
 12. prompt/scene library (counted)
 13. interactive dashboard
 14. Claude Code + Codex Desktop workflow (Windows/Mac)
-15. zero-dependency core + tests/CI (CI matrix Windows/macOS/Ubuntu; render smoke passes; badge currently red (guard tests require hardened workflows the integration cannot push) — see README honest status)
+15. zero-dependency core + tests/CI (CI matrix Windows/macOS/Ubuntu with hardened workflows (pinned actions, least-privilege permissions); render smoke passes — see README honest status)
 16. Portuguese-first
 17. MCP server for any agent
 18. one-command style recipes (20+)

@@ -81,19 +81,19 @@ PROVIDERS = {
     "xtts": {
         "kind": "local",
         "name": "Coqui XTTS v2",
-        "install": "pip install TTS",
+        "install": "pip install 'TTS>=0.22,<0.23'",
         "notes": "Zero-shot cloning from ~6s of clean speech; check model license for commercial use.",
     },
     "f5": {
         "kind": "local",
         "name": "F5-TTS",
-        "install": "pip install f5-tts",
+        "install": "pip install 'f5-tts>=1.0,<2'",
         "notes": "Flow-matching TTS with reference-audio cloning; strong PT-BR community models. WARNING: the F5TTS_v1_Base weights are CC-BY-NC-4.0 (non-commercial) — do not use them for commercial work.",
     },
     "openvoice": {
         "kind": "local",
         "name": "OpenVoice",
-        "install": "pip install openvoice (see upstream repo)",
+        "install": "install from the upstream OpenVoice repo (the PyPI name is not verified as the same project)",
         "notes": "Tone-color conversion on top of a base TTS voice.",
     },
     "elevenlabs": {
@@ -112,7 +112,7 @@ def _sample_sha256(path: str | Path) -> str:
         raise ValueError(
             f"voice sample is a symlink/junction, not followed: {path}")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | \
-        getattr(os, "O_BINARY", 0)
+        getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
     digest = hashlib.sha256()
     total = 0
     with os.fdopen(os.open(path, flags), "rb") as handle:
@@ -180,8 +180,8 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
     validate_local_path(sample, label="voice sample")
     from .core import symlinked_components
     try:
-        sample_exists = Path(sample).is_file() and \
-            not symlinked_components(sample)
+        sample_exists = not symlinked_components(sample) and \
+            Path(sample).is_file()
     except OSError:
         sample_exists = False
     # Bind consent to the sample CONTENT, not only its path: swapping
@@ -635,6 +635,11 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
                 f"voice output parent {_ancestor} exists and is "
                 "not a directory; the setup mkdir would fail -- "
                 "choose another output path")
+    from .core import symlinked_components as _linked_work
+    if _linked_work("work"):
+        raise ValueError(
+            "work is a symlink/junction; the voice setup deletes "
+            "and writes under work/ -- remove the link first")
     if Path("work").exists() and not Path("work").is_dir():
         raise ValueError(
             "work exists and is not a directory; the voice setup "
@@ -769,7 +774,9 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
                     f"(hardlink) as {_path!r}; choose another "
                     "output path")
     try:
-        sample_exists = Path(sample).is_file()
+        from .core import symlinked_components as _linked_sample
+        sample_exists = not _linked_sample(sample) and \
+            Path(sample).is_file()
     except OSError:
         sample_exists = False
     from .core import strip_c0
@@ -871,7 +878,8 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         for chunk in chunks)
     _join_codec = (["-c:a", "pcm_s16le"] if chunk_ext == "mp3"
                    else ["-c", "copy"])
-    _ffmpeg_join = shutil.which("ffmpeg") or "ffmpeg"
+    from .ffmpeg_tools import safe_tool
+    _ffmpeg_join = safe_tool("ffmpeg")
     plan["join_command"] = quote(
         [_ffmpeg_join, "-nostdin", "-hide_banner", "-y",
          "-protocol_whitelist", "file",
@@ -932,8 +940,27 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     ]
     # Revalidate the OUTPUT folder/file links too, not only work/:
     # a junction planted after plan generation must refuse here.
+    # Every ANCESTOR of the output folder, not only the final
+    # folder: a junction planted at "a" sends "a\b\voice.wav"
+    # through the link while a check of "a\b" alone stays clean.
+    def _ancestors(directory: str, pure) -> list[str]:
+        parts = pure(directory).parts
+        out = []
+        for i in range(1, len(parts) + 1):
+            cand = str(pure(*parts[:i]))
+            if cand not in ("", ".", "/", "\\") and cand not in out:
+                out.append(cand)
+        return out
+
+    _win_ancestors = (_ancestors(_win_dir, PureWindowsPath)
+                      if _win_dir not in ("", ".") else [])
+    _posix_ancestors = [
+        d for d in (_ancestors(_posix_dir, PurePosixPath)
+                    if _posix_dir not in ("", ".") else [])
+        # macOS system links every temp output legitimately uses.
+        if d not in ("/tmp", "/var", "/etc")]
     _win_checks = []
-    for _d in windows_dirs[1:]:
+    for _d in _win_ancestors:
         _lit = _ps_literal(_d.replace("/", "\\"))
         _win_checks.append(
             f"if ((Test-Path -LiteralPath {_lit}) -and "
@@ -974,7 +1001,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "Set-Content -LiteralPath 'work\\voice-list.txt' -Encoding ascii")
     _posix_link_checks = " || ".join(
         ["[ -L work ]", "[ -L work/voice-list.txt ]"]
-        + [f"[ -L {shlex.quote(d)} ]" for d in posix_dirs[1:]]
+        + [f"[ -L {shlex.quote(d)} ]" for d in _posix_ancestors]
         + [f"[ -L {shlex.quote(output)} ]"])
     posix_setup = [
         f"if {_posix_link_checks}; then "
@@ -993,6 +1020,13 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "printf \"file 'voice-%03d." + chunk_ext + "'\\n\" $i; "
         "i=$((i+1)); "
         "done > " + shlex.quote("work/voice-list.txt"))
+    # ONE command per platform: check-then-delete split across
+    # entries let a caller run only the delete/write entries (or
+    # swap work/ for a junction between entries). Chained in a
+    # single invocation, the link check's throw/exit stops the
+    # mkdir/delete/write that follow it in the same shell.
+    windows_setup = ["; ".join(windows_setup)]
+    posix_setup = ["; ".join(posix_setup)]
     plan["setup_commands_by_platform"] = {
         "windows": windows_setup, "posix": posix_setup}
     plan["setup_commands"] = (

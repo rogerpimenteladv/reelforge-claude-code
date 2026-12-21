@@ -323,7 +323,7 @@ Monte o plano reelforge voice plan --provider xtts --sample input/voz.wav --cons
 _Qualidade em português_
 
 ```text
-Monte o plano F5-TTS (voice plan --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt; o --consent é exigido e validado contra a amostra/escopo) para este roteiro em pt-BR, segmente em trechos naturais e me mostre tempo estimado por trecho antes de sintetizar.
+Monte o plano F5-TTS (voice plan --provider f5 --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt; o --consent é exigido e validado contra a amostra/escopo) para este roteiro em pt-BR, segmente em trechos naturais e me mostre tempo estimado por trecho antes de sintetizar.
 ```
 
 ### Clone em nuvem ElevenLabs (`voz-elevenlabs`)
@@ -439,7 +439,7 @@ Rode reelforge broll scan na minha pasta de B-roll e liste arquivos sem licença
 _Match por palavras-chave/tokens do catálogo (não é busca semântica)_
 
 ```text
-Gere o plano com reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas.
+Gere o plano com reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json --edl work/edl.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas.
 ```
 
 ### B-roll em PiP dourado (`broll-pip`)

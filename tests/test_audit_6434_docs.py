@@ -97,12 +97,12 @@ class CiStatusNotStale(unittest.TestCase):
             self.assertIsNone(re.search(r"runs #\d+", section))
             self.assertIsNone(re.search(r"#\d+\s*-\s*#\d+", section))
         # Staleness-proof wording plus the cause, in both languages.
-        self.assertIn("currently red", en)
-        self.assertIn("guard tests require hardened workflow", en)
-        self.assertIn("no workflows permission", en)
-        self.assertIn("atualmente vermelho", pt)
-        self.assertIn("guard tests exigem workflows endurecidos", pt)
-        self.assertIn("sem permissão workflows", pt)
+        self.assertIn("hardened workflows", en)
+        self.assertIn("pinned actions, least-privilege permissions", en)
+        self.assertNotIn("currently red", en)
+        self.assertIn("workflows endurecidos", pt)
+        self.assertIn("actions pinadas, permissões mínimas", pt)
+        self.assertNotIn("atualmente vermelho", pt)
 
 
 if __name__ == "__main__":

@@ -151,8 +151,11 @@ class TestAllowedTools6422(unittest.TestCase):
     def test_studio_allowed_tools_complete(self):
         line = re.search(r"^allowed-tools:.*$",
                          read(".claude/commands/studio.md"), re.M).group(0)
-        for sub in ("doctor", "probe"):
-            self.assertIn(f"Bash(reelforge {sub}:*)", line, sub)
+        self.assertIn("Bash(reelforge doctor:*)", line)
+        # probe/voice qa prompt since 6.4.53: wildcard path
+        # readers bypass the scoped Read(input/**) boundary.
+        self.assertNotIn("Bash(reelforge probe:*)", line)
+        self.assertNotIn("Bash(reelforge voice qa:*)", line)
         # Writers prompt since 6.4.52 (wildcard cannot restrict -o).
         for sub in ("plan", "captions", "studio", "kinetic",
                     "motion", "qa", "title", "retakes", "cover",
@@ -171,9 +174,17 @@ class TestAllowedTools6422(unittest.TestCase):
         for path in list((ROOT / ".claude/skills").glob("*/SKILL.md")) + \
                 list((ROOT / ".claude/agents").glob("*.md")):
             text = path.read_text(encoding="utf-8")
-            if "Bash(" in text:  # planner/analyst agents run no CLI
-                self.assertRegex(text, r"Bash\(reelforge [a-z0-9-]+:\*\)",
-                                 str(path))
+            # Every pre-approved Bash entry on the allowed-tools
+            # line is scoped to a subcommand (or an exact read-only
+            # form); skills with none left (probe removed 6.4.53)
+            # simply prompt for everything.
+            for line in text.splitlines():
+                if line.startswith("allowed-tools:"):
+                    for entry in re.findall(r"Bash\(([^)]+)\)", line):
+                        self.assertRegex(
+                            entry,
+                            r"^reelforge [a-z0-9-]+( [a-z0-9-]+)?(:\*| --help)?$",
+                            f"{path}: {entry}")
         # Ecosystem installs stay consent-gated: only catalog/onboard.
         for rel in (".claude/commands/onboard.md",
                     ".claude/commands/reference.md",

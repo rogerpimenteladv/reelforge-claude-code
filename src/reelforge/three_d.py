@@ -212,6 +212,14 @@ def blender_script(title: str, *, model_path: str | None = "",
             validate_local_path(value, label=f"3d {label}")
     _validate_model_extension(model_path)
     _validate_hdri_extension(hdri_path)
+    # Blender FOLLOWS links when importing: a linked model/hdri
+    # (incl. to UNC) must refuse here, not warn "not followed".
+    from .core import symlinked_components as _linked_asset
+    for _label, _value in (("model", model_path), ("hdri", hdri_path)):
+        if _value and _linked_asset(_value):
+            raise ValueError(
+                f"3d {_label} is a symlink/junction, not followed: "
+                f"{_value}; pass the real file")
     for name, value, low, high in (("frames", frames, 2, 1_000_000),
                                    ("fps", fps, 1, 240),
                                    ("width", width, 16, 8192),
@@ -347,6 +355,12 @@ for _part in ("output", "output/3d"):
     if _linked:
         raise RuntimeError(_part + " is a symlink/junction; refusing to render through it")
 os.makedirs("output/3d", exist_ok=True)
+for _name in os.listdir("output/3d"):
+    if _name.startswith("frame_") and _name.endswith(".png"):
+        _frame = os.path.join("output/3d", _name)
+        _attrs = getattr(os.lstat(_frame), "st_file_attributes", 0)
+        if os.path.islink(_frame) or _attrs & 0x400:
+            raise RuntimeError(_frame + " is a symlink/junction; refusing to render through it")
 scene.render.filepath = "output/3d/frame_"
 scene.render.image_settings.file_format = "PNG"
 if "--render" in sys.argv:

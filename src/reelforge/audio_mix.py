@@ -60,7 +60,8 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
             "pass a real file path (not the link)")
     from .ffmpeg_tools import _refuse_existing_non_regular
     _refuse_existing_non_regular(output, label="sfx output")
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    from .ffmpeg_tools import safe_tool
+    ffmpeg = safe_tool("ffmpeg")
     from .core import check_command_length
     return check_command_length(
         [ffmpeg, "-nostdin", "-hide_banner", "-y", "-f", "lavfi", "-i",
@@ -222,7 +223,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                 ("SFX cue file",
                  str(Path(sfx_dir) / f"{cue['kind']}.wav")))
     require_distinct_output(_inputs, output, output_label="mix output")
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    from .ffmpeg_tools import safe_tool
+    ffmpeg = safe_tool("ffmpeg")
     from .core import local_input_args
     command = [ffmpeg, "-nostdin", "-hide_banner", "-y",
                *local_input_args(), "-i", _safe(video)]

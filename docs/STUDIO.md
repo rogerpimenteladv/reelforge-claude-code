@@ -67,6 +67,7 @@ reelforge kinetic work/transcript.json --edl work/edl.json -o work/kinetic.ass
 # counter only for the phrase that speaks the number/proof.
 reelforge motion lower-third "Seu Nome" --subtitle "Sua área" --start <tempo-da-frase-de-apresentação> --duration 4 -o work/lower.ass
 reelforge motion counter "risco no contrato" --value 50000 --prefix "R$ " --start <tempo-da-frase-do-número> --duration 4 -o work/counter.ass
+# --folder scans inline (equivalent to broll scan + plan --catalog work/catalog.json)
 reelforge broll plan --folder assets/broll --transcript work/transcript.json --edl work/edl.json -o work/broll.json
 reelforge approval --source input/source.mp4 --edl work/edl.json -o work/approval.html
 # STOP: review approval.html (one midpoint source frame per segment —

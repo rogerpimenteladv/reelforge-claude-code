@@ -772,7 +772,8 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
         if _sar != 1.0 and _rotation is not None
         and int(round(_rotation)) % 360 in (90, 270)
         else SAR_NORMALIZE)
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    from .ffmpeg_tools import safe_tool
+    ffmpeg = safe_tool("ffmpeg")
     # Build the COMPLETE graph first, then the command list around it:
     # mutating command[6] used to overwrite the -filter_complex token
     # itself, so every tracked render with audio was malformed.
@@ -860,6 +861,11 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             or not 0 < every_seconds <= 3600:
         raise ValueError(
             f"every_seconds must be finite and within (0, 3600]: {every_seconds!r}")
+    # Refuse a symlink/junction to UNC BEFORE is_file() follows it:
+    # stat() through a link to \\server\share touches SMB (NTLM
+    # leak on Windows) before any later probe could refuse it.
+    from .ffmpeg_tools import _refuse_existing_non_regular
+    _refuse_existing_non_regular(source, label="tracking source")
     if not Path(source).is_file():
         raise FileNotFoundError(f"tracking source not found: {source}")
     try:
@@ -867,7 +873,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
     except ImportError as error:
         raise RuntimeError(
             "opencv-python is not installed. Install the optional extra: "
-            "pip install opencv-python — detection then runs 100% locally, "
+            "pip install 'opencv-python>=4.8,<4.13' — detection then runs 100% locally, "
             "bounding boxes only, no identity recognition."
         ) from error
     # OpenCV opens the file in its own FFmpeg backend, bypassing the
@@ -883,7 +889,8 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             f"could not probe tracking source {source}: {error}") from error
     _fmt = str(_info.get("format_name", "")).lower()
     _allowed = {"mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska",
-                "webm", "avi", "mpeg", "mpg", "asf", "wmv", "flv"}
+                "webm", "avi", "mpeg", "mpg", "mpegts", "mpegvideo",
+                "asf", "wmv"}
     if not _fmt or not set(_fmt.split(",")) <= _allowed:
         raise ValueError(
             f"tracking source format {_fmt!r} is not a plain local "

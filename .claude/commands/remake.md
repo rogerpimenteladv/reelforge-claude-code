@@ -1,6 +1,6 @@
 ---
 description: 'Mode 2: edit raw video surpassing reference(s)'
-allowed-tools: Bash(reelforge ecosystem catalog:*), PowerShell(reelforge ecosystem catalog:*), Bash(reelforge ecosystem onboard:*), PowerShell(reelforge ecosystem onboard:*), Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Bash(reelforge styles:*), PowerShell(reelforge styles:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
+allowed-tools: Bash(reelforge ecosystem catalog:*), PowerShell(reelforge ecosystem catalog:*), Bash(reelforge ecosystem onboard:*), PowerShell(reelforge ecosystem onboard:*), Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice providers:*), Bash(reelforge styles:*), PowerShell(reelforge styles:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
 argument-hint: '[mode/details]'
 ---
 

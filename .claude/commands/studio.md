@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice providers:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
 description: Full studio edit — storyboard, kinetic type, motion, B-roll, voice/3D plan
 argument-hint: '[video/style details]'
 ---

@@ -93,6 +93,21 @@ def require_tool(name: str) -> str:
     return path
 
 
+def safe_tool(name: str = "ffmpeg") -> str:
+    """Tool path safe to PRINT in a dry-run command.
+
+    Builders emit paste-ready commands; shutil.which() with "."
+    on PATH returned ./ffmpeg (a planted binary in the project
+    folder) and the dry-run printed it ready to paste. require_tool
+    refuses cwd/relative results; on refusal/missing fall back to
+    the bare name, which resolves via the user's real PATH.
+    """
+    try:
+        return require_tool(name)
+    except ToolMissing:
+        return name
+
+
 def _refuse_existing_non_regular(path: str | Path, *,
                                  label: str) -> None:
     """Refuse an EXISTING FIFO/directory/device/socket by name.
@@ -914,7 +929,7 @@ def build_render_command(
         output, output_label="render output")
     if isinstance(crf, bool) or not isinstance(crf, int) or not 0 <= crf <= 51:
         raise ValueError(f"crf must be an integer 0-51: {crf!r}")
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    ffmpeg = safe_tool("ffmpeg")
     graph = build_filter_graph(
         preset=preset,
         fit=fit,
@@ -1204,7 +1219,7 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     require_distinct_output(
         [("extract-audio source", source)], output,
         output_label="extract-audio output")
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    ffmpeg = safe_tool("ffmpeg")
     command = [
         ffmpeg,
         "-nostdin",
@@ -1256,7 +1271,7 @@ def preview_command(
     if at_seconds < 0 or at_seconds > 7 * 24 * 3600:
         raise ValueError(
             f"preview time must be finite within 0-7d: {at_seconds!r}")
-    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    ffmpeg = safe_tool("ffmpeg")
     command = [
         ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         *local_input_args(),

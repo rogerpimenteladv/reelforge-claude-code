@@ -109,8 +109,10 @@ class SurfaceGuards(unittest.TestCase):
             self.assertIn("Git", text)
             self.assertIn("where.exe reelforge", text)
             self.assertNotIn("#64-#67", text)  # run range removed in 6.4.34 (goes stale)
-            self.assertTrue("currently red" in text
-                            or "atualmente vermelho" in text)
+            self.assertTrue("hardened workflows" in text
+                            or "workflows endurecidos" in text)
+            self.assertNotIn("currently red", text)
+            self.assertNotIn("atualmente vermelho", text)
         self.assertIn("caption pack (the `reelforge seo` pack", readme)
         self.assertIn("install, then ecosystem, then the 3 modes",
                       read("AGENTS.md"))
@@ -136,9 +138,15 @@ class SurfaceGuards(unittest.TestCase):
         self.assertIn("trusted in Codex", install_sh)
         self.assertIn("project is trusted", read(".codex/config.toml"))
         self.assertIn('"pip"', read(".github/dependabot.yml"))
-        import os
-        self.assertTrue(os.access(ROOT / "scripts/macos/render-example.sh",
-                                  os.X_OK))
+        # Snapshot publishing cannot set the executable bit on
+        # GitHub (mode 100644), so the documented form is
+        # `bash scripts/macos/render-example.sh`; guard the
+        # shebang + documented bash invocation instead of X_OK,
+        # which only held in the local tree and kept CI red.
+        self.assertTrue(read("scripts/macos/render-example.sh")
+                        .startswith("#!/usr/bin/env bash"))
+        self.assertIn("bash scripts/macos/render-example.sh",
+                      read("README.md"))
 
 
 if __name__ == "__main__":

@@ -31,8 +31,13 @@ class Captions6452(unittest.TestCase):
         style = next(l for l in ass.splitlines()
                      if l.startswith("Style:"))
         size = int(style.split(",")[2])
+        # v6.4.53: never below the 48px legibility floor; the
+        # long card wraps at 48 instead of shrinking the file.
+        self.assertGreaterEqual(size, 48)
         self.assertLess(size, 64)
-        self.assertNotIn("\\fs", ass.split("[Events]")[1])
+        import re as _re
+        self.assertTrue(all(int(m) >= 48 for m in
+                            _re.findall(r"\\fs(\d+)", ass)))
 
 
 class Consent6452(unittest.TestCase):
@@ -148,7 +153,7 @@ class NineFront6452(unittest.TestCase):
         for row in catalog():
             self.assertNotIn("&&", row["install_windows"])
             self.assertIn("LASTEXITCODE", row["install_windows"])
-            self.assertEqual(len(row["install_commands"]), 3)
+            self.assertEqual(len(row["install_commands"]), 4)
             self.assertIn(row["pinned_commit"],
                           " ".join(row["install_commands"]))
 

@@ -71,6 +71,7 @@ from .ffmpeg_tools import (
     preview_command,
     probe,
     run_render,
+    safe_tool,
 )
 
 PROJECT_TEMPLATE = {
@@ -105,6 +106,29 @@ You are editing a real video in this folder, 100% through code.
    duration, resolution and file size. Never promise virality or views.
 6. Do not upload, publish or send the video anywhere without the
    owner's explicit approval in this session.
+
+First interaction (same in Claude Code and Codex Desktop): offer
+the companion ecosystem (`reelforge ecosystem catalog`, install
+only what the owner approves), then ask for 1 of 3 modes:
+1. Reference + narration (reference video(s) + narration text +
+   voice sample with consent), 2. Edit with reference (reference
+   + raw video), 3. Edit from scratch (raw video + style).
+"""
+
+AGENTS_PROJECT_NOTES = """# Video project instructions for Codex Desktop
+
+Same rules as CLAUDE.md in this folder (read it first): doctor +
+probe before editing, cuts from word timings, captions remapped
+to the edited timeline, safe zones, render + probe + report,
+never upload/publish without the owner's explicit approval.
+
+First interaction: offer the companion ecosystem
+(`reelforge ecosystem catalog`, install only what the owner
+approves), then ask for 1 of 3 modes: 1. Reference + narration,
+2. Edit with reference, 3. Edit from scratch. The engine is the
+`reelforge` CLI on PATH; register its MCP server globally with
+`codex mcp add reelforge -- /absolute/path/reelforge mcp` if the
+tools are not already available.
 """
 
 
@@ -177,6 +201,11 @@ def _check_distinct(source: object, output: object) -> None:
     if not source or not output:
         return
     src, out = Path(str(source)), Path(str(output))
+    # Before resolve()/exists()/samefile(): symlink/junction to
+    # UNC touches SMB on Windows during the comparison itself.
+    from .core import refuse_network_link
+    refuse_network_link(src, label="input")
+    refuse_network_link(out, label="output")
     # Windows and default macOS filesystems are case-insensitive (and
     # macOS is normalization-insensitive): "Video.mp4" and "video.mp4"
     # are the SAME file there, so compare normcase+casefold+NFC on
@@ -484,16 +513,27 @@ ASS_EXT = {".ass"}
 HTML_EXT = {".html", ".htm"}
 
 
+def _doctor_tool(name: str) -> str | None:
+    try:
+        return require_tool(name)
+    except ToolMissing:
+        return None
+
+
 def cmd_doctor(_args: argparse.Namespace) -> int:
     checks: dict[str, object] = {
         "python": platform.python_version(),
         "python_executable": sys.executable,
         "platform": platform.platform(),
-        "ffmpeg": shutil.which("ffmpeg"),
-        "ffprobe": shutil.which("ffprobe"),
+        # require_tool, not shutil.which: doctor is pre-approved in
+        # allowed-tools and EXECUTES what it resolves, so a planted
+        # ffmpeg/ffprobe in the cwd (PATH containing ".") must be
+        # refused here exactly as probe/render refuse it.
+        "ffmpeg": _doctor_tool("ffmpeg"),
+        "ffprobe": _doctor_tool("ffprobe"),
         "reelforge": __version__,
-        "git": shutil.which("git"),
-        "claude": shutil.which("claude"),
+        "git": _doctor_tool("git"),
+        "claude": _doctor_tool("claude"),
     }
     try:
         import faster_whisper  # noqa: F401
@@ -671,6 +711,20 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         if not present and ffmpeg_ok:
             missing.append(name)
     checks["missing"] = missing
+    _warnings = []
+    if not checks.get("faster_whisper"):
+        _warnings.append(
+            "local transcription unavailable: install the extra "
+            "with pip install \"reelforge-claude-code[transcribe]\" "
+            "before `reelforge transcribe`")
+    if not checks.get("claude"):
+        _warnings.append(
+            "claude CLI not on PATH (only needed for the Claude "
+            "Code plugin route; Codex Desktop uses AGENTS.md + MCP)")
+    if not checks.get("git"):
+        _warnings.append(
+            "git not on PATH (needed to clone companion repos)")
+    checks["warnings"] = _warnings
     if missing and all(
             m.startswith("python") for m in missing):
         checks["install_hint"] = (
@@ -708,7 +762,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                                     label="init directory")
     root = Path(args.directory)
     for _name in ("input", "work", "output", "assets", "project.json",
-                  "CLAUDE.md", ".gitignore"):
+                  "CLAUDE.md", "AGENTS.md", ".gitignore"):
         validate_windows_output_path(root / _name, label="init path")
     # Never write through a symlink: a linked project folder/file would
     # redirect init's writes (even --force) outside the chosen folder.
@@ -716,7 +770,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     for _path in ([root]
                   + [root / name for name in
                      ("input", "work", "output", "assets",
-                      "project.json", "CLAUDE.md", ".gitignore")]
+                      "project.json", "CLAUDE.md", "AGENTS.md",
+                      ".gitignore")]
                   + [root / folder / ".gitkeep"
                      for folder in ("input", "work", "output", "assets")]):
         for _component in _symlinked_components(_path):
@@ -743,13 +798,13 @@ def cmd_init(args: argparse.Namespace) -> int:
             raise ValueError(
                 f"init path exists and is not a regular file: {keep}; "
                 "remove or rename it and retry")
-    for name in ("project.json", "CLAUDE.md", ".gitignore"):
+    for name in ("project.json", "CLAUDE.md", "AGENTS.md", ".gitignore"):
         existing = root / name
         if existing.exists() and not existing.is_file():
             raise ValueError(
                 f"init path exists and is not a regular file: "
                 f"{existing}; remove or rename it and retry")
-    conflicts = [name for name in ("project.json", "CLAUDE.md", ".gitignore")
+    conflicts = [name for name in ("project.json", "CLAUDE.md", "AGENTS.md", ".gitignore")
                  if (root / name).exists()]
     if conflicts and not args.force:
         raise ValueError(
@@ -762,13 +817,15 @@ def cmd_init(args: argparse.Namespace) -> int:
     project = dict(PROJECT_TEMPLATE, name=slugify(root.resolve().name))
     dump_json(project, root / "project.json")
     atomic_write_text(CLAUDE_PROJECT_NOTES, root / "CLAUDE.md")
+    atomic_write_text(AGENTS_PROJECT_NOTES, root / "AGENTS.md")
     atomic_write_text(
         "input/*\noutput/*\nwork/*\n!*/.gitkeep\n*.mp4\n*.mov\n*.wav\n",
         root / ".gitignore",
     )
     print(f"Project created at {root.resolve()}")
-    print("Next: put your video in input/, then ask Claude Code to edit it,")
-    print("or run: reelforge probe input/source.mp4")
+    print(f"Next: cd {args.directory}, put your video in input/, "
+          "then ask Claude Code / Codex Desktop to edit it,")
+    print(f"or run: reelforge probe {args.directory}/input/source.mp4")
     return 0
 
 
@@ -853,6 +910,15 @@ def cmd_captions(args: argparse.Namespace) -> int:
             font=args.font,
             highlight=not args.no_highlight,
         )
+    if args.format == "ass":
+        _sizes = [int(m) for m in re.findall(
+            r"(?m)^Style:[^,]*,[^,]*,(\d+),", content)]
+        _sizes += [int(m) for m in re.findall(r"\\fs(\d+)", content)]
+        if _sizes and min(_sizes) < 48:
+            print(f"warning: effective caption font size "
+                  f"{min(_sizes)}px is below the 48px legibility "
+                  "floor (a single very long word cannot wrap); "
+                  "shorten it or split the card", file=sys.stderr)
     if args.output:
         target = atomic_write_text(content, args.output)
         print(f"{len(words)} words captioned -> {target}")
@@ -1059,11 +1125,11 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         from faster_whisper import WhisperModel
     except ImportError as error:
         if sys.platform.startswith("win"):
-            venv_hint = ".venv\\Scripts\\python.exe -m pip install faster-whisper"
+            venv_hint = ".venv\\Scripts\\python.exe -m pip install 'faster-whisper>=1.0,<1.2'"
         elif sys.platform == "darwin":
-            venv_hint = ".venv/bin/python -m pip install faster-whisper"
+            venv_hint = ".venv/bin/python -m pip install 'faster-whisper>=1.0,<1.2'"
         else:
-            venv_hint = ".venv/bin/python -m pip install faster-whisper"
+            venv_hint = ".venv/bin/python -m pip install 'faster-whisper>=1.0,<1.2'"
         raise ToolMissing(
             "faster-whisper is not installed. Install the optional extra: "
             'pip install "reelforge-claude-code[transcribe]" '
@@ -1121,6 +1187,10 @@ def cmd_batch(args: argparse.Namespace) -> int:
     validate_windows_directory_path(args.output_dir,
                                     label="batch output directory")
     source_dir, output_dir = Path(args.input_dir), Path(args.output_dir)
+    if _symlinked_components(source_dir):
+        raise ValueError(
+            f"batch input is a symlink/junction, not followed: "
+            f"{source_dir}; pass the real folder")
     if not source_dir.is_dir():
         raise ValueError(f"batch input is not a directory: {source_dir}")
     # Iterate with counters and cap DURING the scan: materializing
@@ -1555,10 +1625,8 @@ def cmd_3d(args: argparse.Namespace) -> int:
             if value:
                 validate_local_path(value, label=f"3d {label}")
             from .core import symlinked_components as _linked3d
-            if value and _linked3d(value):
-                print(f"warning: 3d {label} is a symlink/junction, "
-                      f"not followed: {value}", file=sys.stderr)
-            elif value and not Path(value).is_file():
+            if value and not _linked3d(value) \
+                    and not Path(value).is_file():
                 print(f"warning: 3d {label} not found yet: {value}; "
                       "the Blender script will fail until it exists",
                       file=sys.stderr)
@@ -1917,12 +1985,20 @@ def _load_optional(path, label: str = "JSON input"):
 
 def cmd_qa(args: argparse.Namespace) -> int:
     _check_ext(args.output, JSON_EXT, "qa output")
-    _check_distinct(args.edl, args.output); _check_distinct(args.analysis, args.output); _check_distinct(args.studio, args.output)
+    _check_distinct(args.edl, args.output); _check_distinct(args.analysis, args.output); _check_distinct(args.studio, args.output); _check_distinct(args.captions, args.output)
+    _captions_ass = None
+    if args.captions:
+        _check_ext(args.captions, ASS_EXT, "qa captions")
+        from .core import read_bounded_text
+        _captions_ass = read_bounded_text(
+            args.captions, label="qa captions",
+            cap=16_000_000)
     report = qa_mod.self_check(
         edl=_load_optional(args.edl, "EDL"),
         analysis=_load_optional(args.analysis, "analysis"),
         studio=_load_optional(args.studio, "studio plan"),
-        caption_font_size=args.caption_size, target_lufs=args.lufs)
+        caption_font_size=args.caption_size,
+        captions_ass=_captions_ass, target_lufs=args.lufs)
     if args.output:
         dump_json(report, args.output)
         print(f"self-check {report['passed']}/{report['total']} -> {args.output}")
@@ -1995,7 +2071,7 @@ def cmd_approval(args: argparse.Namespace) -> int:
         for position, segment in enumerate(segments):
             at = (segment.start + segment.end) / 2
             frame = staging / f"cut-{position:03d}.jpg"
-            _run_media([shutil.which("ffmpeg") or "ffmpeg",
+            _run_media([safe_tool("ffmpeg"),
                         "-nostdin", "-hide_banner", "-y",
                         "-ss", f"{at:.3f}", *local_input_args(),
                         "-i", safe(args.source), "-frames:v", "1",
@@ -2434,6 +2510,8 @@ def build_parser() -> argparse.ArgumentParser:
     qa = sub.add_parser("qa", help="Self-check before delivery")
     qa.add_argument("--edl"); qa.add_argument("--analysis"); qa.add_argument("--studio")
     qa.add_argument("--caption-size", type=_positive_int, default=64)
+    qa.add_argument("--captions",
+                    help="generated .ass to measure real font size")
     qa.add_argument("--lufs", type=_finite_float, default=-14.0)
     qa.add_argument("-o", "--output")
     qa.set_defaults(func=cmd_qa)
@@ -2475,9 +2553,18 @@ def build_parser() -> argparse.ArgumentParser:
     cinema.add_argument("--dry-run", action="store_true")
     _add_render_timeout(cinema)
     cinema.set_defaults(func=cmd_cinema)
-    eco = sub.add_parser("ecosystem", help="Companion repos + 3-mode onboarding")
+    eco = sub.add_parser(
+        "ecosystem",
+        help="Companion repos + 3-mode onboarding",
+        description="catalog lists the 13 companion repos "
+        "(--mode 1|2|3 filters to that mode; mode 1 uses all 13). "
+        "onboard --mode is required: 1 reference+narration, "
+        "2 edit with reference, 3 edit from scratch.")
     eco.add_argument("action", choices=["catalog", "onboard"])
-    eco.add_argument("--mode", type=int, default=0, choices=[0, 1, 2, 3])
+    eco.add_argument("--mode", type=int, default=0, choices=[0, 1, 2, 3],
+                     help="1 reference+narration, 2 edit with "
+                     "reference, 3 from scratch (onboard requires "
+                     "1|2|3; catalog filters, 0 = all)")
     eco.set_defaults(func=cmd_ecosystem)
 
     return parser
@@ -2723,7 +2810,8 @@ def main(argv: list[str] | None = None) -> int:
         lines = str(error.stderr).strip().splitlines() \
             if error.stderr else []
         if lines:
-            detail = ": " + lines[-1]
+            from .core import strip_c0 as _strip_c0
+            detail = ": " + _strip_c0(lines[-1])
         print(f"error: command failed (exit {error.returncode}){detail}. "
               "Check the input file and run `reelforge doctor`.",
               file=sys.stderr)

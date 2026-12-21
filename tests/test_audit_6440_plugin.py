@@ -144,7 +144,7 @@ class TestDoctorDisclosure(unittest.TestCase):
 class TestSkillAllowedTools(unittest.TestCase):
     def test_reference_superiority_reduced_to_body_flow(self):
         tools = allowed_tools(REF)
-        self.assertEqual(tools, {"doctor", "probe"})
+        self.assertEqual(tools, {"doctor"})  # probe prompts since 6.4.53
         for banned in ("ecosystem", "voice", "3d", "cinema", "tracking",
                        "mix", "styles", "cover", "seo", "export",
                        "retakes"):
@@ -152,7 +152,7 @@ class TestSkillAllowedTools(unittest.TestCase):
 
     def test_distribution_no_export(self):
         self.assertNotIn("export", allowed_tools(DIST))
-        self.assertEqual(allowed_tools(DIST), {"probe"})
+        self.assertEqual(allowed_tools(DIST), set())  # probe prompts since 6.4.53
 
 
 class TestPathSeparatorValidation(unittest.TestCase):

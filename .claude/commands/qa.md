@@ -1,6 +1,6 @@
 ---
 description: Run ReelForge self-check QA + approval sheet before delivery
-allowed-tools: Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Read(input/**), Read(work/**), Read(output/**)
 argument-hint: '[details]'
 ---
 

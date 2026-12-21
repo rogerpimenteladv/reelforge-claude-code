@@ -34,6 +34,7 @@ def self_check(*, edl: dict[str, Any] | None = None,
                analysis: dict[str, Any] | None = None,
                studio: dict[str, Any] | None = None,
                caption_font_size: int = 64,
+               captions_ass: str | None = None,
                target_lufs: float = -14.0) -> dict[str, Any]:
     checks = []
 
@@ -123,8 +124,39 @@ def self_check(*, edl: dict[str, Any] | None = None,
     target_lufs = finite_float(target_lufs, field="target_lufs")
     if not -70 <= target_lufs <= 0:
         raise ValueError(f"target_lufs must be finite within -70..0: {target_lufs!r}")
-    add("caption size legible", caption_font_size >= 48,
-        f"font size {caption_font_size} at 1080 wide")
+    if captions_ass is not None:
+        # Measure the GENERATED file, not the parameter: uniform
+        # shrink once delivered 39px captions while QA approved
+        # the 64px default it was handed.
+        if not isinstance(captions_ass, str) \
+                or len(captions_ass) > 16_000_000:
+            raise ValueError("captions_ass must be ASS text (cap 16MB)")
+        _playres = re.search(r"(?mi)^PlayResX:\s*(\d+(?:\.\d+)?)",
+                             captions_ass)
+        _scale = (1080.0 / float(_playres.group(1))
+                  if _playres and float(_playres.group(1)) > 0
+                  else 1.0)
+        _sizes = [float(m) * _scale for m in re.findall(
+            r"(?m)^Style:[^,]*,[^,]*,(\d+(?:\.\d+)?),", captions_ass)]
+        # \fs only inside Dialogue events: a comment line
+        # mentioning \fs12 is not a rendered caption size.
+        for _line in captions_ass.splitlines():
+            if _line.startswith("Dialogue:"):
+                _sizes += [float(m) * _scale for m in
+                           re.findall(r"\\fs(\d+(?:\.\d+)?)", _line)]
+        if not _sizes:
+            add("caption size legible", False,
+                "captions file has no Style/fontsize to measure")
+        else:
+            _real = min(_sizes)
+            _shown = int(_real) if float(_real).is_integer() else round(_real, 1)
+            add("caption size legible", _real >= 48,
+                f"measured font size {_shown} in captions file "
+                f"(floor 48 at 1080 wide)")
+    else:
+        add("caption size legible", caption_font_size >= 48,
+            f"font size {caption_font_size} at 1080 wide "
+            "(parameter check; pass --captions to measure the file)")
     add("loudness target set", -16 <= target_lufs <= -12,
         f"{target_lufs} LUFS (Reels/TikTok/Shorts band)")
     if studio is not None:
@@ -275,7 +307,7 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
             f"{segment['start']:.1f}s–{segment['end']:.1f}s · timeline "
             f"{segment['timeline_start']:.1f}s</figcaption></figure>")
     return f"""<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>{html.escape(title)}</title>
 <style>body{{background:#05070d;color:#eef2ff;font-family:Arial,sans-serif;margin:32px}}
 h1 b{{color:#ffd700}}.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}}
 figure{{margin:0;background:#0b1020;border:1px solid #233;border-radius:14px;padding:10px}}
@@ -436,8 +468,11 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
         _win_path.is_absolute() or _win_path.root or _win_path.drive
         or _posix_path.is_absolute())
     source = xml_escape(_basename, _QUOTE)
+    # Relative URI kept for relinking, except a ../ traversal,
+    # which would export a reference outside the project.
+    _traverses = ".." in re.split(r"[/\\]", raw_source)
     source_uri = quote(
-        _basename if _is_absolute
+        _basename if _is_absolute or _traverses
         else raw_source.replace("\\", "/"))
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <fcpxml version="1.10">
