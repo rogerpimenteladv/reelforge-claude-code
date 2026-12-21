@@ -183,7 +183,7 @@ class AudioMixTest(unittest.TestCase):
         cmd = audio_mix.build_mix_command(
             "v.mp4", "o.mp4",
             cues=[{"kind": "pop", "at": 1.9999}])
-        self.assertIn("adelay=2000|2000", " ".join(cmd))
+        self.assertIn("adelay=delays=2000:all=1", " ".join(cmd))
 
 
 class CountersTest(unittest.TestCase):

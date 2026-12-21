@@ -30,11 +30,17 @@ unset _clean_path _old_ifs _p
 # PIP_NO_BINARY / PIP_PREFER_BINARY / PIP_NO_BUILD_ISOLATION can
 # make the pinned install fail or build differently. Warn (values
 # redacted) and clear them for this installer process only.
+# PIP_NO_DEPS / PIP_REQUIRE_VIRTUALENV / PIP_USER / PIP_TARGET /
+# PIP_PREFIX / PIP_ROOT / PYTHONNOUSERSITE / PYTHONHOME / PYTHONPATH
+# silently break or redirect the install too (no-deps installs, a
+# forced --user/target/prefix/root, a disabled user site, a foreign
+# stdlib/module path): warn (redacted) and clear them below, for
+# this installer process only -- never silently.
 # PIP_INDEX_URL / PIP_EXTRA_INDEX_URL / PIP_CONFIG_FILE /
 # PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
 # deliberate corporate mirror/proxy is legitimate and may be the
 # only route to an index.
-for pip_var in PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR; do
+for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
     echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
@@ -53,7 +59,9 @@ done
 # kill every Python at startup (probes would report "no Python"
 # even after a fresh install); PYTHONWARNINGS=error turns
 # pip/dependency warnings into install errors.
-unset PYTHONUSERBASE PIP_CONSTRAINT PIP_BUILD_CONSTRAINT \
+unset PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET \
+  PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH \
+  PYTHONUSERBASE PIP_CONSTRAINT PIP_BUILD_CONSTRAINT \
   PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY \
   PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION \
   PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME \
@@ -90,9 +98,11 @@ unset HOMEBREW_GIT_PATH HOMEBREW_CURL_PATH HOMEBREW_CURLRC
 # warn (redacted) and clear them for this installer only.
 # DYLD_* library injection is honored by Homebrew binaries (SIP
 # only strips it for system binaries): warn and clear likewise.
-for git_var in GIT_EXEC_PATH GIT_SSH_COMMAND GIT_ASKPASS \
-    GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR \
-    GIT_SSL_CAINFO DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH; do
+for git_var in GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS \
+    GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM \
+    GIT_CONFIG_PARAMETERS GIT_PROXY_COMMAND GIT_DIR GIT_WORK_TREE \
+    GIT_TEMPLATE_DIR GIT_SSL_CAINFO DYLD_INSERT_LIBRARIES \
+    DYLD_LIBRARY_PATH; do
   eval "git_val=\${$git_var:-}"
   if [ -n "$git_val" ]; then
     echo "WARNING: $git_var is set in your environment: $(printf '%s' "$git_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
@@ -100,15 +110,26 @@ for git_var in GIT_EXEC_PATH GIT_SSH_COMMAND GIT_ASKPASS \
   fi
 done
 # GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs (n = 0..count-1):
+# warn (redacted -- a value can carry a credential header) BEFORE
+# unsetting each pair, like every other cleared variable above.
 _git_n=0
 while [ "$_git_n" -lt 64 ]; do
+  for _git_pair in "GIT_CONFIG_KEY_$_git_n" "GIT_CONFIG_VALUE_$_git_n"; do
+    eval "_git_pair_val=\${$_git_pair:-}"
+    if [ -n "$_git_pair_val" ]; then
+      echo "WARNING: $_git_pair is set in your environment: $(printf '%s' "$_git_pair_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+      echo "It is cleared for this install only (your shell is unchanged)."
+    fi
+  done
   unset "GIT_CONFIG_KEY_$_git_n" "GIT_CONFIG_VALUE_$_git_n"
   _git_n=$((_git_n + 1))
 done
-unset _git_n git_var git_val
-unset GIT_EXEC_PATH GIT_SSH_COMMAND GIT_ASKPASS GIT_CONFIG_COUNT \
-  GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR GIT_SSL_CAINFO \
-  DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH
+unset _git_n _git_pair _git_pair_val git_var git_val
+unset GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS \
+  GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM \
+  GIT_CONFIG_PARAMETERS GIT_PROXY_COMMAND GIT_DIR GIT_WORK_TREE \
+  GIT_TEMPLATE_DIR GIT_SSL_CAINFO DYLD_INSERT_LIBRARIES \
+  DYLD_LIBRARY_PATH
 # Canonicalize a relative executable path to absolute BEFORE it is
 # persisted (profile shellenv line, MCP registration): a relative
 # PY/BREW (relative PATH entry, relative VIRTUAL_ENV) would be
@@ -532,10 +553,10 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.51"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.52"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
-  echo "Pinned 6.4.51 not on the index yet; trying latest [transcribe]..."
+  echo "Pinned 6.4.52 not on the index yet; trying latest [transcribe]..."
   if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -554,15 +575,15 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.51'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.52'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.51"; then
+  if pip_install "reelforge-claude-code==6.4.52"; then
     :
   elif pip_version_missing; then
-    echo "Pinned 6.4.51 not on the index yet; trying latest core package..."
+    echo "Pinned 6.4.52 not on the index yet; trying latest core package..."
     pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.51"
+    pip_fail_incomplete "reelforge-claude-code==6.4.52"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -574,7 +595,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.51"
+PIN = "6.4.52"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -936,11 +957,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.51" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.51 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.51; rerun the installer once 6.4.51 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.52" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.52 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.52; rerun the installer once 6.4.52 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.51)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.52)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

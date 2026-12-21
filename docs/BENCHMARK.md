@@ -21,9 +21,11 @@ Checked 2026-12-16; star counts for HyperFrames, video-shotcraft and OpenMotion 
 4. kinetic typography
 5. motion graphics (lower-third/counter/chart/callout)
 6. B-roll plan + license manifest + composite
-7. voice-clone workflow with consent + QA (procedural consent:
-   manifest/workflow gate; the CLI does not verify the consent
-   manifest before an external clone provider runs)
+7. voice-clone workflow with consent + QA (consent enforced by
+   the CLI: `voice plan` requires `--consent <manifest.json>`
+   validated against the sample/scope before a plan for an
+   external clone provider is emitted; the manifest is a record,
+   not a cryptographic proof)
 8. 3D scene generation (web + photoreal tier; photoreal output depends
    on user-supplied assets/HDRI and suitable GPU/render setup — those
    assets and hardware are not shipped or guaranteed)

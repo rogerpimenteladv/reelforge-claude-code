@@ -6,8 +6,7 @@
         "mcp"
       ],
       "env": {
-        "PYTHONSAFEPATH": "1",
-        "PYTHONNOUSERSITE": "1"
+        "PYTHONSAFEPATH": "1"
       }
     }
   }

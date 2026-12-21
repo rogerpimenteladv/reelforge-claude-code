@@ -107,7 +107,7 @@ class FilterScriptTests(unittest.TestCase):
             for index in (0, 69):
                 real = materialize_filter_scripts(commands[index])
                 materialized.append(real)
-                script = Path(real[real.index("-filter_complex_script") + 1])
+                script = Path(real[real.index("-/filter_complex") + 1])
                 self.assertTrue(script.is_file())
                 self.assertIn(f"marker-{index}",
                               script.read_text(encoding="utf-8"))
@@ -119,7 +119,7 @@ class FilterScriptTests(unittest.TestCase):
                 cleanup_filter_scripts(real)
                 retried = materialize_filter_scripts(commands[index])
                 self.assertTrue(Path(
-                    retried[retried.index("-filter_complex_script") + 1]
+                    retried[retried.index("-/filter_complex") + 1]
                 ).is_file())
                 materialized.append(retried)
         finally:

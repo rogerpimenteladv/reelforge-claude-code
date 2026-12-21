@@ -138,8 +138,8 @@ class TestInstallers6422(unittest.TestCase):
 
     def test_extras_have_ceilings(self):
         pyproject = read("pyproject.toml")
-        self.assertIn('tracking = ["opencv-python>=4.8,<5"]', pyproject)
-        self.assertIn('transcribe = ["faster-whisper>=1.0,<2"]', pyproject)
+        self.assertIn('tracking = ["opencv-python>=4.8,<4.13"]', pyproject)
+        self.assertIn('transcribe = ["faster-whisper>=1.0,<1.2"]', pyproject)
 
 
 class TestAllowedTools6422(unittest.TestCase):
@@ -151,14 +151,21 @@ class TestAllowedTools6422(unittest.TestCase):
     def test_studio_allowed_tools_complete(self):
         line = re.search(r"^allowed-tools:.*$",
                          read(".claude/commands/studio.md"), re.M).group(0)
-        for sub in ("doctor", "probe", "extract-audio", "transcribe",
-                    "plan", "captions", "preview", "render", "studio",
-                    "kinetic", "motion", "broll", "3d", "qa",
-                    "approval"):
+        for sub in ("doctor", "probe"):
             self.assertIn(f"Bash(reelforge {sub}:*)", line, sub)
-        # voice consent is NOT pre-approved (prompt = consent gate)
+        # Writers prompt since 6.4.52 (wildcard cannot restrict -o).
+        for sub in ("plan", "captions", "studio", "kinetic",
+                    "motion", "qa", "title", "retakes", "cover",
+                    "seo", "export"):
+            self.assertNotIn(f"Bash(reelforge {sub}:*)", line, sub)
+        # Mutating/render subcommands and voice consent/plan are
+        # NOT pre-approved (prompt = consent gate, audit 6.4.52).
+        for sub in ("extract-audio", "transcribe", "preview",
+                    "render", "broll", "3d", "approval", "cinema",
+                    "mix", "tracking"):
+            self.assertNotIn(f"Bash(reelforge {sub}:*)", line, sub)
         self.assertNotIn("Bash(reelforge voice:*)", line)
-        self.assertIn("Bash(reelforge voice plan:*)", line)
+        self.assertNotIn("Bash(reelforge voice plan:*)", line)
 
     def test_skills_and_agents_scoped_by_subcommand(self):
         for path in list((ROOT / ".claude/skills").glob("*/SKILL.md")) + \

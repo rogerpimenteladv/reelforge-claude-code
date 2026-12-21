@@ -146,7 +146,7 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
     # the HTML player and the FFmpeg xfade offsets must agree.
     for i, n in enumerate(names):
         desc, easing, camera, palette = TEMPLATES[n]
-        scenes.append({**asdict(Scene(n, title, seconds_each, easing, camera, palette)),
+        scenes.append({**asdict(Scene(n, title, seconds_each, easing, camera, list(palette))),
                        "description": desc,
                        "start": round(i * (seconds_each - CROSSFADE_SECONDS), 3)})
     total = len(names) * seconds_each - CROSSFADE_SECONDS * (len(names) - 1)
@@ -344,6 +344,8 @@ def render_command(plan: dict, output) -> list[str]:
         raise ValueError(
             f"cinema output is a symlink (or under one): {output}; "
             "pass a real file path (not the link)")
+    from .ffmpeg_tools import _refuse_existing_non_regular
+    _refuse_existing_non_regular(output, label="cinema output")
     return check_command_length(
         [shutil.which("ffmpeg") or "ffmpeg",
          "-nostdin", "-hide_banner", "-y",

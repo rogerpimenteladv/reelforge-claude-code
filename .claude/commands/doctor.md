@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.51): if they differ, say so plainly — commands may call
+version (6.4.52): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.51` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.52` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet, falling back further to the
 latest unpinned release), and persist PATH changes (the Windows
@@ -51,10 +51,11 @@ config brew runs), and warns about but keeps `HOMEBREW_API_DOMAIN`,
 `HOMEBREW_CORE_GIT_REMOTE`, which can redirect brew downloads and
 remotes to a mirror; on Mac the installer also warns about (values
 redacted) and clears for the install only the `GIT_*` variables
-`GIT_EXEC_PATH`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`,
+`GIT_EXEC_PATH`, `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_ASKPASS`,
 `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`,
-`GIT_DIR`, `GIT_WORK_TREE`, `GIT_TEMPLATE_DIR` and
-`GIT_SSL_CAINFO` (they would redirect the git brew runs or inject
+`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
+`GIT_CONFIG_PARAMETERS`, `GIT_PROXY_COMMAND`, `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_TEMPLATE_DIR` and `GIT_SSL_CAINFO` (they would redirect the git brew runs or inject
 git config such as `core.sshCommand`), and the library-injection
 variables `DYLD_INSERT_LIBRARIES` and `DYLD_LIBRARY_PATH`
 (honored by Homebrew binaries); the installers warn about (values redacted) and
@@ -79,7 +80,8 @@ turns pip/dependency warnings into install errors), `PY_PYTHON`,
 `PYTHONLEGACYWINDOWSSTDIO` and `PYTHONCOERCECLOCALE`, set `PYTHONSAFEPATH=1` (the env form
 of `python -P`, so a module in the current directory cannot
 hijack probes/pip) for their own Python invocations, and warn
-about but keep any custom pip index/proxy/CA (`PIP_INDEX_URL`,
+about but keep any custom pip index/proxy/CA (`PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`, `PIP_FIND_LINKS`,
+`PIP_TRUSTED_HOST`, `PIP_CONFIG_FILE`,
 `PIP_PROXY`, `PIP_CERT`, `PIP_CLIENT_CERT`, `PIP_CACHE_DIR`,
 and the proxy/CA variables pip and Homebrew's curl honor:
 `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (and lowercase forms),
@@ -122,7 +124,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.51'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.52'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -130,7 +132,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.51 — if it differs, warn about the
+  matches this plugin's 6.4.52 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
@@ -180,8 +182,13 @@ installers, pip, or any other command named above — those still
 prompt for the user's consent, and that prompt is not a
 substitute for disclosing the scope first. The same applies to
 the skills: their `allowed-tools` lists pre-approve only the
-exact `reelforge` subcommands and `input/**`/`work/**`/
-`output/**` reads listed there; anything else prompts.
+exact read-only `reelforge` subcommands and
+`input/**`/`work/**`/`output/**` reads listed there. The mutating
+subcommands (`render`, `broll`, `3d`, `approval`, `transcribe`,
+`extract-audio`, `preview`) are deliberately NOT pre-approved in
+any command or skill — each run prompts, and that prompt is the
+user's consent gate for writing/rendering. Anything else prompts
+too.
 
 Do not install anything without my approval.
 

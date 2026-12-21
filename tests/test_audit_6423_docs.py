@@ -97,19 +97,18 @@ class StudioChecklistTest(unittest.TestCase):
 
 
 class VoiceConsentTest(unittest.TestCase):
-    def test_consent_qualified_as_procedural_unverified(self):
+    def test_consent_enforced_and_validated(self):
         voice = norm(read("docs/VOICE.md"))
-        self.assertIn("consent is procedural", voice)
-        self.assertIn("CLI does not verify that a consent manifest "
-                      "exists", voice)
+        self.assertIn("consent is enforced by the CLI", voice)
+        self.assertIn("validates it against the sample and scope", voice)
         self.assertNotIn("guarantees the workflow, consent", voice)
         readme = norm(read("README.md"))
-        self.assertIn("consent is procedural", readme)
-        self.assertIn("does not verify that a consent manifest exists",
+        self.assertIn("voice consent is enforced by", readme)
+        self.assertIn("refuses without `--consent <manifest.json>`",
                       readme)
         pt = norm(read("README.pt-BR.md"))
-        self.assertIn("consentimento é procedimental", pt)
-        self.assertIn("CLI não verifica se o manifesto existe", pt)
+        self.assertIn("consentimento é exigido e validado pela CLI", pt)
+        self.assertIn("recusa sem `--consent <manifesto.json>`", pt)
         self.assertNotIn("garante workflow, consentimento", pt)
 
     def test_openvoice_template_writes_where_join_reads(self):

@@ -1,5 +1,38 @@
 # Changelog
 
+## 6.4.52
+
+- Audit loop, first 9-front round (dashboard, docs, code, plugin,
+  publication, CI, real render, security, user journey; publication
+  clean at 6.4.51 -- main = release = PyPI verified live; CI #86 red,
+  same known cause: hardened local workflows cannot be pushed through
+  the GitHub integration (no workflows permission) while guard tests
+  require them on the remote; Publish #54 green; dependabot PRs
+  #6/#7/#8 open). Security: writer subcommands (plan, captions,
+  title, studio, kinetic, motion, qa, retakes, cover, seo, export)
+  removed from every plugin allowed-tools -- the :* wildcard cannot
+  restrict -o paths, so a pre-approved writer could overwrite files
+  outside the project; voice consent is now bound to the sample
+  content (sample_sha256 + issued/expires, legacy/expired/swapped
+  samples refused); voice setup revalidates output folder/file links
+  and creates bracketed folders literally on Windows; generated 3D
+  page CSP pinned to unpkg.com/three@0.160.0/. Code: ecosystem
+  install gains install_commands + install_windows (PowerShell 5.1
+  has no &&); mix SFX adelay delays all channels (5.1 cues no longer
+  start early in surrounds); Blender script refuses Windows
+  junctions; 3d shotlist/blender never stat through symlinks;
+  cinema render announces the crossfade-discounted duration and
+  --seconds help says per-scene/all-52. Dashboard/plugin/docs: FAQ
+  gallery matches roadmap, agentes spelling, stars snapshot date,
+  broll prompt carries --transcript, qa command includes the
+  approval-sheet step, cinema skill pre-approves exact
+  `cinema templates`, MCP env keeps PYTHONSAFEPATH only
+  (PYTHONNOUSERSITE would hide a --user install from its own MCP
+  server), caption groups break at pauses with uniform font size,
+  consent field caps/UNC refusal, doctor duplicate-missing fix,
+  voice join format whitelist, CMX basename, bare prompts/scenes
+  default to list. Guards tests/test_audit_6452.py; 1538 tests.
+
 ## 6.4.51
 
 - Audit loop (6 parallel fronts; publication clean at 6.4.50 --

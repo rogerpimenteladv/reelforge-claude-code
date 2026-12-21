@@ -44,7 +44,7 @@ class Dashboard6420(unittest.TestCase):
                                    "#studio", "#demos", "#prompts",
                                    "#scenes", "#captions", "#benchmark",
                                    "#install", "#comparison", "#roadmap",
-                                   "#v3", "#ecosystem", "#flow", "#faq"])
+                                   "#ecosystem", "#flow", "#faq"])
 
     def test_kinetic_and_mix_off_by_default_kinetic_separate(self):
         self.assertIn('<input type="checkbox" id="kineticChk">', DASH)
@@ -74,8 +74,8 @@ class Dashboard6420(unittest.TestCase):
                         "preview genérico em canvas",
                         "não a cena renderizada",
                         "pode diferir em fonte e métricas",
-                        "a CLI não verifica assinatura nem bloqueia",
-                        "requires_consent_manifest",
+                        "manifesto de consentimento exigido e validado pela CLI",
+                        "voice plan --consent",
                         "A síntese em si é de provedores não embutidos"]:
             self.assertIn(present, DASH, present)
         for absent in ["768 cenas jogáveis", "todas as 768 são jogáveis",

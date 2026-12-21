@@ -103,7 +103,7 @@ $__reelforgeInstaller = {
         # from (a private mirror, or a stale/dead one): warn with the
         # effective value -- credentials in the URL redacted -- but do not
         # block: a deliberate corporate mirror is legitimate.
-        foreach ($name in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
@@ -620,11 +620,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.51"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.52"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.51 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.52 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -644,9 +644,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.51"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.52"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.51 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.52 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -801,11 +801,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.51") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.51 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.51; rerun the installer once 6.4.51 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.52") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.52 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.52; rerun the installer once 6.4.52 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.51)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.52)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

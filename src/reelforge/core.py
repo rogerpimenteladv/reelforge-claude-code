@@ -286,6 +286,12 @@ def local_input_args() -> list[str]:
 def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
     """Existing regular file only: FIFO/device/dir inputs block or lie."""
     text = validate_local_path(path, label=label)
+    # Never stat() through a link first: a planted symlink/junction
+    # to UNC/SMB would be touched (network contact) before refusal.
+    if symlinked_components(text):
+        raise ValueError(
+            f"{label} is a symlink or crosses a linked folder; "
+            f"pass the real file (not the link): {text}")
     try:
         info = Path(text).stat()
     except OSError as error:
@@ -354,10 +360,14 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
     # Windows has no O_NOFOLLOW: without this pre-check a final
     # symlink/junction was refused on POSIX but read through on
     # Windows (voice/tracking/broll already pre-check this way).
-    if is_link_or_junction(text):
+    # Ancestors too: a junctioned/symlinked parent folder (e.g.
+    # pointing at a UNC share) was read through on Windows, where
+    # O_NOFOLLOW does not exist; symlinked_components keeps the
+    # macOS system-link exemption (/tmp, /var, /etc).
+    if symlinked_components(text):
         raise ValueError(
-            "symlink não aceito; passe arquivo real "
-            f"(não o link): {path}")
+            "symlink not accepted; pass the real file "
+            f"(not the link): {path}")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
         | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -365,8 +375,8 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
     except OSError as error:
         if error.errno == errno.ELOOP:
             raise ValueError(
-                "symlink não aceito; passe arquivo real "
-                f"(não o link): {path}") from error
+                "symlink not accepted; pass the real file "
+                f"(not the link): {path}") from error
         if error.errno == errno.ENOENT:
             raise ValueError(f"{label} not found: {text}") from error
         if error.errno == errno.ENOTDIR:
@@ -629,8 +639,16 @@ def cleanup_filter_scripts(command: list[str]) -> None:
                 pass
 
 
+# FFmpeg 9.1 removed -filter_complex_script; the generic
+# -/filter_complex <file> form (read the option value from a file)
+# is supported by old and new builds alike, so long graphs always
+# use it. The matchers below still recognise the legacy token so
+# commands built by older ReelForge versions materialize/clean up.
+FILTER_SCRIPT_OPTIONS = ("-/filter_complex", "-filter_complex_script")
+
+
 def filter_complex_args(graph: str) -> list[str]:
-    """``-filter_complex <graph>`` or ``-filter_complex_script <file>``."""
+    """``-filter_complex <graph>`` or ``-/filter_complex <file>``."""
     if not isinstance(graph, str) or not graph:
         raise ValueError(f"filter graph must be a non-empty string: {graph!r}")
     if len(graph) <= FILTER_SCRIPT_THRESHOLD:
@@ -646,7 +664,7 @@ def filter_complex_args(graph: str) -> list[str]:
     script = str(Path(tempfile.gettempdir())
                  / f"reelforge-filter-{secrets.token_hex(16)}.txt")
     _FILTER_SCRIPTS[script] = graph
-    return ["-filter_complex_script", script]
+    return ["-/filter_complex", script]
 
 
 def discard_filter_scripts(command: list[str]) -> None:
@@ -659,7 +677,7 @@ def discard_filter_scripts(command: list[str]) -> None:
     Only pending entries are dropped; materialized files belong to
     cleanup_filter_scripts."""
     for index, arg in enumerate(command[:-1]):
-        if arg == "-filter_complex_script":
+        if arg in FILTER_SCRIPT_OPTIONS:
             _FILTER_SCRIPTS.pop(str(command[index + 1]), None)
 
 
@@ -721,7 +739,7 @@ def materialize_filter_scripts(command: list[str]) -> list[str]:
                       str | None]] = []
     planned: dict[str, int] = {}  # placeholder -> first plan index
     for index, arg in enumerate(cmd[:-1]):
-        if arg != "-filter_complex_script":
+        if arg not in FILTER_SCRIPT_OPTIONS:
             continue
         script = cmd[index + 1]
         placeholder = script
@@ -1624,7 +1642,11 @@ def group_words(
             or max(w.end for w in candidate) - candidate[0].start > max_duration
         )
         sentence_break = bool(current) and current[-1].text.endswith((".", "!", "?", "…"))
-        if current and (too_long or sentence_break):
+        # A long pause is a segment boundary: grouping across it
+        # showed the next phrase's words during the removed pause
+        # (render audit 2026-12-20).
+        pause_break = bool(current) and word.start - current[-1].end > 0.7
+        if current and (too_long or sentence_break or pause_break):
             groups.append(current)
             current = [word]
         else:
@@ -2043,6 +2065,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         else:
             merged.append(list(group))
     groups = merged
+    # Uniform font size for the whole file: per-event shrink made
+    # short chunks visibly grow mid-video (render audit). The
+    # smallest fit across groups wins; wrap-path groups (fit
+    # below the 18 floor) keep their wrapped fs18 rendering.
+    _fits = [_fit_fs(" ".join(" ".join(w.text.split()).upper()
+                              for w in group), size,
+                     max(1, width - 140)) for group in groups]
+    _uniform = min([size] + [f for f in _fits if f >= 18])
+    if _uniform < size:
+        header = header.replace(f",{size},", f",{_uniform},", 1)
+        size = _uniform
     raw: list[tuple[float, float, str]] = []
     for group in groups:
         if highlight:
@@ -2100,6 +2133,7 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     import tempfile
     if not isinstance(content, str):
         raise ValueError(f"content to write must be a string: {content!r}")
+    _require_encodable(content, "content to write")
     data = content.encode("utf-8")  # raises before touching the target
     validate_windows_output_path(path, label="output")
     # Text/JSON/ASS/HTML outputs follow the same rule as media
@@ -2452,17 +2486,21 @@ def to_title_ass(
         _brand_lines += 1 if _cur else 0
         _brand_lines = min(_brand_lines, 2)
     _brand_top = height - max(int(height * 0.22) + 1,
-                              int(460 * height / 1920)) \
+                              int(430 * height / 1920)) \
         - _brand_lines * math.ceil(brand_fs * 1.2)
-    if _block_bottom > _brand_top:
+    # Require a real gap, not a 5px model fit: glyph metrics vary
+    # by font/platform and a near-touch renders as overlap.
+    if _block_bottom > _brand_top - 12:
         raise ValueError(
             f"title/subtitle block ends at {_block_bottom}px on a "
             f"{width}x{height} canvas, overlapping the brand/safe "
             f"zone starting at {_brand_top}px; shorten the title "
             "or subtitle for this preset")
-    # Brand sits above the bottom-22% platform UI zone: MarginV >= 460
-    # at 1920 tall (scaled with the canvas), never inside the UI band.
-    brand_margin_v = max(int(height * 0.22) + 1, int(460 * height / 1920))
+    # Brand sits above the bottom-22% platform UI zone (MarginV
+    # >= 423 at 1920 tall) but below the caption block (MarginV
+    # 520, 64px type): at 460 the caption shadow/box touched the
+    # brand line in a real render; 430 keeps a clear gap both ways.
+    brand_margin_v = max(int(height * 0.22) + 1, int(430 * height / 1920))
     _title_start, _title_end = _ass_time_range(0, duration)
     lines = [
         "[Script Info]",

@@ -378,10 +378,12 @@ def load_detections(path: str | Path, *,
     # and stat-then-read races a file growing past the cap.
     # O_NONBLOCK + fstat on the fd: stat-then-open races a swap to
     # symlink/FIFO, which would block forever.
-    if os.path.islink(path):
+    from .core import symlinked_components
+    if symlinked_components(path):
+        # islink() misses Windows junctions and linked ancestors.
         raise ValueError(
-            "symlink não aceito; passe arquivo real "
-            f"(não o link): {path}")
+            "symlink not accepted; pass the real file "
+            f"(not the link): {path}")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
         | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -389,8 +391,8 @@ def load_detections(path: str | Path, *,
     except OSError as error:
         if error.errno == errno.ELOOP:
             raise ValueError(
-                "symlink não aceito; passe arquivo real "
-                f"(não o link): {path}") from error
+                "symlink not accepted; pass the real file "
+                f"(not the link): {path}") from error
         if error.errno == errno.ENOENT:
             raise ValueError(f"detections file not found: {path}") from error
         if Path(path).is_dir():
@@ -882,7 +884,7 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
     _fmt = str(_info.get("format_name", "")).lower()
     _allowed = {"mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska",
                 "webm", "avi", "mpeg", "mpg", "asf", "wmv", "flv"}
-    if not _fmt or not (set(_fmt.split(",")) & _allowed):
+    if not _fmt or not set(_fmt.split(",")) <= _allowed:
         raise ValueError(
             f"tracking source format {_fmt!r} is not a plain local "
             "video container (playlists/HLS/ffconcat are refused): "

@@ -13,4 +13,5 @@ args = ["mcp"]
 
 [mcp_servers.reelforge.env]
 PYTHONSAFEPATH = "1"
-PYTHONNOUSERSITE = "1"
+# No PYTHONNOUSERSITE: the installer pip-installs with --user, so
+# disabling the user site would hide the reelforge package itself.

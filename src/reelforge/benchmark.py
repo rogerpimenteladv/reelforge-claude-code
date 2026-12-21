@@ -145,9 +145,11 @@ def benchmark_markdown() -> str:
             f"({row['checklist_percent']}%) | {library} | {stars} |")
     lines += ["", "## Checklist", ""]
     _qualified = {
-        7: ("voice-clone workflow with consent + QA (procedural consent:\n"
-            "   manifest/workflow gate; the CLI does not verify the consent\n"
-            "   manifest before an external clone provider runs)"),
+        7: ("voice-clone workflow with consent + QA (consent enforced by\n"
+            "   the CLI: `voice plan` requires `--consent <manifest.json>`\n"
+            "   validated against the sample/scope before a plan for an\n"
+            "   external clone provider is emitted; the manifest is a record,\n"
+            "   not a cryptographic proof)"),
         8: ("3D scene generation (web + photoreal tier; photoreal output depends\n"
             "   on user-supplied assets/HDRI and suitable GPU/render setup — those\n"
             "   assets and hardware are not shipped or guaranteed)"),

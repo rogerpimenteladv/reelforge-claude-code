@@ -57,7 +57,7 @@ class TestSetupPlainReelforge(unittest.TestCase):
 class TestCredentialRedaction(unittest.TestCase):
     def test_sh_masks_query_and_fragment(self):
         self.assertEqual(
-            SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 4)
+            SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 5)
         out = subprocess.run(
             ["sed", "-e",
              r"s#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g",
@@ -144,10 +144,7 @@ class TestDoctorDisclosure(unittest.TestCase):
 class TestSkillAllowedTools(unittest.TestCase):
     def test_reference_superiority_reduced_to_body_flow(self):
         tools = allowed_tools(REF)
-        self.assertEqual(tools, {
-            "doctor", "probe", "extract-audio", "transcribe", "plan",
-            "captions", "preview", "render", "studio", "kinetic",
-            "motion", "broll", "qa", "approval"})
+        self.assertEqual(tools, {"doctor", "probe"})
         for banned in ("ecosystem", "voice", "3d", "cinema", "tracking",
                        "mix", "styles", "cover", "seo", "export",
                        "retakes"):
@@ -155,7 +152,7 @@ class TestSkillAllowedTools(unittest.TestCase):
 
     def test_distribution_no_export(self):
         self.assertNotIn("export", allowed_tools(DIST))
-        self.assertEqual(allowed_tools(DIST), {"cover", "seo", "probe"})
+        self.assertEqual(allowed_tools(DIST), {"probe"})
 
 
 class TestPathSeparatorValidation(unittest.TestCase):

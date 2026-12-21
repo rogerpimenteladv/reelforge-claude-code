@@ -1,6 +1,6 @@
 ---
 description: Generate word-highlighted captions from the transcript, remapped after cuts
-allowed-tools: Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**)
+allowed-tools: Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**)
 argument-hint: '[style: cinematic-gold|clean-white|bold-yellow|neon-cyan|minimal-mono|karaoke-box]'
 ---
 
@@ -17,4 +17,8 @@ wildcard does not restrict arguments or paths, so any arguments
 or paths after a listed subcommand are pre-approved too and must
 be reviewed before running. `Read`/`Edit` globs above cover any
 file under the listed trees. Anything not listed still prompts
-for the user's consent.
+for the user's consent — including the mutating subcommands
+`render`, `broll`, `3d`, `approval`, `transcribe`,
+`extract-audio` and `preview`, which are deliberately NOT
+pre-approved here: their permission prompt is the user's
+consent gate for writing/rendering, never work around it.

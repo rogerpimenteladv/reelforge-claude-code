@@ -629,6 +629,40 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                      "highpass", "hue", "setpts", "setsar", "sine",
                      "unsharp", "volume", "null", "tpad", "color"):
             capabilities[name] = rc_fil == 0 and name in filter_names
+    # Long filter graphs go to a file via -/filter_complex (FFmpeg
+    # 9.1 removed -filter_complex_script): report the form this
+    # build will use so a too-old/broken FFmpeg is named here, not
+    # mid-render. -h full lists -filter_complex on every build
+    # that supports the -/ file form.
+    checks["filter_graph_file_option"] = "-/filter_complex"
+    if ffmpeg_ok:
+        # Probe the -/ file form for real: "-filter_complex" is a
+        # substring of -filter_complex_script/-threads on builds
+        # too old for -/ (pre-7.0), which passed doctor and then
+        # died mid-render on long graphs.
+        import tempfile as _tf
+        _probe_graph = None
+        try:
+            with _tf.NamedTemporaryFile(
+                    "w", suffix=".txt", delete=False,
+                    encoding="utf-8") as _fh:
+                _fh.write("[0:v]null[out]")
+                _probe_graph = _fh.name
+            rc_h, _out = _run(
+                ffmpeg, "-hide_banner", "-f", "lavfi",
+                "-i", "color=size=16x16:rate=1:duration=0.1",
+                "-/filter_complex", _probe_graph,
+                "-map", "[out]", "-frames:v", "1",
+                "-f", "null", "-")
+            capabilities["filter_complex"] = rc_h == 0
+        except OSError:
+            capabilities["filter_complex"] = False
+        finally:
+            if _probe_graph:
+                try:
+                    os.unlink(_probe_graph)
+                except OSError:
+                    pass
     checks["capabilities"] = capabilities
     # Only a probed FFmpeg can be missing capabilities: a present but
     # broken binary already reports "ffmpeg (-version failed)" and
@@ -637,6 +671,28 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         if not present and ffmpeg_ok:
             missing.append(name)
     checks["missing"] = missing
+    if missing and all(
+            m.startswith("python") for m in missing):
+        checks["install_hint"] = (
+            "Install Python 3.11+ (python.org / winget / brew) "
+            "and rerun the ReelForge installer; FFmpeg is fine.")
+    elif missing:
+        # Exact install command per platform (same hint
+        # require_tool gives), so the agent never improvises it.
+        if sys.platform == "darwin":
+            checks["install_hint"] = (
+                "On Mac run ./install.sh (installs FFmpeg via brew), "
+                "then reopen Claude Code Desktop / Codex Desktop so "
+                "it inherits the updated PATH.")
+        elif sys.platform.startswith("win"):
+            checks["install_hint"] = (
+                "On Windows run "
+                "scripts/windows/Setup-ReelForge.ps1 -Install, then "
+                "reopen Claude Code Desktop / Codex Desktop so it "
+                "inherits the updated PATH.")
+        else:
+            checks["install_hint"] = (
+                "Install FFmpeg with your package manager and retry.")
     _print_json(checks)
     return 0 if not missing else 1
 
@@ -1080,7 +1136,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
                 f"{source_dir} (cap 100000); point batch at a folder "
                 "of videos only")
         if path.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm"} \
-                and path.is_file():
+                and not path.is_symlink() and path.is_file():
             videos.append(path)
             if len(videos) > 1000:
                 raise ValueError(
@@ -1334,6 +1390,19 @@ def cmd_broll(args: argparse.Namespace) -> int:
             # a real render still refuses missing/FIFO slot assets.
             require_regular_file(slot["asset"],
                                  label="b-roll slot asset")
+            # A forged plan must not compose arbitrary local media
+            # (absolute/traversal path) into the output: assets live
+            # under the project (cwd) or beside the plan file.
+            _asset_resolved = Path(slot["asset"]).resolve()
+            _roots = [Path.cwd().resolve(),
+                      Path(args.plan).resolve().parent]
+            if not any(_asset_resolved == _root
+                       or _root in _asset_resolved.parents
+                       for _root in _roots):
+                raise ValueError(
+                    "b-roll slot asset is outside the project and "
+                    f"plan folders: {slot['asset']}; copy the asset "
+                    "into the project (or beside the plan) first")
     # Dry-run may preview a command before the base exists; a real render
     # (or an existing base) is always probed and slot-checked.
     validate_local_path(args.base, label="b-roll base")
@@ -1414,7 +1483,21 @@ def cmd_voice(args: argparse.Namespace) -> int:
         return 0
     _require(args, "sample",
              usage="reelforge voice plan --sample work/voice-sample.wav "
-                   "--text '...'")
+                   "--consent work/consent.json --text '...'")
+    if not getattr(args, "consent", None):
+        raise ValueError(
+            "voice plan needs --consent <manifest.json>: clone "
+            "commands are only generated against a recorded consent "
+            "(create it with `reelforge voice consent --speaker ... "
+            "--owner ... --purpose ... --sample <sample> "
+            "-o work/consent.json`, then pass --consent "
+            "work/consent.json)")
+    _check_distinct(args.consent, args.output)
+    _check_distinct(args.consent, args.voice_output)
+    _manifest = _load_json(args.consent, "consent manifest")
+    voice_mod.validate_consent_manifest(
+        _manifest, sample=args.sample,
+        commercial=bool(getattr(args, "commercial", False)))
     _check_distinct(args.sample, args.output)
     _check_distinct(args.script, args.output)
     _check_distinct(args.output, args.voice_output)
@@ -1438,9 +1521,12 @@ def cmd_voice(args: argparse.Namespace) -> int:
                 f"voice script {args.script!r} lives under work/ "
                 "with a chunk/list name; setup would delete or "
                 "overwrite it — move the script elsewhere")
-    plan = voice_mod.provider_plan(args.provider, sample=args.sample,
-                                   script=script, output=args.voice_output,
-                                   language=args.language)
+    plan = voice_mod.provider_plan(
+        args.provider, sample=args.sample, script=script,
+        output=args.voice_output, language=args.language,
+        commercial=bool(getattr(args, "commercial", False)))
+    plan["consent_manifest"] = args.consent
+    plan["consent_speaker"] = _manifest.get("speaker")
     for warning in plan.get("warnings", []):
         print(f"warning: {warning}", file=sys.stderr)
     if args.output:
@@ -1468,7 +1554,11 @@ def cmd_3d(args: argparse.Namespace) -> int:
         for label, value in (("model", args.model), ("hdri", args.hdri)):
             if value:
                 validate_local_path(value, label=f"3d {label}")
-            if value and not Path(value).is_file():
+            from .core import symlinked_components as _linked3d
+            if value and _linked3d(value):
+                print(f"warning: 3d {label} is a symlink/junction, "
+                      f"not followed: {value}", file=sys.stderr)
+            elif value and not Path(value).is_file():
                 print(f"warning: 3d {label} not found yet: {value}; "
                       "the Blender script will fail until it exists",
                       file=sys.stderr)
@@ -1892,11 +1982,12 @@ def cmd_approval(args: argparse.Namespace) -> int:
     # Extract into a staging dir first: a failure mid-way must not
     # leave the previous sheet pointing at half-new frames, and stale
     # frames from a larger earlier approval are removed on success.
-    staging = frame_dir.with_name(frame_dir.name + f".staging-{os.getpid()}")
+    frame_dir.parent.mkdir(parents=True, exist_ok=True)
+    import tempfile as _tempfile
+    staging = Path(_tempfile.mkdtemp(
+        prefix=frame_dir.name + ".staging-",
+        dir=str(frame_dir.parent)))
     _refuse_symlink_frames(staging, [])
-    if staging.exists():
-        raise ValueError(f"approval staging dir already exists: {staging}")
-    staging.mkdir(parents=True)
     def safe(p):
         text = validate_local_path(p, label="approval input")
         return "./" + text if text.startswith("-") else text
@@ -1933,7 +2024,10 @@ def cmd_approval(args: argparse.Namespace) -> int:
             if stale.is_file() and not stale.is_symlink():
                 stale.unlink()
     finally:
-        for leftover in staging.glob("*") if staging.is_dir() else []:
+        # Re-validate: if staging was swapped for a symlink during
+        # extraction, cleanup must not delete the target's files.
+        _staging_safe = staging.is_dir() and not staging.is_symlink()
+        for leftover in staging.glob("*") if _staging_safe else []:
             try:
                 leftover.unlink()
             except OSError:
@@ -2048,9 +2142,17 @@ def cmd_cinema(args: argparse.Namespace) -> int:
         _check_output_possible(args.output, label="cinema output")
         print(_quote_cmd(cmd)); return 0
     require_tool("ffmpeg")
+    # plan["duration"] already discounts the 0.5s crossfade overlap
+    # between scenes; summing scene durations overstates the film.
+    _total = float(plan.get("duration", 0))
+    print(f"cinema render: {len(plan.get('scenes', []))} scenes, "
+          f"{_total:.1f}s total -> {args.output}", file=sys.stderr)
     _run_media(cmd, args.output,
                timeout=getattr(args, "render_timeout", None))
     _verify_video_output(args.output)
+    print("warning: cinema render has no audio track (silent "
+          "MP4); add voice/music with `reelforge mix render`",
+          file=sys.stderr)
     print(args.output); return 0
 
 
@@ -2152,7 +2254,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.set_defaults(func=cmd_analyze)
 
     prompts = sub.add_parser("prompts", help="Prompt bank for Claude Code + Codex Desktop")
-    prompts.add_argument("action", choices=["list", "show", "search"])
+    prompts.add_argument("action", nargs="?", default="list", choices=["list", "show", "search"])
     prompts.add_argument("value", nargs="?", default=None,
                          help="Category (list), prompt id (show) or term (search)")
     prompts.set_defaults(func=cmd_prompts)
@@ -2253,6 +2355,9 @@ def build_parser() -> argparse.ArgumentParser:
     voice.add_argument("--purpose", default="")
     voice.add_argument("--sample", default=None)
     voice.add_argument("--commercial", action="store_true")
+    voice.add_argument("--consent", default=None,
+                       help="consent manifest JSON (required for plan; "
+                            "create with `voice consent`)")
     voice.add_argument("--provider", choices=sorted(voice_mod.PROVIDERS), default="xtts")
     voice.add_argument("--text", default="")
     voice.add_argument("--script")
@@ -2310,7 +2415,7 @@ def build_parser() -> argparse.ArgumentParser:
     mix.set_defaults(func=cmd_mix)
 
     scenes = sub.add_parser("scenes", help="768-scene original prompt library")
-    scenes.add_argument("action", choices=["list", "show", "search", "stats", "export", "preview"])
+    scenes.add_argument("action", nargs="?", default="list", choices=["list", "show", "search", "stats", "export", "preview"])
     scenes.add_argument("value", nargs="?", default="")
     scenes.add_argument("--limit", type=_positive_int, default=40)
     scenes.add_argument("-o", "--output")
@@ -2364,7 +2469,8 @@ def build_parser() -> argparse.ArgumentParser:
     cinema.add_argument("action", choices=["templates", "plan", "player", "render"])
     cinema.add_argument("--title", default="REELFORGE")
     cinema.add_argument("--templates", default="", help="comma-separated template names")
-    cinema.add_argument("--seconds", type=_finite_float, default=3.0)
+    cinema.add_argument("--seconds", type=_finite_float, default=3.0,
+                        help="Seconds PER SCENE (default render = all 52 templates)")
     cinema.add_argument("-o", "--output")
     cinema.add_argument("--dry-run", action="store_true")
     _add_render_timeout(cinema)
@@ -2385,16 +2491,16 @@ def build_parser() -> argparse.ArgumentParser:
 # different from the default means the user passed it for this action.
 _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
     ("voice", "consent"): {"provider": "xtts", "text": "", "script": None,
-                           "language": "pt",
+                           "language": "pt", "consent": None,
                            "voice_output": "output/voice.wav"},
     ("voice", "qa"): {"speaker": "", "owner": "", "purpose": "",
                       "commercial": False, "provider": "xtts", "text": "",
-                      "script": None, "language": "pt",
+                      "script": None, "language": "pt", "consent": None,
                       "voice_output": "output/voice.wav", "output": None},
-    ("voice", "plan"): {"speaker": "", "owner": "", "purpose": "",
-                        "commercial": False},
+    ("voice", "plan"): {"speaker": "", "owner": "", "purpose": ""},
     ("voice", "providers"): {"speaker": "", "owner": "", "purpose": "",
                              "sample": None, "commercial": False,
+                             "consent": None,
                              "provider": "xtts", "text": "", "script": None,
                              "language": "pt",
                              "voice_output": "output/voice.wav",

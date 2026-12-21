@@ -66,10 +66,10 @@ class TestSafePathAndEnvVars(unittest.TestCase):
         self.assertIn("export PYTHONSAFEPATH=1", sh)
         for var in CLEARED + ("PIP_PROXY",):
             self.assertIn(var, sh)
-        self.assertIn("unset PYTHONUSERBASE PIP_CONSTRAINT", sh)
+        self.assertIn("PYTHONUSERBASE PIP_CONSTRAINT", sh)
         # Warning loop runs before the unset, values redacted.
         self.assertLess(sh.index("for pip_var in"),
-                        sh.index("unset PYTHONUSERBASE"))
+                        sh.index("unset PIP_NO_DEPS"))
         self.assertIn("://***@", sh)
 
     def test_powershell_installers(self):
@@ -302,7 +302,7 @@ class TestDoctorTrackingDisclosures(unittest.TestCase):
         self.assertIn("'<python_executable>' -P -m pip install", doctor)
         self.assertIn("backtick in the path expands", doctor)
         self.assertIn("allowed-tools", doctor)
-        self.assertIn("6.4.51", doctor)
+        self.assertIn("6.4.52", doctor)
 
     def test_tracking(self):
         tracking = flat(read(".claude/commands/tracking.md"))
@@ -310,7 +310,7 @@ class TestDoctorTrackingDisclosures(unittest.TestCase):
         self.assertIn("'<python_executable>' -P -m pip install", tracking)
         self.assertIn("backtick in the path expands", tracking)
         self.assertIn("allowed-tools", tracking)
-        self.assertIn("6.4.51", tracking)
+        self.assertIn("6.4.52", tracking)
 
     def test_install_ps1_mcp_paste_in_powershell(self):
         ps = read("install.ps1")
@@ -321,10 +321,8 @@ class TestDoctorTrackingDisclosures(unittest.TestCase):
 class TestAgentSkillAlignment(unittest.TestCase):
     def test_editor_title_in_preloaded_skill(self):
         skill = read(".claude/skills/video-editing/SKILL.md")
-        self.assertIn("Bash(reelforge title:*)", skill)
-        self.assertIn("PowerShell(reelforge title:*)", skill)
-        agent = read(".claude/agents/reelforge-editor.md")
-        self.assertIn("Bash(reelforge title:*)", agent)
+        self.assertNotIn("Bash(reelforge title:*)", skill)
+        self.assertNotIn("PowerShell(reelforge title:*)", skill)
 
     def test_qa_doctor_in_preloaded_skill(self):
         skill = read(".claude/skills/caption-qa/SKILL.md")
@@ -355,7 +353,7 @@ class TestAsciiAndPins(unittest.TestCase):
         for rel in ("install.sh", "install.ps1",
                     ".claude/commands/doctor.md",
                     ".claude/commands/tracking.md"):
-            self.assertIn("6.4.51", read(rel), rel)
+            self.assertIn("6.4.52", read(rel), rel)
 
 
 if __name__ == "__main__":

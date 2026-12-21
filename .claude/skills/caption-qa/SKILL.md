@@ -1,17 +1,19 @@
 ---
 name: caption-qa
-allowed-tools: Bash(reelforge approval:*), PowerShell(reelforge approval:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Read(input/**), Read(work/**), Read(output/**)
 description: 'Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.'
 ---
 
 # Caption QA
 
 Scope note: this skill's `allowed-tools` pre-approves only the
-exact `reelforge` subcommands and `input/**`/`work/**`/
-`output/**` reads listed in the frontmatter (the same list the
-reelforge-qa agent's scope mirrors, `doctor` included).
-Anything else — caption regeneration, pip, installers — still
-prompts for the user's consent.
+exact read-only `reelforge` subcommands (`probe`,
+`doctor`) and `input/**`/`work/**`/`output/**` reads listed in
+the frontmatter. The mutating `approval`/`preview` steps below
+are deliberately NOT pre-approved (unlike the reelforge-qa
+agent's instruction-only scope): each run prompts as the user's
+consent gate. Anything else — caption regeneration, pip,
+installers — still prompts too.
 
 1. Captions MUST be remapped after cuts (regeneration is NOT pre-approved
    by this skill -- it prompts for consent, and the reelforge-qa agent
@@ -33,4 +35,8 @@ wildcard does not restrict arguments or paths, so any arguments
 or paths after a listed subcommand are pre-approved too and must
 be reviewed before running. `Read`/`Edit` globs above cover any
 file under the listed trees. Anything not listed still prompts
-for the user's consent.
+for the user's consent — including the mutating subcommands
+`render`, `broll`, `3d`, `approval`, `transcribe`,
+`extract-audio` and `preview`, which are deliberately NOT
+pre-approved here: their permission prompt is the user's
+consent gate for writing/rendering, never work around it.

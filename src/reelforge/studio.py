@@ -127,7 +127,7 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
             "text": text,
             **_phrase_job(text, i, phrase[0].start),
         })
-    if scenes and not any(s["job"] == "cta" for s in scenes):
+    if len(scenes) > 1 and not any(s["job"] == "cta" for s in scenes):
         # The plan must pass its own QA: without a CTA phrase in
         # the transcript the last scene becomes the send/save CTA.
         scenes[-1] = {**scenes[-1], "job": "cta",

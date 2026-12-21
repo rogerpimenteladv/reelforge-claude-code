@@ -90,7 +90,7 @@ class Consistency(unittest.TestCase):
         self.assertIn('reelforge probe input/source.mp4',region)
         steps=dash[dash.index('const STEPS'):dash.index('/* caption simulator */')]
         self.assertNotIn('\\\\',steps)
-        self.assertIn('galeria comunitária de legendas',dash)
+        self.assertIn('galeria com vídeo real do autor (antes/depois)',dash)
     def test_installers_and_hook_work_on_fresh_machines(self):
         # Found 2026-12-18 (v6.4.6): install.ps1 never refreshed PATH after
         # winget (Setup-ReelForge.ps1 did) nor accepted winget agreements,

@@ -27,8 +27,9 @@ class AgentToolsTest(unittest.TestCase):
     def test_title_preapproved_in_studio_commands(self):
         for name in ("studio", "edit-video", "reference", "remake"):
             text = read(f".claude/commands/{name}.md")
-            self.assertIn("Bash(reelforge title:*)", text, name)
-            self.assertIn("PowerShell(reelforge title:*)", text, name)
+            # title writes an .ass: prompts since 6.4.52.
+            self.assertNotIn("Bash(reelforge title:*)", text, name)
+            self.assertNotIn("PowerShell(reelforge title:*)", text, name)
 
 
 class McpDuplicationTest(unittest.TestCase):

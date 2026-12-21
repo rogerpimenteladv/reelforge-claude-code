@@ -169,7 +169,8 @@ class LeastPrivilegeTest(unittest.TestCase):
     def test_qa_command_has_no_edit(self):
         allowed = self.allowed(".claude/commands/qa.md")
         self.assertNotIn("Edit(", allowed)
-        self.assertIn("Bash(reelforge qa:*)", allowed)
+        # qa writes qa.json: prompts since 6.4.52.
+        self.assertNotIn("Bash(reelforge qa:*)", allowed)
         self.assertIn("Read(work/**)", allowed)
 
     def test_doctor_command_has_no_read(self):

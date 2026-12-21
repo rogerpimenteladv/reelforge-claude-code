@@ -315,7 +315,7 @@ Rode reelforge voice qa na minha amostra WAV e me diga, item a item, se ela est�
 _Sem upload da voz p/ provedor de voz (mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI))_
 
 ```text
-Monte o plano reelforge voice plan --provider xtts com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado.
+Monte o plano reelforge voice plan --provider xtts --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado.
 ```
 
 ### Clone PT-BR com F5-TTS (`voz-f5-ptbr`)
@@ -323,7 +323,7 @@ Monte o plano reelforge voice plan --provider xtts com minha amostra e este rote
 _Qualidade em português_
 
 ```text
-Monte o plano F5-TTS para este roteiro em pt-BR, segmente em trechos naturais e me mostre tempo estimado por trecho antes de sintetizar.
+Monte o plano F5-TTS (voice plan --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt; o --consent é exigido e validado contra a amostra/escopo) para este roteiro em pt-BR, segmente em trechos naturais e me mostre tempo estimado por trecho antes de sintetizar.
 ```
 
 ### Clone em nuvem ElevenLabs (`voz-elevenlabs`)
@@ -331,7 +331,7 @@ Monte o plano F5-TTS para este roteiro em pt-BR, segmente em trechos naturais e 
 _Payload sem expor chave_
 
 ```text
-Gere o payload ElevenLabs com reelforge voice plan --provider elevenlabs. A chave fica só na variável de ambiente; nunca cole a chave no chat nem no repositório.
+Gere o payload ElevenLabs com reelforge voice plan --provider elevenlabs --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt. A chave fica só na variável de ambiente; nunca cole a chave no chat nem no repositório.
 ```
 
 ### Dublagem com minha voz (`voz-dublagem`)
@@ -439,7 +439,7 @@ Rode reelforge broll scan na minha pasta de B-roll e liste arquivos sem licença
 _Match por palavras-chave/tokens do catálogo (não é busca semântica)_
 
 ```text
-Gere o plano com reelforge broll plan --catalog work/catalog.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas.
+Gere o plano com reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas.
 ```
 
 ### B-roll em PiP dourado (`broll-pip`)

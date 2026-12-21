@@ -32,7 +32,7 @@ from reelforge.core import (Word, analyze_transcript,  # noqa: E402
 from reelforge.styles import GRADES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SYMLINK_MSG = "symlink não aceito; passe arquivo real"
+SYMLINK_MSG = "symlink not accepted; pass the real file"
 
 
 def _write_wav(path: Path, *, width: int = 2) -> None:

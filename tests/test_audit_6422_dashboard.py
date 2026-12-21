@@ -69,7 +69,7 @@ class Dashboard6422(unittest.TestCase):
         self.assertIn("meta do fluxo, não garantia", DASH)
         self.assertIn("só imprime o plano em JSON", DASH)
         self.assertIn("provedores não embutidos (locais: XTTS, F5-TTS, OpenVoice; nuvem: ElevenLabs)", DASH)
-        self.assertIn("sem trava técnica na CLI", DASH)
+        self.assertIn("manifesto de consentimento exigido e validado pela CLI", DASH)
 
     def test_prompts_honest_everywhere(self):
         for text, name in [(DASH, "dashboard"), (BANK, "bank"),

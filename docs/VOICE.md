@@ -14,7 +14,7 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
 2. **Sample QA.** `reelforge voice qa --sample input/voz.wav` — 16-bit PCM WAV,
    minimum 6s to pass QA (record 30–120s of clean speech — that range is the recommendation, not a gate), sample rate at least 16 kHz, no clipping, low silence ratio, and RMS at least 0.03 (below that QA fails with "signal too quiet; move closer to the microphone").
 3. **Plan.** `reelforge voice plan --provider xtts --sample input/voz.wav
-   --script work/roteiro.txt -o work/voice-plan.json` gives exact commands
+   --consent work/consent.json --script work/roteiro.txt -o work/voice-plan.json` gives exact commands
    per chunk; ElevenLabs gives API payloads (key only in
    `ELEVENLABS_API_KEY`, never in chat or Git).
 4. **Synthesize + join**, then mix under the edit and re-caption.
@@ -35,7 +35,7 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
 OpenVoice is not a TTS and ReelForge does not bundle it: it converts
 the *tone color* of speech a base TTS already synthesized, using your
 consented reference sample. `reelforge voice plan --provider openvoice
---sample input/voz.wav --script work/roteiro.txt -o work/voice-plan.json`
+--sample input/voz.wav --consent work/consent.json --script work/roteiro.txt -o work/voice-plan.json`
 therefore emits a two-step plan per chunk — (1) synthesize base speech
 with a TTS of your choice, (2) convert tone color with OpenVoice.
 Step 2 is yours to run; the template below is the converter script
@@ -121,9 +121,10 @@ upstream API differs in your installed version, fix the template to
 match upstream; ReelForge does not vendor or patch OpenVoice.
 
 Quality truth: clone fidelity depends on the model, the sample and the
-language. ReelForge provides the workflow and QA tooling; consent
-is procedural — the plan flags `requires_consent_manifest`, but the
-CLI does not verify that a consent manifest exists before you run
-the provider commands. ReelForge does not guarantee that a
+language. ReelForge provides the workflow and QA tooling; consent is
+enforced by the CLI — `voice plan` requires `--consent
+<manifest.json>` and validates it against the sample and scope,
+refusing to emit a plan without a valid manifest (the manifest is
+a record the speaker/owner create, not a cryptographic proof). ReelForge does not guarantee that a
 clone is indistinguishable from the person, and it must never be used to
 impersonate anyone.

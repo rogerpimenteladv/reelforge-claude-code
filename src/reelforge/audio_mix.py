@@ -58,6 +58,8 @@ def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
         raise ValueError(
             f"sfx output is a symlink (or under one): {output}; "
             "pass a real file path (not the link)")
+    from .ffmpeg_tools import _refuse_existing_non_regular
+    _refuse_existing_non_regular(output, label="sfx output")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     from .core import check_command_length
     return check_command_length(
@@ -128,8 +130,8 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                       cues: list[dict[str, Any]] | None = None,
                       sfx_dir: str | Path = "assets/sfx",
                       music_volume: float = 0.32,
-                      duck_threshold: float = 0.03,
-                      duck_ratio: float = 8.0,
+                      duck_threshold: float = 0.06,
+                      duck_ratio: float = 4.0,
                       has_audio: bool = True,
                       duration: float | None = None) -> list[str]:
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
@@ -274,7 +276,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         delay_ms = int(round(at * 1000))
         parts.append(
             f"[{index}:a]aresample=48000,volume={gain},"
-            f"adelay={delay_ms}|{delay_ms}[sfx{index}]")
+            f"adelay=delays={delay_ms}:all=1[sfx{index}]")
         mix_labels.append(f"[sfx{index}]")
     if not mix_labels:
         raise ValueError(
@@ -320,6 +322,19 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         raise ValueError(
             f"mix output is a symlink (or under one): {output}; "
             "pass a real file path (not the link)")
+    from .ffmpeg_tools import _refuse_existing_non_regular
+    _refuse_existing_non_regular(output, label="mix output")
+    _refuse_existing_non_regular(video, label="mix video")
+    if music:
+        _refuse_existing_non_regular(music, label="mix music")
+    for _cue in cues or []:
+        if isinstance(_cue, dict):
+            _cue_path = _cue.get("path") or (
+                str(Path(sfx_dir) / f"{_cue['kind']}.wav")
+                if _cue.get("kind") in SFX_RECIPES else None)
+            if _cue_path:
+                _refuse_existing_non_regular(_cue_path,
+                                             label="mix sfx cue")
     safe_output = _safe(output)
     command += [*filter_complex_args(graph), "-map", "0:v:0", "-map", "[aout]",
                 "-map_metadata", "-1", "-map_chapters", "-1",

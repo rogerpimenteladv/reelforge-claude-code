@@ -9,12 +9,15 @@ without ever cloning a voice without documented permission.
 
 from __future__ import annotations
 
+import datetime
 import errno
+import hashlib
 import json
 import math
 import os
 import re
 import shlex
+import shutil
 import stat
 import sys
 import unicodedata
@@ -102,6 +105,30 @@ PROVIDERS = {
 }
 
 
+def _sample_sha256(path: str | Path) -> str:
+    """SHA-256 of a regular, non-linked sample, read in chunks."""
+    from .core import symlinked_components
+    if symlinked_components(path):
+        raise ValueError(
+            f"voice sample is a symlink/junction, not followed: {path}")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | \
+        getattr(os, "O_BINARY", 0)
+    digest = hashlib.sha256()
+    total = 0
+    with os.fdopen(os.open(path, flags), "rb") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise ValueError(f"voice sample is not a regular file: {path}")
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 512 * 1024 * 1024:
+                raise ValueError("voice sample too large to hash (cap 512 MB)")
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def consent_manifest(*, speaker: str, owner: str, purpose: str,
                      sample: str, commercial: bool = False) -> dict[str, Any]:
     """A consent record that must exist before any clone is generated."""
@@ -151,12 +178,21 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
         raise ValueError("a reference sample path is required for voice consent")
     from .core import validate_local_path
     validate_local_path(sample, label="voice sample")
+    from .core import symlinked_components
     try:
-        sample_exists = Path(sample).is_file()
+        sample_exists = Path(sample).is_file() and \
+            not symlinked_components(sample)
     except OSError:
         sample_exists = False
+    # Bind consent to the sample CONTENT, not only its path: swapping
+    # another voice into the same path must not reuse this consent.
+    sample_sha256 = _sample_sha256(sample) if sample_exists else None
+    _now = datetime.datetime.now(datetime.timezone.utc)
     return {
-        "version": 1,
+        "version": 2,
+        "sample_sha256": sample_sha256,
+        "issued_at": _now.isoformat(),
+        "expires_at": (_now + datetime.timedelta(days=365)).isoformat(),
         "speaker": speaker,
         "authorized_by": owner,
         "purpose": purpose,
@@ -178,16 +214,124 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
     }
 
 
+def validate_consent_manifest(manifest: object, *, sample: str | Path,
+                              commercial: bool = False) -> dict[str, Any]:
+    """Validate a consent manifest against this plan's sample/use.
+
+    The CLI requires ``--consent <manifest.json>`` for ``voice
+    plan``: generating clone commands without a recorded consent
+    (speaker/owner/purpose, this exact reference sample, commercial
+    scope) is refused, naming the ``voice consent`` command that
+    creates the record. A manifest for a different sample, or a
+    non-commercial manifest used for a commercial plan, refuses.
+    """
+    if not isinstance(manifest, dict):
+        raise ValueError(
+            "voice plan needs a consent manifest object; create one "
+            "with `reelforge voice consent --speaker ... --owner ... "
+            "--purpose ... --sample <sample> -o work/consent.json` "
+            "and pass it with --consent work/consent.json")
+    for field in ("speaker", "authorized_by", "purpose",
+                  "reference_sample"):
+        value = manifest.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(
+                f"consent manifest lacks {field!r}; regenerate it "
+                "with `reelforge voice consent` before planning a clone")
+    if not isinstance(manifest.get("commercial_use"), bool):
+        raise ValueError(
+            "consent manifest commercial_use must be a boolean; "
+            "regenerate it with `reelforge voice consent`")
+    from .core import (_require_encodable, require_visible_text,
+                       strip_c0, validate_local_path)
+    for _field, _cap in (("speaker", 200), ("authorized_by", 200),
+                         ("purpose", 1000), ("reference_sample", 4096)):
+        _value = manifest[_field]
+        if len(_value) > _cap:
+            raise ValueError(
+                f"consent manifest {_field} too long: "
+                f"{len(_value)} chars (cap {_cap}); regenerate it "
+                "with `reelforge voice consent`")
+        _require_encodable(_value, f"consent {_field}")
+        if strip_c0(_value) != _value:
+            raise ValueError(
+                f"consent manifest {_field} contains control "
+                "characters; regenerate it with "
+                "`reelforge voice consent`")
+    for _field in ("speaker", "authorized_by", "purpose"):
+        require_visible_text(manifest[_field], f"consent {_field}")
+    # Validate before resolve(): resolving a UNC sample touches the
+    # network on Windows before any refusal.
+    validate_local_path(manifest["reference_sample"],
+                        label="consent reference_sample")
+    validate_local_path(sample, label="voice sample")
+    def _key(path: object) -> str:
+        return unicodedata.normalize(
+            "NFC", os.path.normcase(
+                str(Path(str(path)).resolve()))).casefold()
+    if _key(manifest["reference_sample"]) != _key(sample):
+        raise ValueError(
+            "consent manifest reference_sample "
+            f"{manifest['reference_sample']!r} does not match the "
+            f"plan --sample {str(sample)!r}; consent covers only "
+            "the recorded sample — record consent for this sample "
+            "with `reelforge voice consent`")
+    # Content binding + expiry: a legacy manifest without a sample
+    # hash (or an expired one) cannot prove the voice at this path
+    # today is the voice that was consented to.
+    _sha = manifest.get("sample_sha256")
+    if not isinstance(_sha, str) or len(_sha) != 64 or \
+            any(c not in "0123456789abcdef" for c in _sha):
+        raise ValueError(
+            "consent manifest has no valid sample_sha256 (legacy or "
+            "created before the sample existed); regenerate it with "
+            "`reelforge voice consent` with the sample in place")
+    _expires = manifest.get("expires_at")
+    try:
+        _expiry = datetime.datetime.fromisoformat(str(_expires))
+        if _expiry.tzinfo is None:
+            _expiry = _expiry.replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        raise ValueError(
+            "consent manifest expires_at is missing/invalid; "
+            "regenerate it with `reelforge voice consent`") from None
+    if _expiry <= datetime.datetime.now(datetime.timezone.utc):
+        raise ValueError(
+            "consent manifest expired at "
+            f"{_expires}; record fresh consent with "
+            "`reelforge voice consent`")
+    try:
+        _actual = _sample_sha256(sample)
+    except (OSError, ValueError) as error:
+        raise ValueError(
+            f"consent sample cannot be verified: {error}; record "
+            "consent again with `reelforge voice consent`") from None
+    if _actual != _sha:
+        raise ValueError(
+            "voice sample content changed since consent was recorded "
+            "(sample_sha256 mismatch): consent covers only the exact "
+            "recorded voice — record consent for this sample with "
+            "`reelforge voice consent`")
+    if commercial and not manifest["commercial_use"]:
+        raise ValueError(
+            "consent manifest is non-commercial but the plan is "
+            "--commercial; get commercial consent recorded with "
+            "`reelforge voice consent --commercial` first")
+    return manifest
+
+
 def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     """Quality-check a WAV reference sample with the standard library."""
     from .core import validate_local_path
     validate_local_path(path, label="voice sample")
-    if os.path.islink(path):
-        # O_NOFOLLOW does not exist on Windows: without this
-        # pre-check a symlinked sample was accepted there.
+    from .core import symlinked_components
+    if symlinked_components(path):
+        # O_NOFOLLOW does not exist on Windows and islink() misses
+        # junctions/linked ancestors: without this pre-check a
+        # linked sample was accepted there.
         raise ValueError(
-            "symlink não aceito; passe arquivo real "
-            f"(não o link): {path}")
+            "symlink not accepted; pass the real file "
+            f"(not the link): {path}")
     frames = samples_n = clipped_n = silent_n = 0
     peak = sumsq = 0.0
     chan_peak = [0, 0]
@@ -202,8 +346,8 @@ def analyze_wav_sample(path: str | Path) -> dict[str, Any]:
     except OSError as error:
         if error.errno == errno.ELOOP:
             raise ValueError(
-                "symlink não aceito; passe arquivo real "
-                f"(não o link): {path}") from error
+                "symlink not accepted; pass the real file "
+                f"(not the link): {path}") from error
         raise ValueError(f"invalid WAV sample: {error}") from error
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -727,8 +871,11 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         for chunk in chunks)
     _join_codec = (["-c:a", "pcm_s16le"] if chunk_ext == "mp3"
                    else ["-c", "copy"])
+    _ffmpeg_join = shutil.which("ffmpeg") or "ffmpeg"
     plan["join_command"] = quote(
-        ["ffmpeg", "-nostdin", "-hide_banner", "-y",
+        [_ffmpeg_join, "-nostdin", "-hide_banner", "-y",
+         "-protocol_whitelist", "file",
+         "-format_whitelist", "concat,wav,mp3",
          "-f", "concat", "-safe", "0",
          "-i", "work/voice-list.txt", *_join_codec,
          "./" + output if output.startswith("-") else output])
@@ -753,11 +900,57 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     def _ps_literal(text: str) -> str:
         return "'" + text.replace("'", "''") + "'"
 
+    # Revalidate at EXECUTION time, not only plan time: the setup
+    # deletes/writes under work/, so a work junction/symlink
+    # planted after the plan was generated (or in another folder
+    # where the commands are pasted) must refuse before any
+    # create/delete/write touches the link target.
     windows_setup = [
-        "New-Item -ItemType Directory -Force -Path "
-        + _ps_literal(directory.replace("/", "\\")) + " | Out-Null"
+        "if ((Test-Path -LiteralPath 'work') -and "
+        "((Get-Item -LiteralPath 'work' -Force).LinkType -or "
+        "((Get-Item -LiteralPath 'work' -Force).Attributes -band "
+        "[IO.FileAttributes]::ReparsePoint))) { throw "
+        "'work is a symlink/junction; remove it before running "
+        "the voice setup' }; "
+        "foreach ($f in @('work\\voice-list.txt')) { if "
+        "((Test-Path -LiteralPath $f) -and "
+        "((Get-Item -LiteralPath $f -Force).LinkType -or "
+        "((Get-Item -LiteralPath $f -Force).Attributes -band "
+        "[IO.FileAttributes]::ReparsePoint))) { throw "
+        "'work\\voice-list.txt is a symlink; remove it before "
+        "running the voice setup' } }",
+    ] + [
+        # New-Item has no -LiteralPath in PowerShell 5.1 and -Path
+        # treats [ ] as wildcards: bracketed folders go through
+        # [IO.Directory]::CreateDirectory with a literal string.
+        ("[IO.Directory]::CreateDirectory("
+         + _ps_literal(directory.replace("/", "\\")) + ") | Out-Null"
+         if any(c in directory for c in "[]*?")
+         else "New-Item -ItemType Directory -Force -Path "
+         + _ps_literal(directory.replace("/", "\\")) + " | Out-Null")
         for directory in windows_dirs
     ]
+    # Revalidate the OUTPUT folder/file links too, not only work/:
+    # a junction planted after plan generation must refuse here.
+    _win_checks = []
+    for _d in windows_dirs[1:]:
+        _lit = _ps_literal(_d.replace("/", "\\"))
+        _win_checks.append(
+            f"if ((Test-Path -LiteralPath {_lit}) -and "
+            f"((Get-Item -LiteralPath {_lit} -Force).LinkType -or "
+            f"((Get-Item -LiteralPath {_lit} -Force).Attributes -band "
+            "[IO.FileAttributes]::ReparsePoint))) { throw "
+            f"'output folder is a symlink/junction; remove it before "
+            "running the voice setup' }")
+    _out_lit = _ps_literal(output.replace("/", "\\"))
+    _win_checks.append(
+        f"if ((Test-Path -LiteralPath {_out_lit}) -and "
+        f"((Get-Item -LiteralPath {_out_lit} -Force).LinkType -or "
+        f"((Get-Item -LiteralPath {_out_lit} -Force).Attributes -band "
+        "[IO.FileAttributes]::ReparsePoint))) { throw "
+        "'voice output is a symlink/junction; remove it before "
+        "running the voice setup' }")
+    windows_setup[0] = windows_setup[0] + "; " + "; ".join(_win_checks)
     # Delete stale chunks from earlier runs BEFORE synthesis: a
     # failed/skipped synthesis (or a provider with no executable
     # command, openvoice/elevenlabs) must never let join_command
@@ -779,7 +972,16 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         f"0..{count - 1} | ForEach-Object "
         "{ \"file 'voice-{0:d3}." + chunk_ext + "'\" -f $_ } | "
         "Set-Content -LiteralPath 'work\\voice-list.txt' -Encoding ascii")
-    posix_setup = ["mkdir -p "
+    _posix_link_checks = " || ".join(
+        ["[ -L work ]", "[ -L work/voice-list.txt ]"]
+        + [f"[ -L {shlex.quote(d)} ]" for d in posix_dirs[1:]]
+        + [f"[ -L {shlex.quote(output)} ]"])
+    posix_setup = [
+        f"if {_posix_link_checks}; then "
+        "echo 'work, the output folder or the voice output is a "
+        "symlink; remove it before running the voice setup' >&2; "
+        "exit 1; fi",
+        "mkdir -p "
                    + " ".join(shlex.quote(d) for d in posix_dirs)]
     posix_setup.append(
         "find work -maxdepth 1 -type f -name 'voice-*.wav' -delete; "

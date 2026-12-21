@@ -319,10 +319,11 @@ class VoiceTests(unittest.TestCase):  # 23 + 24
         posix = plan["setup_commands_by_platform"]["posix"]
         self.assertTrue(any(r"'a\b'" in cmd for cmd in windows))
         # POSIX: backslash is a filename char, output dir is "."
-        self.assertEqual(posix[0], "mkdir -p work")
+        self.assertIn("[ -L work ]", posix[0])  # anti-symlink guard first
+        self.assertEqual(posix[1], "mkdir -p work")
         plan = self._plan("a/b/voice.wav")
         self.assertEqual(
-            plan["setup_commands_by_platform"]["posix"][0],
+            plan["setup_commands_by_platform"]["posix"][1],
             "mkdir -p work a/b")
 
     def test_hard_split_grapheme_boundaries(self):

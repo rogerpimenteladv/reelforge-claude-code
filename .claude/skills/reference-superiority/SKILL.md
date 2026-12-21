@@ -1,6 +1,6 @@
 ---
 name: reference-superiority
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge extract-audio:*), PowerShell(reelforge extract-audio:*), Bash(reelforge transcribe:*), PowerShell(reelforge transcribe:*), Bash(reelforge plan:*), PowerShell(reelforge plan:*), Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge render:*), PowerShell(reelforge render:*), Bash(reelforge studio:*), PowerShell(reelforge studio:*), Bash(reelforge kinetic:*), PowerShell(reelforge kinetic:*), Bash(reelforge motion:*), PowerShell(reelforge motion:*), Bash(reelforge broll:*), PowerShell(reelforge broll:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
 description: 'Surpass reference videos technique by technique: shot analysis, matrix of gaps, storyboard, QA loop. Use in modes 1 and 2.'
 ---
 
@@ -25,4 +25,8 @@ wildcard does not restrict arguments or paths, so any arguments
 or paths after a listed subcommand are pre-approved too and must
 be reviewed before running. `Read`/`Edit` globs above cover any
 file under the listed trees. Anything not listed still prompts
-for the user's consent.
+for the user's consent — including the mutating subcommands
+`render`, `broll`, `3d`, `approval`, `transcribe`,
+`extract-audio` and `preview`, which are deliberately NOT
+pre-approved here: their permission prompt is the user's
+consent gate for writing/rendering, never work around it.

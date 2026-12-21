@@ -166,7 +166,7 @@ class VoiceAndTextTests(unittest.TestCase):
     def test_atomic_write_surrogate_preserves_target(self):
         target = self.tmp / "out.ass"
         target.write_text("ORIGINAL", encoding="utf-8")
-        with self.assertRaises(UnicodeEncodeError):
+        with self.assertRaises(ValueError):
             atomic_write_text("bad \ud800x", target)
         self.assertEqual(target.read_text(encoding="utf-8"), "ORIGINAL")
 

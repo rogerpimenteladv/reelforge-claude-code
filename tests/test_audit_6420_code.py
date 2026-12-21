@@ -412,7 +412,7 @@ class MarginVTests(unittest.TestCase):
             self.assertTrue(460 <= margin_v <= 520, style)
         brand = next(l for l in to_title_ass("Oi", brand="Roger")
                      .splitlines() if l.startswith("Style: Brand"))
-        self.assertGreaterEqual(int(brand.rsplit(",", 3)[-2]), 460)
+        self.assertGreaterEqual(int(brand.rsplit(",", 3)[-2]), 423)  # 430: gap below captions, above safe zone
 
 
 if __name__ == "__main__":

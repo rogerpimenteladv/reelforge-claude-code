@@ -38,16 +38,22 @@ def _text_of(dialogue: str) -> str:
     return dialogue.split(",,0,0,0,,", 1)[-1]
 
 
-def _fs_of(dialogue: str) -> int:
-    return int(re.search(r"\\fs(\d+)", dialogue).group(1))
+def _fs_of(dialogue: str, ass: str = "") -> int:
+    match = re.search(r"\\fs(\d+)", dialogue)
+    if match:
+        return int(match.group(1))
+    # Uniform-size captions carry the size in the Style line.
+    style = next(line for line in ass.splitlines()
+                 if line.startswith("Style:"))
+    return int(style.split(",")[2])
 
 
 class LongWordFitTest(unittest.TestCase):
     def test_ass_40_char_word_shrinks_inside_canvas(self):
         for highlight in (True, False):
-            dialogue = _dialogue(to_ass([Word("A" * 40, 0, 1)],
-                                        highlight=highlight))
-            fs = _fs_of(dialogue)
+            ass = to_ass([Word("A" * 40, 0, 1)], highlight=highlight)
+            dialogue = _dialogue(ass)
+            fs = _fs_of(dialogue, ass)
             # 1080 canvas minus the 70+70 style margins.
             self.assertLessEqual(40 * 0.62 * fs, 1080 - 140)
             self.assertLess(fs, 64)
@@ -106,7 +112,7 @@ class FilterScriptLeakTest(unittest.TestCase):
 
     def test_discard_filter_scripts_drops_pending(self):
         args = core.filter_complex_args("x" * 4000)
-        self.assertEqual(args[0], "-filter_complex_script")
+        self.assertEqual(args[0], "-/filter_complex")
         self.assertIn(args[1], core._FILTER_SCRIPTS)
         core.discard_filter_scripts(["ffmpeg", *args, "out.mp4"])
         self.assertNotIn(args[1], core._FILTER_SCRIPTS)

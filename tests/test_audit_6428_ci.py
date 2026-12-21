@@ -141,7 +141,7 @@ class PublishWorkflowTest(unittest.TestCase):
         self.assertNotIn("PYPI_API_TOKEN", self.text)
         if self.doc:
             perms = self.doc["jobs"]["publish"]["permissions"]
-            self.assertEqual(perms, {"contents": "read", "id-token": "write"})
+            self.assertEqual(perms, {"actions": "read", "id-token": "write"})
 
     def test_publish_job_has_timeout(self):
         self.assertIn("timeout-minutes:", self.text)

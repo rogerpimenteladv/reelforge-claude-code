@@ -64,7 +64,7 @@ class MixTests(unittest.TestCase):
             cues=[{"at": 2.5, "kind": "whoosh"}], duration=10)
         graph = command[command.index("-filter_complex") + 1]
         self.assertIn("sidechaincompress", graph)
-        self.assertIn("adelay=2500|2500", graph)
+        self.assertIn("adelay=delays=2500:all=1", graph)
         self.assertIn("loudnorm", graph)
 
     def test_sfx_synth_and_cues(self):

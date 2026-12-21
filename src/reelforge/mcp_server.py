@@ -18,7 +18,9 @@ from .benchmark import benchmark_report
 from .prompts import PROMPTS as all_prompts_list, search_prompts
 
 def all_prompts():
-    return all_prompts_list
+    # Copies, like prompts.list_prompts: mutating the returned
+    # list/dicts must not corrupt the shared registry.
+    return copy.deepcopy(all_prompts_list)
 from .scenes import get_scene, library_stats, search_scenes
 from .cinema import TEMPLATES as CINEMA_TEMPLATES, build_plan as cinema_plan
 from .styles import STYLES
@@ -448,7 +450,8 @@ def serve() -> int:
                                   "message": f"internal error: {type(exc).__name__}"}}
         except Exception as exc:  # one bad line must not kill the server
             response = {"jsonrpc": "2.0", "id": None,
-                        "error": {"code": -32603, "message": str(exc)}}
+                        "error": {"code": -32603,
+                                  "message": str(exc)[:500]}}
         if response is not None:
             try:
                 sent = safe_send(response)

@@ -49,12 +49,14 @@ class TestPlugin6451(unittest.TestCase):
     def test_mcp_env_safepath(self):
         mcp = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
         env = mcp["mcpServers"]["reelforge"]["env"]
-        self.assertEqual(env, {"PYTHONSAFEPATH": "1",
-                               "PYTHONNOUSERSITE": "1"})
+        # No PYTHONNOUSERSITE (6.4.52 correction): the installer
+        # pip-installs with --user, so disabling the user site
+        # would hide the reelforge package from its own MCP server.
+        self.assertEqual(env, {"PYTHONSAFEPATH": "1"})
         codex = (ROOT / ".codex/config.toml").read_text(encoding="utf-8")
         self.assertIn("[mcp_servers.reelforge.env]", codex)
         self.assertIn('PYTHONSAFEPATH = "1"', codex)
-        self.assertIn('PYTHONNOUSERSITE = "1"', codex)
+        self.assertNotIn('PYTHONNOUSERSITE = "1"', codex)
 
     def test_hook_env_parity(self):
         hook = (ROOT / "hooks/hooks.json").read_text(encoding="utf-8")

@@ -123,7 +123,7 @@ class SurfaceGuards(unittest.TestCase):
         html = read("docs/index.html")
         self.assertIn("detect/plan geram JSON revisável", html)
         self.assertIn("o primeiro em 00:00", html)
-        self.assertIn("catálogo de 2026-12-18", html)
+        self.assertIn("commit pinado de cada repositório, verificado em 2026-12-20", html)
         self.assertIn("copyFeedback", html)
 
     def test_plugin_fixes(self):

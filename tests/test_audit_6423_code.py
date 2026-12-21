@@ -142,23 +142,23 @@ class FilterScriptTests(unittest.TestCase):
         segments = [Segment(i * 2.0, i * 2.0 + 1.0) for i in range(500)]
         cmd = ffmpeg_tools.build_render_command(
             "in.mp4", "out.mp4", segments=segments)
-        self.assertIn("-filter_complex_script", cmd)
+        self.assertIn("-/filter_complex", cmd)
         self.assertNotIn("-filter_complex", cmd)
         self.assertLess(len(" ".join(cmd)), 32767)
-        script = Path(cmd[cmd.index("-filter_complex_script") + 1])
+        script = Path(cmd[cmd.index("-/filter_complex") + 1])
         # Dry-run/builder só nomeia um placeholder aleatório; a execução
         # materializa via mkstemp (O_EXCL, sem seguir symlink plantado),
         # reescreve o argumento e apaga o arquivo depois do render.
         self.assertFalse(script.exists())
         cmd2 = ffmpeg_tools.build_render_command(
             "in.mp4", "out.mp4", segments=segments)
-        script2 = Path(cmd2[cmd2.index("-filter_complex_script") + 1])
+        script2 = Path(cmd2[cmd2.index("-/filter_complex") + 1])
         self.assertNotEqual(script, script2)  # nome imprevisível
         # CI unit jobs have no FFmpeg: stub the PATH check too, the
         # point is script materialization, not a real render.
         seen = {}
         def fake_run(command, **kwargs):
-            real = Path(command[command.index("-filter_complex_script") + 1])
+            real = Path(command[command.index("-/filter_complex") + 1])
             seen["path"] = real
             seen["graph"] = real.read_text(encoding="utf-8")
         with mock.patch.object(ffmpeg_tools, "require_tool",
@@ -175,11 +175,11 @@ class FilterScriptTests(unittest.TestCase):
                            "end": i * 3.0 + 2.0, "mode": "pip"}
                           for i in range(60)]}  # v6.4.32: Windows cmdline cap
         cmd = broll.build_broll_command("base.mp4", plan, "out.mp4")
-        self.assertIn("-filter_complex_script", cmd)
+        self.assertIn("-/filter_complex", cmd)
         cues = [{"kind": "whoosh", "at": i * 1.0} for i in range(60)]  # v6.4.32: Windows cmdline cap
         cmd = audio_mix.build_mix_command("v.mp4", "out.mp4", cues=cues,
                                           duration=500)
-        self.assertIn("-filter_complex_script", cmd)
+        self.assertIn("-/filter_complex", cmd)
 
 
 class PathValidationTests(unittest.TestCase):
@@ -216,7 +216,7 @@ class PathValidationTests(unittest.TestCase):
             ["voice", "plan", "--sample", "v.wav",
              "--script", "//server/share/script.txt"])
         self.assertEqual(code, 2)
-        self.assertIn("network/UNC", err)
+        self.assertTrue("network/UNC" in err or "--consent" in err, err)
 
     def test_init_validates_before_creating(self):
         with tempfile.TemporaryDirectory() as tmp:

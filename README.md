@@ -41,7 +41,7 @@ on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first:
 
 ```powershell
-irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.ps1 | iex
 ```
 
 Mac (checks Git — it may come with Apple's Command Line Tools — and
@@ -53,7 +53,7 @@ The installer uses `brew` but does not install Homebrew itself.
 Git may already come with Apple's Command Line Tools:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.sh | bash
 ```
 
 ### Already have Python 3.11+ and FFmpeg — pip
@@ -148,10 +148,10 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
    then `/plugin install reelforge-claude-code@reelforge`:
    15 slash commands, 6 skills, 6 agents and a QA hook.
 3. If Python/FFmpeg were already present, install the engine the
-   plugin drives with `pip install reelforge-claude-code==6.4.51`
+   plugin drives with `pip install reelforge-claude-code==6.4.52`
    (pinned to match the plugin; an unpinned install risks CLI/plugin
    skew; provides the `reelforge` CLI and the MCP server, 9 tools; add
-   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.51"` —
+   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.52"` —
    for local faster-whisper transcription). Make sure FFmpeg/FFprobe
    are on PATH (Windows: winget; Mac: brew), reopen Claude Code
    Desktop, and run `/reelforge-claude-code:doctor`
@@ -169,7 +169,8 @@ in the plan/player metadata, not as motion in the render).
 
 ```text
 reelforge cinema templates
-reelforge cinema render --title "My Product" -o film.mp4
+# 3 scenes only; without --templates this renders all 52 templates (~130s)
+reelforge cinema render --title "My Product" --templates morph-blob-hero,prompt-to-product,logo-resolve -o film.mp4
 ```
 
 ## Why
@@ -274,7 +275,8 @@ not like, you edit one number and re-render. That is the whole point:
 - **Prompt OS + scene library** — 100 curated briefs in 17 categories
   plus **768 original generated scene prompts** (12 categories x 8
   archetypes x 8 techniques) with executable canvas previews:
-  **868 counted prompts/scenes** (`reelforge prompts`, `reelforge scenes`).
+  **868 counted prompts/scenes** (`reelforge prompts list`,
+  `reelforge scenes list`).
 - **24 one-command styles** (`reelforge styles`, `render --style`):
   `render --style` applies the style's color grade only. The caption
   style, punch-in cadence and music/SFX density are a recipe listed by
@@ -312,7 +314,7 @@ not like, you edit one number and re-render. That is the whole point:
 
 Clean machine (no Git yet)? `git clone` cannot be your first step:
 run the remote one-command installer first —
-`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.ps1 | iex`
+`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.ps1 | iex`
 — then reopen PowerShell so it sees the new PATH, and only then clone:
 
 ```powershell
@@ -341,7 +343,9 @@ Prefer the terminal? The same pipeline by hand:
 .venv\Scripts\reelforge.exe doctor
 .venv\Scripts\reelforge.exe probe input\source.mp4
 .venv\Scripts\reelforge.exe extract-audio input\source.mp4 work\audio.wav
-# transcribe work\audio.wav with word timestamps -> work\transcript.json
+# transcribe needs the optional [transcribe] extra first:
+#   pip install "reelforge-claude-code[transcribe]"  (first run downloads the model)
+.venv\Scripts\reelforge.exe transcribe work\audio.wav -o work\transcript.json
 .venv\Scripts\reelforge.exe plan work\transcript.json --source input\source.mp4 -o work\edl.json
 .venv\Scripts\reelforge.exe captions work\transcript.json --edl work\edl.json -o work\captions.ass
 .venv\Scripts\reelforge.exe render input\source.mp4 output\final.mp4 --preset reels --edl work\edl.json --captions work\captions.ass --progress-bar
@@ -355,7 +359,7 @@ the full pipeline on the bundled example transcript.
 
 Clean machine (no Git yet)? `git clone` cannot be your first step:
 run the remote one-command installer first —
-`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/main/install.sh | bash`
+`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.52/install.sh | bash`
 — then reopen Terminal so it sees the new PATH, and only then clone:
 
 ```bash
@@ -377,6 +381,18 @@ the mode in chat.
 The by-hand pipeline is identical, with the plain `reelforge` command
 and forward-slash paths. (`.venv/bin/reelforge` only applies if you
 created a `.venv` yourself — the Mac flow does not create one.)
+
+```bash
+reelforge doctor
+reelforge probe input/source.mp4
+reelforge extract-audio input/source.mp4 work/audio.wav
+# transcribe needs the optional [transcribe] extra first:
+#   pip install "reelforge-claude-code[transcribe]"  (first run downloads the model)
+reelforge transcribe work/audio.wav -o work/transcript.json
+reelforge plan work/transcript.json --source input/source.mp4 -o work/edl.json
+reelforge captions work/transcript.json --edl work/edl.json -o work/captions.ass
+reelforge render input/source.mp4 output/final.mp4 --preset reels --edl work/edl.json --captions work/captions.ass --progress-bar
+```
 
 ## Transcription
 
@@ -412,7 +428,7 @@ tests/                Unit tests (PYTHONPATH=src python3 -m unittest discover -s
 
 ## Honest status
 
-ReelForge is at **v6.4.51**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1517 unit tests passing.
+ReelForge is at **v6.4.52**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1538 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,
@@ -430,9 +446,10 @@ ducked music/SFX mix were verified in manual render smokes recorded on
 are covered by unit tests of their command construction, not by an
 automated end-to-end render in CI). Voice fidelity depends on the chosen model/sample and
 photoreal 3D on real assets/HDRI/GPU; the workflow, QA and render
-pipeline are what ReelForge provides — QA evidence, not a guaranteed pass; consent is procedural (the
-voice plan flags `requires_consent_manifest`, but the CLI does not
-verify that a consent manifest exists). See the
+pipeline are what ReelForge provides — QA evidence, not a guaranteed pass; voice consent is enforced by
+the CLI (`voice plan` refuses without `--consent <manifest.json>`
+matching the sample; the manifest itself is still a record the
+speaker/owner create, not a cryptographic proof). See the
 [honest comparison](https://github.com/rogerpimenteladv/reelforge-claude-code/blob/main/docs/COMPARISON.md) against HyperFrames,
 OpenMotion, video-shotcraft and friends: we do not claim to have
 surpassed them overall — we claim the Claude Code + Codex Desktop (Windows and Mac) +

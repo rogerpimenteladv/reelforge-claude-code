@@ -80,6 +80,16 @@ def require_tool(name: str) -> str:
         else:
             hint = "Install FFmpeg with your package manager and retry."
         raise ToolMissing(f"{name} was not found on PATH. {hint}")
+    # A relative or cwd result (Windows PATH search) would execute
+    # a planted ffmpeg.exe in a shared project folder.
+    _resolved = Path(path)
+    if not _resolved.is_absolute() or \
+            _resolved.resolve().parent == Path.cwd().resolve():
+        raise ToolMissing(
+            f"{name} resolved to {path!r} inside the current "
+            "folder; refusing to run a tool from the project "
+            f"directory. {hint if False else ''}Install FFmpeg "
+            "system-wide and put it on PATH.")
     return path
 
 
@@ -106,9 +116,13 @@ def _refuse_existing_non_regular(path: str | Path, *,
     for part in absolute.parts[1:] if absolute.anchor \
             else absolute.parts:
         cumulative = cumulative / part
+        # is_symlink() is False for a Windows junction: use the
+        # junction-aware check or a junctioned ancestor pointing at
+        # a UNC share slips past target validation entirely.
+        from .core import is_link_or_junction
+        if not is_link_or_junction(cumulative):
+            continue
         try:
-            if not cumulative.is_symlink():
-                continue
             target = os.readlink(cumulative)
         except OSError:
             continue

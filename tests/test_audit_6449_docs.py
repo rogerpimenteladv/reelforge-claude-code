@@ -62,8 +62,8 @@ class Audit6449DocsTests(unittest.TestCase):
 
     def test_benchmark_consent_and_photoreal_qualifiers(self):
         text = read("docs/BENCHMARK.md")
-        self.assertIn("procedural consent", text)
-        self.assertIn("CLI does not verify the consent manifest", text)
+        self.assertIn("consent enforced by", text)
+        self.assertIn("validated against the sample/scope", text)
         self.assertIn("depends on user-supplied assets/HDRI", text)
         self.assertIn("suitable GPU/render setup", text)
 

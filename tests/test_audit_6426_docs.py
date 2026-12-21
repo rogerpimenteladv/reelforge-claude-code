@@ -92,21 +92,21 @@ class CleanMachineQuickstartTest(unittest.TestCase):
         cases = (
             ("README.md", "## Quick start (Windows)", "## Quick start (Mac)",
              "irm https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/main/install.ps1 | iex",
+             "reelforge-claude-code/v6.4.52/install.ps1 | iex",
              "New-Item -ItemType Directory -Force input, work, output"),
             ("README.md", "## Quick start (Mac)", "## Transcription",
              "curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/main/install.sh | bash",
+             "reelforge-claude-code/v6.4.52/install.sh | bash",
              "mkdir -p input work output"),
             ("README.pt-BR.md", "## Começo rápido (Windows)",
              "## Começo rápido (Mac)",
              "irm https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/main/install.ps1 | iex",
+             "reelforge-claude-code/v6.4.52/install.ps1 | iex",
              "New-Item -ItemType Directory -Force input, work, output"),
             ("README.pt-BR.md", "## Começo rápido (Mac)",
              "## Transcrição",
              "curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/main/install.sh | bash",
+             "reelforge-claude-code/v6.4.52/install.sh | bash",
              "mkdir -p input work output"),
         )
         for rel, head, tail, installer, mkdir in cases:
@@ -148,9 +148,14 @@ class WindowsGuideGitTest(unittest.TestCase):
         guide = norm(read("docs/WINDOWS-CLAUDE-CODE-DESKTOP.md"))
         self.assertIn("You need Git, Python 3.11+ and FFmpeg", guide)
         self.assertIn("Git is a hard prerequisite", guide)
-        self.assertIn("irm https://raw.githubusercontent.com/"
-                      "rogerpimenteladv/reelforge-claude-code/main/"
-                      "install.ps1 | iex", guide)
+        # Installer URL is pinned to the release tag (supply-chain
+        # audit 6.4.52), never the mutable main branch.
+        import re
+        self.assertRegex(
+            guide,
+            r"irm https://raw\.githubusercontent\.com/"
+            r"rogerpimenteladv/reelforge-claude-code/v\d+\.\d+\.\d+/"
+            r"install\.ps1 \| iex")
         self.assertIn("Git must already be installed", guide)
 
 

@@ -311,8 +311,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                 if os.path.islink(sidecar) \
                         or _is_reparse_point(sidecar):
                     raise ValueError(
-                        "symlink não aceito; passe arquivo real "
-                        f"(não o link): {sidecar}")
+                        "symlink not accepted; pass the real file "
+                        f"(not the link): {sidecar}")
                 flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) \
                     | getattr(os, "O_NOFOLLOW", 0)
                 fd = os.open(sidecar, flags)
@@ -358,8 +358,8 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                 if isinstance(error, OSError) \
                         and error.errno == errno.ELOOP:
                     meta = {"sidecar_error": _truncate_sidecar_error(
-                            "symlink não aceito; passe arquivo real "
-                            f"(não o link): {sidecar}")}
+                            "symlink not accepted; pass the real file "
+                            f"(not the link): {sidecar}")}
                 else:
                     # Keep the reason (bad JSON vs too large vs wrong
                     # type): the path alone is not actionable. Capped

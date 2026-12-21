@@ -71,6 +71,11 @@ def three_scene_html(title: str, subtitle: str = "", *, accent: str = "#ffd700",
             f"accent must be a #rgb or #rrggbb colour: {accent!r}")
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
+<!-- WARNING: this generated page loads Three.js from the unpkg CDN
+     (three@0.160.0) when opened: opening it contacts unpkg.com and
+     executes that remote JavaScript. It is the one ReelForge
+     artifact that is not self-contained; do not open it offline or
+     where that network contact is unwanted. -->
 <title>{html.escape(title)} — ReelForge 3D</title>
 <style>html,body{{margin:0;height:100%;background:#05070d;overflow:hidden}}
 #hud{{position:fixed;inset:auto 0 6% 0;text-align:center;color:#fff;
@@ -83,10 +88,12 @@ overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;
 #hud p{{font-size:clamp(16px,4vw,26px);line-height:1.2;color:#cfd8ee;
 overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;
 -webkit-box-orient:vertical;overflow:hidden;max-height:2.4em}}</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.160.0/; style-src 'unsafe-inline'; img-src data:; connect-src https://unpkg.com/three@0.160.0/">
 <script type="importmap">{{"imports":{{
 "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
 "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}}}</script>
 </head><body>
+<div id="netwarn" style="position:fixed;inset:0 auto auto 0;z-index:9;background:#3a2b00;color:#ffd700;font-family:Arial,sans-serif;font-size:13px;padding:6px 10px">Aviso: esta página carrega o Three.js da CDN unpkg.com ao abrir (contato de rede + JS remoto). Warning: opening this page loads Three.js from the unpkg CDN.</div>
 <div id="hud"><h1 id="t"></h1><p id="s"></p></div>
 <script type="module">
 import * as THREE from 'three';
@@ -266,9 +273,12 @@ if MODEL:
     else:
         # Blender 4.0 removed import_scene.obj; wm.obj_import is
         # the current operator (fallback keeps 3.x working).
-        _obj_import = getattr(bpy.ops.wm, "obj_import", None) \
-            or bpy.ops.import_scene.obj
-        _obj_import(filepath=MODEL)
+        # bpy.ops is dynamic: getattr returns a truthy wrapper even
+        # for missing operators, so branch on the Blender version.
+        if bpy.app.version >= (4, 0, 0):
+            bpy.ops.wm.obj_import(filepath=MODEL)
+        else:
+            bpy.ops.import_scene.obj(filepath=MODEL)
     if not bpy.context.selected_objects:
         raise RuntimeError(
             "model import produced no selected objects: " + MODEL
@@ -327,6 +337,15 @@ for frame, angle, radius, height_z in ((1, -50, 11, 2.6), (FRAMES, 50, 7, 3.6)):
     camera.keyframe_insert("location", frame=frame)
     camera.keyframe_insert("rotation_euler", frame=frame)
 
+for _part in ("output", "output/3d"):
+    _linked = os.path.islink(_part)
+    if not _linked and os.path.lexists(_part):
+        # islink() is False for a Windows junction: check the
+        # reparse-point attribute too, like the rest of ReelForge.
+        _attrs = getattr(os.lstat(_part), "st_file_attributes", 0)
+        _linked = bool(_attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+    if _linked:
+        raise RuntimeError(_part + " is a symlink/junction; refusing to render through it")
 os.makedirs("output/3d", exist_ok=True)
 scene.render.filepath = "output/3d/frame_"
 scene.render.image_settings.file_format = "PNG"
@@ -357,15 +376,23 @@ def shot_list(title: str, *, duration: float = 6.0,
     _validate_hdri_extension(hdri_path)
     """Cinematic shot plan + realism requirements, stated plainly."""
     from pathlib import Path as _Path
+    from .core import symlinked_components as _linked
+    def _exists(value):
+        # Never stat through a symlink/junction: a link to a UNC
+        # share would trigger an SMB lookup before any refusal.
+        return bool(value) and not _linked(value) and _Path(value).is_file()
     warnings = []
     for label, value in (("model", model_path), ("hdri", hdri_path)):
-        if value and not _Path(value).is_file():
+        if value and _linked(value):
+            warnings.append(f"3d {label} is a symlink/junction, not "
+                            f"followed: {value}")
+        elif value and not _Path(value).is_file():
             warnings.append(f"3d {label} not found yet: {value}")
     return {
         "title": title,
         "duration": duration,
-        "model": model_path, "model_exists": bool(model_path) and _Path(model_path).is_file(),
-        "hdri": hdri_path, "hdri_exists": bool(hdri_path) and _Path(hdri_path).is_file(),
+        "model": model_path, "model_exists": _exists(model_path),
+        "hdri": hdri_path, "hdri_exists": _exists(hdri_path),
         "warnings": warnings,
         "shots": [
             {"at": 0.0, "shot": "wide orbit-in", "lens_mm": 35,

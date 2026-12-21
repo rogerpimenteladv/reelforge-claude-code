@@ -355,7 +355,9 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
             f"{n:03d}  AX       V     C        "
             f"{_tc(segment['start'])} {_tc(segment['end'])} "
             f"{_tc(segment['timeline_start'])} {_tc(segment['timeline_end'])}")
-        lines.append(f"* FROM CLIP NAME: {clean(edl.get('source', 'source.mp4'))}")
+        _src_name = str(edl.get('source', 'source.mp4')).replace(
+            "\\", "/").rstrip("/").rsplit("/", 1)[-1] or "source.mp4"
+        lines.append(f"* FROM CLIP NAME: {clean(_src_name)}")
     return "\n".join(lines) + "\n"
 
 

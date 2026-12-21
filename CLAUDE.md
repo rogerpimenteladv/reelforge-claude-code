@@ -68,10 +68,19 @@ anything.
 - Doc paths use forward slashes (valid in PowerShell and the Mac
   terminal alike); code uses `pathlib` and must
   keep working with spaces and accents in folder names.
-- Plugin `allowed-tools` honesty: the pre-approved `Bash(reelforge …:*)`
-  prefixes trust the CLI arguments — an `-o`/input path passed to a
-  pre-approved command can read/write outside `input|work|output`, so
-  the `Read(...)`/`Edit(...)` scopes in commands/skills are a
+- Plugin `allowed-tools` honesty: only read-only subcommands are
+  pre-approved in commands/skills. Every subcommand that writes a
+  file (`plan`, `captions`, `title`, `studio`, `kinetic`,
+  `motion`, `qa`, `retakes`, `cover`, `seo`, `export`, `render`,
+  `broll`, `3d`, `approval`, `transcribe`, `extract-audio`,
+  `preview`, `tracking`, `mix`, `cinema plan/player/render`,
+  `voice consent/plan`) is deliberately NOT pre-approved — the
+  `:*` wildcard cannot restrict `-o` paths, so a pre-approved
+  writer could overwrite files outside the project; its
+  permission prompt is the user's consent gate. The remaining
+  pre-approved `Bash(reelforge …:*)` prefixes still trust the CLI
+  arguments for reading (e.g. `probe <path>`), so the
+  `Read(...)`/`Edit(...)` scopes in commands/skills are a
   convention, not a sandbox. Keep paths inside the project folders.
 - Keep the CLI honest: a flag that exists must work; a feature that
   does not exist belongs in `docs/ROADMAP.md`, not in the README.
@@ -93,7 +102,7 @@ First interaction: install first, then offer the companion ecosystem (`reelforge
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code==6.4.51` (pinned to match the
+  marketplace, or `pip install reelforge-claude-code==6.4.52` (pinned to match the
   plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;

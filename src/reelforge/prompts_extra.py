@@ -27,7 +27,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "Voz clonada",
         "title": "Clone local com XTTS",
         "goal": "Sem upload da voz p/ provedor de voz (mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI))",
-        "prompt": "Monte o plano reelforge voice plan --provider xtts com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado."
+        "prompt": "Monte o plano reelforge voice plan --provider xtts --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado."
     },
     {
         "id": "voz-f5-ptbr",
@@ -41,7 +41,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "Voz clonada",
         "title": "Clone em nuvem ElevenLabs",
         "goal": "Payload sem expor chave",
-        "prompt": "Gere o payload ElevenLabs com reelforge voice plan --provider elevenlabs. A chave fica só na variável de ambiente; nunca cole a chave no chat nem no repositório."
+        "prompt": "Gere o payload ElevenLabs com reelforge voice plan --provider elevenlabs --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt. A chave fica só na variável de ambiente; nunca cole a chave no chat nem no repositório."
     },
     {
         "id": "voz-dublagem",
@@ -132,7 +132,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "B-roll",
         "title": "Plano de B-roll por frase",
         "goal": "Match por palavras-chave/tokens do catálogo (não é busca semântica)",
-        "prompt": "Gere o plano com reelforge broll plan --catalog work/catalog.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas."
+        "prompt": "Gere o plano com reelforge broll plan --catalog work/catalog.json --transcript work/transcript.json a partir do transcript (match por palavras-chave da frase com os tokens do catálogo, não busca semântica/embeddings), mostre os slots sem asset e as queries de busca sugeridas."
     },
     {
         "id": "broll-pip",

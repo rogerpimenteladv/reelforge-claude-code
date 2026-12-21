@@ -1,17 +1,24 @@
 ---
 name: video-editing
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge extract-audio:*), PowerShell(reelforge extract-audio:*), Bash(reelforge transcribe:*), PowerShell(reelforge transcribe:*), Bash(reelforge plan:*), PowerShell(reelforge plan:*), Bash(reelforge captions:*), PowerShell(reelforge captions:*), Bash(reelforge preview:*), PowerShell(reelforge preview:*), Bash(reelforge render:*), PowerShell(reelforge render:*), Bash(reelforge title:*), PowerShell(reelforge title:*), Bash(reelforge studio:*), PowerShell(reelforge studio:*), Bash(reelforge kinetic:*), PowerShell(reelforge kinetic:*), Bash(reelforge motion:*), PowerShell(reelforge motion:*), Bash(reelforge broll:*), PowerShell(reelforge broll:*), Bash(reelforge voice plan:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice plan:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Bash(reelforge 3d:*), PowerShell(reelforge 3d:*), Bash(reelforge qa:*), PowerShell(reelforge qa:*), Bash(reelforge approval:*), PowerShell(reelforge approval:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Bash(reelforge voice qa:*), Bash(reelforge voice providers:*), PowerShell(reelforge voice qa:*), PowerShell(reelforge voice providers:*), Read(input/**), Read(work/**), Read(output/**)
 description: Edit and create talking-head video 100% through code with ReelForge Studio — probe, pause cuts, captions, storyboard, kinetic typography, motion graphics, B-roll, voice-clone workflow, 3D scenes, FFmpeg renders and verification. Use whenever the user asks to edit, cut, caption, animate, dub, add B-roll/3D or render a video in the user's project (input/work/output) or this repository.
 ---
 
 # Video editing with ReelForge
 
 Scope note: this skill's `allowed-tools` pre-approves only the
-exact `reelforge` subcommands and `input/**`/`work/**`/
-`output/**` reads listed in the frontmatter (the same list the
-reelforge-editor agent's scope mirrors, `title` included).
-Anything else — pip, installers, other paths — still prompts
-for the user's consent.
+exact read-only `reelforge` subcommands and
+`input/**`/`work/**`/`output/**` reads listed in the
+frontmatter. Every subcommand that writes a file
+(`plan`, `captions`, `title`, `studio`, `kinetic`, `motion`,
+`qa`, `retakes`, `cover`, `seo`, `export`, `render`, `broll`,
+`3d`, `approval`, `transcribe`, `extract-audio`, `preview`)
+is deliberately NOT pre-approved — the `:*` wildcard cannot
+restrict `-o` paths, so a pre-approved writer could overwrite
+files outside the project
+here (unlike the reelforge-editor agent's instruction-only
+scope): each run prompts as the user's consent gate. Anything
+else — pip, installers, other paths — still prompts too.
 
 ## Workflow
 
@@ -68,4 +75,8 @@ wildcard does not restrict arguments or paths, so any arguments
 or paths after a listed subcommand are pre-approved too and must
 be reviewed before running. `Read`/`Edit` globs above cover any
 file under the listed trees. Anything not listed still prompts
-for the user's consent.
+for the user's consent — including the mutating subcommands
+`render`, `broll`, `3d`, `approval`, `transcribe`,
+`extract-audio` and `preview`, which are deliberately NOT
+pre-approved here: their permission prompt is the user's
+consent gate for writing/rendering, never work around it.

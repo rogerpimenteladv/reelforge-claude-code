@@ -1,6 +1,6 @@
 ---
 description: Plan and composite B-roll with license manifest
-allowed-tools: Bash(reelforge broll:*), PowerShell(reelforge broll:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
+allowed-tools: Bash(reelforge broll --help), PowerShell(reelforge broll --help), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**), Edit(work/**), Edit(output/**)
 argument-hint: '[details]'
 ---
 
@@ -18,4 +18,8 @@ wildcard does not restrict arguments or paths, so any arguments
 or paths after a listed subcommand are pre-approved too and must
 be reviewed before running. `Read`/`Edit` globs above cover any
 file under the listed trees. Anything not listed still prompts
-for the user's consent.
+for the user's consent — including the mutating subcommands
+`render`, `broll`, `3d`, `approval`, `transcribe`,
+`extract-audio` and `preview`, which are deliberately NOT
+pre-approved here: their permission prompt is the user's
+consent gate for writing/rendering, never work around it.
