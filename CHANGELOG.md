@@ -32,7 +32,7 @@
   --mode help explains the modes. Plugin: install.sh refuses
   non-macOS. Docs: broll --folder equivalence, voice scope parity,
   MCP 9 tools enumerated, prompt-bank provider/--edl. Guards
-  tests/test_audit_6453.py; 1552 tests.
+  tests/test_audit_6453.py; 1553 tests.
 
 ## 6.4.52
 
