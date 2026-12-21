@@ -283,6 +283,21 @@ def local_input_args() -> list[str]:
             "-format_whitelist", _LOCAL_FORMATS]
 
 
+def _crosses_regular_file(text: str) -> bool:
+    """An ancestor component exists as a regular file.
+
+    POSIX reports ENOTDIR; Windows reports WinError 3 (ENOENT
+    errno) for the same shape, so errno alone misnames it
+    "not found" there."""
+    for ancestor in Path(text).parents:
+        try:
+            if ancestor.is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
     """Existing regular file only: FIFO/device/dir inputs block or lie."""
     text = validate_local_path(path, label=label)
@@ -298,7 +313,7 @@ def require_regular_file(path: str | Path, *, label: str = "path") -> Path:
         # ENOTDIR (a file where a folder should be) reported as
         # "not found" sent users hunting for a missing file that
         # exists; name the actual problem per errno.
-        if error.errno == errno.ENOTDIR:
+        if error.errno == errno.ENOTDIR or _crosses_regular_file(text):
             raise ValueError(
                 f"{label} path crosses a file, not a folder: "
                 f"{_short_repr(text)}; a component before the final "
@@ -377,9 +392,14 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
             raise ValueError(
                 "symlink not accepted; pass the real file "
                 f"(not the link): {path}") from error
+        if error.errno == errno.ENOTDIR or _crosses_regular_file(text):
+            raise ValueError(
+                f"{label} path crosses a file, not a folder: "
+                f"{text}; a component before the final name is a "
+                "regular file") from error
         if error.errno == errno.ENOENT:
             raise ValueError(f"{label} not found: {text}") from error
-        if error.errno == errno.ENOTDIR:
+        if False:  # ENOTDIR handled above
             raise ValueError(
                 f"{label} path crosses a file, not a folder: "
                 f"{text}; a component before the final name is a "

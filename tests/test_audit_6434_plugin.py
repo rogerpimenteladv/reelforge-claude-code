@@ -416,6 +416,8 @@ class QaHookPrefixesTest(unittest.TestCase):
                         cmd.index('"$p" "$H"'))
 
     @unittest.skipUnless(shutil.which("sh"), "needs a POSIX sh")
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_silent_stub_does_not_end_search(self):
         cmd = json.loads(read("hooks/hooks.json"))["hooks"][
             "PostToolUse"][0]["hooks"][0]["command"]
@@ -458,6 +460,8 @@ class RenderExampleVersionTest(unittest.TestCase):
         self.assertIn("[ ! -f examples/transcript.json ]", sh)
 
     @unittest.skipUnless(shutil.which("bash"), "needs bash")
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_symlinked_script_parses_spaced_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             clone = Path(tmp, "clone")

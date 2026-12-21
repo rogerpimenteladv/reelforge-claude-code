@@ -12,6 +12,7 @@
 5. Agents with Edit had no Write, so they could not create the
    work/output files their scope already implied.
 """
+import sys
 import os
 import re
 import shutil
@@ -90,6 +91,8 @@ class BashProfileChoiceTest(unittest.TestCase):
             'PROFILE_NAME="$XDG_CONFIG_HOME/fish/config.fish"', self.sh)
 
     @unittest.skipUnless(shutil.which("sh"), "needs a POSIX sh")
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_profile_choice_behavior(self):
         start = self.sh.index("  LOGIN_SHELL=$(basename")
         end = self.sh.index("\n  esac", start) + len("\n  esac")

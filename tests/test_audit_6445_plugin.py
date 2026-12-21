@@ -21,6 +21,7 @@
    POSIX single-quote escaping even for fish login shells, where
    '\\'' is wrong and an apostrophe in the path breaks the paste.
 """
+import sys
 import os
 import pathlib
 import shutil
@@ -214,11 +215,15 @@ class TestInstallShFishQuoting(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         return out.stdout
 
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_fish_apostrophe_and_backslash(self):
         self.assertEqual(
             self._quote("fish", "/tmp/o'brien\\reelforge"),
             r"'/tmp/o\'brien\\reelforge'")
 
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_posix_apostrophe_unchanged(self):
         self.assertEqual(
             self._quote("zsh", "/tmp/o'brien\\reelforge"),

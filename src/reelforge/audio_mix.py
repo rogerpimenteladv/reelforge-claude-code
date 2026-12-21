@@ -221,7 +221,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         elif cue.get("kind") in SFX_RECIPES:
             _inputs.append(
                 ("SFX cue file",
-                 str(Path(sfx_dir) / f"{cue['kind']}.wav")))
+                 str(Path(sfx_dir) / f"{cue['kind']}.wav").replace("\\", "/")))
     require_distinct_output(_inputs, output, output_label="mix output")
     from .ffmpeg_tools import safe_tool
     ffmpeg = safe_tool("ffmpeg")
@@ -237,7 +237,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         inputs += 1
     cue_indexes: list[tuple[int, dict[str, Any]]] = []
     for cue in cues or []:
-        path = cue.get("path") or str(Path(sfx_dir) / f"{cue['kind']}.wav")
+        path = cue.get("path") or str(Path(sfx_dir) / f"{cue['kind']}.wav").replace("\\", "/")
         command += [*local_input_args(), "-i", _safe(path)]
         cue_indexes.append((inputs, cue))
         inputs += 1
@@ -332,7 +332,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     for _cue in cues or []:
         if isinstance(_cue, dict):
             _cue_path = _cue.get("path") or (
-                str(Path(sfx_dir) / f"{_cue['kind']}.wav")
+                str(Path(sfx_dir) / f"{_cue['kind']}.wav").replace("\\", "/")
                 if _cue.get("kind") in SFX_RECIPES else None)
             if _cue_path:
                 _refuse_existing_non_regular(_cue_path,

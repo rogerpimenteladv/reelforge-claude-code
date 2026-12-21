@@ -1,4 +1,5 @@
 """Audit 6.4.40 plugin/installer guards."""
+import sys
 import pathlib
 import re
 import subprocess
@@ -55,6 +56,8 @@ class TestSetupPlainReelforge(unittest.TestCase):
 
 
 class TestCredentialRedaction(unittest.TestCase):
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_sh_masks_query_and_fragment(self):
         self.assertEqual(
             SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 5)

@@ -244,6 +244,8 @@ class TestHookOptionsBeforeRender(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("sh"), "needs a POSIX sh")
 class TestCanonicalizeRelativePaths(unittest.TestCase):
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_abs_path(self):
         sh = read("install.sh")
         start = sh.index("abs_path() {")

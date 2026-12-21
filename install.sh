@@ -975,7 +975,7 @@ DOCTOR_EXIT=0
 env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" doctor </dev/null || DOCTOR_EXIT=$?
 if [ "$DOCTOR_EXIT" -ne 0 ]; then
   echo "WARNING: reelforge doctor failed (exit $DOCTOR_EXIT); see its output above."
-  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - install a full build (brew install ffmpeg) and make sure it precedes the lean one on PATH; then rerun 'reelforge doctor'."
+  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - install a full build (brew install ffmpeg-full, keg-only: put $(brew --prefix ffmpeg-full)/bin first on PATH) and make sure it precedes the lean one on PATH; then rerun 'reelforge doctor'."
 fi
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"

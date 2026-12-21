@@ -782,7 +782,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     from .core import strip_c0
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,
-        "output": output, "chunks": chunks,
+        "output": output.replace("\\", "/"), "chunks": chunks,
         # Every chunk's destination, index-aligned with chunks: the
         # join concatenates exactly these files, so each synthesis
         # step (command, converter or API response) must write its

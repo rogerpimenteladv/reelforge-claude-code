@@ -1,4 +1,5 @@
 """Audit 6.4.39 plugin/installer guards."""
+import sys
 import importlib.util
 import pathlib
 import re
@@ -17,6 +18,8 @@ class TestInstallSh(unittest.TestCase):
         self.assertIn("PY_FALLBACK", SH)
         self.assertIn("sys.prefix == sys.base_prefix", SH)
 
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_credential_redaction_last_at(self):
         out = subprocess.run(
             ["sed", r"s#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g"],

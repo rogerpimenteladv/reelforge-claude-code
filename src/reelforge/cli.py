@@ -735,7 +735,9 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         # require_tool gives), so the agent never improvises it.
         if sys.platform == "darwin":
             checks["install_hint"] = (
-                "On Mac run ./install.sh (installs FFmpeg via brew), "
+                "On Mac run ./install.sh (installs FFmpeg via brew; "
+                "the lean brew ffmpeg lacks libass -- a full build "
+                "such as ffmpeg-full provides subtitles/drawtext), "
                 "then reopen Claude Code Desktop / Codex Desktop so "
                 "it inherits the updated PATH.")
         elif sys.platform.startswith("win"):

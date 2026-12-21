@@ -46,6 +46,8 @@ class SedRedactionGlobalTest(unittest.TestCase):
             self.assertTrue(expr.endswith("#g"), expr)
 
     @unittest.skipUnless(shutil.which("sed"), "sed not available")
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_second_credentialed_url_also_redacted(self):
         sh = read("install.sh")
         expr = re.findall(r"sed '(s#://[^']*)'", sh)[0]

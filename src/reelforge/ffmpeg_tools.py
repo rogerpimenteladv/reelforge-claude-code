@@ -83,7 +83,7 @@ def require_tool(name: str) -> str:
     # A relative or cwd result (Windows PATH search) would execute
     # a planted ffmpeg.exe in a shared project folder.
     _resolved = Path(path)
-    if not _resolved.is_absolute() or \
+    if not (_resolved.is_absolute() or path.startswith("/")) or \
             _resolved.resolve().parent == Path.cwd().resolve():
         raise ToolMissing(
             f"{name} resolved to {path!r} inside the current "
@@ -1187,7 +1187,8 @@ def run_render(command: list[str], output: str | Path | None = None,
     # before PATH, so a planted ffmpeg.exe in a downloaded
     # project folder would run instead of the real FFmpeg.
     _ffmpeg_abs = require_tool("ffmpeg")
-    if not Path(_ffmpeg_abs).is_absolute():
+    if not (Path(_ffmpeg_abs).is_absolute()
+            or _ffmpeg_abs.startswith("/")):
         _ffmpeg_abs = str(Path(_ffmpeg_abs).resolve())
     command = [_ffmpeg_abs, *command[1:]]
     check_command_length(command, label="ffmpeg command")

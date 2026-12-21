@@ -59,6 +59,8 @@ class Plugin6437(unittest.TestCase):
         self.assertLess(sh.index("-m ensurepip"),
                         sh.index('if [ "$PIP_CONFIG_PROBE_OK" -eq 0 ]'))
 
+    @unittest.skipIf(sys.platform.startswith("win"),
+                     "POSIX shell semantics (install.sh is macOS-only)")
     def test_profile_repair_symlink_mode_newline(self):
         # 2) Repair must not replace a symlinked profile, lose its
         # mode, or merge lines when the brew line lacks a final \n.
