@@ -230,7 +230,7 @@ class PythonEnvNeutralizedTest(unittest.TestCase):
                     '"PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", '
                     '"PIP_NO_BINARY", "PIP_PREFER_BINARY", '
                     '"PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", '
-                    '"PIP_NO_COMPILE", "PYTHONNOUSERSITE", '
+                    '"PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PYTHONNOUSERSITE", '
                     '"PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", '
                     '"PYTHONSAFEPATH", "PYTHONINSPECT", '
                     '"PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", '

@@ -159,6 +159,10 @@ def _mask_quoted(segment: str) -> str:
 
 
 def _message(cwd: str) -> str:
+    # A UNC cwd (//server/share) would make isfile touch SMB
+    # (NTLM leak on Windows) before any refusal: never stat it.
+    if cwd.replace("\\", "/").startswith("//"):
+        cwd = ""
     cited = ("input/source.mp4", "work/edl.json", "work/studio.json")
     if all(os.path.isfile(os.path.join(cwd, path)) for path in cited):
         return (

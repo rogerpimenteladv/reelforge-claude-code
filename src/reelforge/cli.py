@@ -823,7 +823,11 @@ def cmd_init(args: argparse.Namespace) -> int:
     atomic_write_text(CLAUDE_PROJECT_NOTES, root / "CLAUDE.md")
     atomic_write_text(AGENTS_PROJECT_NOTES, root / "AGENTS.md")
     atomic_write_text(
-        "input/*\noutput/*\nwork/*\n!*/.gitkeep\n*.mp4\n*.mov\n*.wav\n",
+        "input/*\noutput/*\nwork/*\n!*/.gitkeep\n"
+        "*.mp4\n*.mov\n*.mkv\n*.webm\n"
+        "*.wav\n*.mp3\n*.flac\n*.ogg\n*.m4a\n"
+        ".env\n.env.*\n!.env.example\n"
+        "consent.json\n",
         root / ".gitignore",
     )
     print(f"Project created at {root.resolve()}")

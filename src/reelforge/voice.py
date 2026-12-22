@@ -147,6 +147,18 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
             raise ValueError(
                 f"{_label} too long: {len(_value)} chars "
                 f"(cap {_cap})")
+    if not isinstance(cloud_processing, bool):
+        # "false"/"no"/1 from a forged caller must not silently
+        # record cloud consent that was never given.
+        raise ValueError(
+            f"cloud_processing must be a boolean: {cloud_processing!r}")
+    if providers is not None and (
+            not isinstance(providers, list) or any(
+                not isinstance(_p, str) or _p not in PROVIDERS
+                for _p in providers)):
+        raise ValueError(
+            "providers must be a list of known providers: "
+            f"{providers!r} (known: {sorted(PROVIDERS)})")
     if not isinstance(commercial, bool):
         # "false"/0/1 from a forged caller must not silently become
         # a truthy commercial_use in a consent record.
@@ -203,7 +215,7 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
         # provider additionally needs cloud_processing recorded
         # explicitly (the script text leaves the machine).
         "providers": sorted(set(providers or [])),
-        "cloud_processing": bool(cloud_processing),
+        "cloud_processing": cloud_processing,
         "reference_sample": sample,
         "sample_exists": sample_exists,
         "warnings": ([] if sample_exists else [
@@ -264,6 +276,10 @@ def validate_consent_manifest(manifest: object, *, sample: str | Path,
                 f"{manifest['purpose']!r}; record consent for this "
                 "purpose with `reelforge voice consent`")
     if provider is not None:
+        if not isinstance(provider, str) or provider not in PROVIDERS:
+            raise ValueError(
+                f"unknown voice provider {provider!r}; known: "
+                f"{sorted(PROVIDERS)}")
         _providers = manifest.get("providers", [])
         if not isinstance(_providers, list) or any(
                 not isinstance(_p, str) or _p not in PROVIDERS

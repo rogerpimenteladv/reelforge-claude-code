@@ -197,6 +197,51 @@ def _validate_hdri_extension(hdri_path: str) -> None:
             f"{hdri_path!r}")
 
 
+def _validate_model_external_refs(model_path: str) -> None:
+    """A .gltf/.obj can reference buffers/textures by URI: an
+    absolute, scheme or ../ URI would make Blender read outside
+    the model folder (or contact the network) without consent."""
+    if not model_path:
+        return
+    from pathlib import Path as _P
+    _p = _P(model_path)
+    if not _p.is_file():
+        return
+    _refs: list[str] = []
+    try:
+        if model_path.lower().endswith(".gltf"):
+            import json as _json
+            _doc = _json.loads(_p.read_bytes()[:16_000_000]
+                               .decode("utf-8"))
+            for _section in ("buffers", "images"):
+                for _item in _doc.get(_section, []) or []:
+                    if isinstance(_item, dict) and _item.get("uri"):
+                        _refs.append(str(_item["uri"]))
+        elif model_path.lower().endswith(".obj"):
+            for _line in _p.read_text(
+                    encoding="utf-8", errors="replace"
+                    )[:1_000_000].splitlines():
+                _parts = _line.strip().split(None, 1)
+                if len(_parts) == 2 and _parts[0] in (
+                        "mtllib", "map_Kd", "map_Ka", "map_Bump"):
+                    _refs.append(_parts[1].strip())
+    except (OSError, ValueError, UnicodeDecodeError):
+        raise ValueError(
+            f"3d model external references could not be checked: "
+            f"{model_path!r}; re-export the model and retry")
+    for _uri in _refs:
+        if _uri.startswith("data:"):
+            continue
+        _decoded = _uri.replace("\\", "/")
+        if ("://" in _decoded or _decoded.startswith("/")
+                or _decoded.startswith("../")
+                or "/../" in _decoded
+                or (len(_decoded) > 1 and _decoded[1] == ":")):
+            raise ValueError(
+                f"3d model references an external file outside "
+                f"its folder: {_uri!r}; keep buffers/textures "
+                f"beside the model with relative paths")
+
 def blender_script(title: str, *, model_path: str | None = "",
                    hdri_path: str | None = "",
                    frames: int = 180, fps: int = 30,
@@ -212,6 +257,7 @@ def blender_script(title: str, *, model_path: str | None = "",
             from .core import validate_local_path
             validate_local_path(value, label=f"3d {label}")
     _validate_model_extension(model_path)
+    _validate_model_external_refs(model_path)
     _validate_hdri_extension(hdri_path)
     # Blender FOLLOWS links when importing: a linked model/hdri
     # (incl. to UNC) must refuse here, not warn "not followed".

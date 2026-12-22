@@ -46,10 +46,10 @@ unset _clean_path _old_ifs _p
 # PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
 # deliberate corporate mirror/proxy is legitimate and may be the
 # only route to an index.
-for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR; do
+for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR PIP_NO_INDEX PIP_LOG; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
-    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken\|[Pp]assword\|[Ss]ecret\|[Cc]lient[_-][Ss]ecret\)\([[:space:]]*[:=][[:space:]]*\|[[:space:]]\{1,\}\)[^[:space:]]*#\1\2***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     case "$pip_var" in
       PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|PIP_CONFIG_FILE|PIP_FIND_LINKS|PIP_TRUSTED_HOST|PIP_PROXY|PIP_CERT|PIP_CLIENT_CERT|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|http_proxy|https_proxy|all_proxy|SSL_CERT_FILE|SSL_CERT_DIR|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|PIP_CACHE_DIR)
         echo "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." ;;
@@ -73,7 +73,7 @@ unset PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET \
   PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME \
   PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING \
   PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 \
-  PIP_EXISTS_ACTION PIP_NO_COMPILE \
+  PIP_EXISTS_ACTION PIP_NO_COMPILE PIP_NO_INDEX PIP_LOG \
   PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE
 # Homebrew variables that redirect execution or downloads:
 # HOMEBREW_GIT_PATH / HOMEBREW_CURL_PATH / HOMEBREW_CURLRC choose
@@ -86,7 +86,7 @@ for brew_var in HOMEBREW_GIT_PATH HOMEBREW_CURL_PATH HOMEBREW_CURLRC \
     HOMEBREW_BREW_GIT_REMOTE HOMEBREW_CORE_GIT_REMOTE; do
   eval "brew_val=\${$brew_var:-}"
   if [ -n "$brew_val" ]; then
-    echo "WARNING: $brew_var is set in your environment: $(printf '%s' "$brew_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    echo "WARNING: $brew_var is set in your environment: $(printf '%s' "$brew_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken\|[Pp]assword\|[Ss]ecret\|[Cc]lient[_-][Ss]ecret\)\([[:space:]]*[:=][[:space:]]*\|[[:space:]]\{1,\}\)[^[:space:]]*#\1\2***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     case "$brew_var" in
       HOMEBREW_GIT_PATH|HOMEBREW_CURL_PATH|HOMEBREW_CURLRC)
         echo "It is cleared for this install only (your shell is unchanged), so brew runs its own git/curl." ;;
@@ -113,7 +113,7 @@ for git_var in GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS \
     LD_PRELOAD; do
   eval "git_val=\${$git_var:-}"
   if [ -n "$git_val" ]; then
-    echo "WARNING: $git_var is set in your environment: $(printf '%s' "$git_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    echo "WARNING: $git_var is set in your environment: $(printf '%s' "$git_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken\|[Pp]assword\|[Ss]ecret\|[Cc]lient[_-][Ss]ecret\)\([[:space:]]*[:=][[:space:]]*\|[[:space:]]\{1,\}\)[^[:space:]]*#\1\2***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     echo "It is cleared for this install only (your shell is unchanged)."
   fi
 done
@@ -125,7 +125,7 @@ while [ "$_git_n" -lt 64 ]; do
   for _git_pair in "GIT_CONFIG_KEY_$_git_n" "GIT_CONFIG_VALUE_$_git_n"; do
     eval "_git_pair_val=\${$_git_pair:-}"
     if [ -n "$_git_pair_val" ]; then
-      echo "WARNING: $_git_pair is set in your environment: $(printf '%s' "$_git_pair_val" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+      echo "WARNING: $_git_pair is set in your environment: $(printf '%s' "$_git_pair_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken\|[Pp]assword\|[Ss]ecret\|[Cc]lient[_-][Ss]ecret\)\([[:space:]]*[:=][[:space:]]*\|[[:space:]]\{1,\}\)[^[:space:]]*#\1\2***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
       echo "It is cleared for this install only (your shell is unchanged)."
     fi
   done
@@ -502,7 +502,7 @@ show_pip_config() {
     && PIP_CONFIG_PROBE_OK=1 || PIP_CONFIG_PROBE_OK=0
   if [ -n "$PIP_CONFIG_LIST" ]; then
     echo "WARNING: pip config file settings are in effect for $PY:"
-    printf '%s\n' "$PIP_CONFIG_LIST" | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
+    printf '%s\n' "$PIP_CONFIG_LIST" | tr -d '\000-\010\013-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken\|[Pp]assword\|[Ss]ecret\|[Cc]lient[_-][Ss]ecret\)\([[:space:]]*[:=][[:space:]]*\|[[:space:]]\{1,\}\)[^[:space:]]*#\1\2***#g;s#\([Aa]uthorization\|[Xx]-[Aa]pi-[Kk]ey\|[Aa]pi[-_][Kk]ey\)\([[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1\2***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
     echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
   fi
 }
@@ -562,17 +562,17 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.55"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.56"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
   # Fail closed: never silently install a different version than
   # the pinned one this installer was reviewed for. Opt in with
   # REELFORGE_ALLOW_LATEST=1 to accept latest instead.
   if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-    echo "Pinned 6.4.55 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
+    echo "Pinned 6.4.56 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
     if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
   else
-    echo "Pinned 6.4.55 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
+    echo "Pinned 6.4.56 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
   fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -591,19 +591,19 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.55'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.56'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.55"; then
+  if pip_install "reelforge-claude-code==6.4.56"; then
     :
   elif pip_version_missing; then
     if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-      echo "Pinned 6.4.55 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
+      echo "Pinned 6.4.56 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
       pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
     else
-      pip_fail_incomplete "reelforge-claude-code==6.4.55 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
+      pip_fail_incomplete "reelforge-claude-code==6.4.56 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
     fi
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.55"
+    pip_fail_incomplete "reelforge-claude-code==6.4.56"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -615,7 +615,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.55"
+PIN = "6.4.56"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -977,11 +977,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.55" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.55 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.55; rerun the installer once 6.4.55 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.56" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.56 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.56; rerun the installer once 6.4.56 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.55)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.56)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
@@ -989,7 +989,11 @@ DOCTOR_EXIT=0
 env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" doctor </dev/null || DOCTOR_EXIT=$?
 if [ "$DOCTOR_EXIT" -ne 0 ]; then
   echo "WARNING: reelforge doctor failed (exit $DOCTOR_EXIT); see its output above."
-  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - install a full build (brew install ffmpeg-full, keg-only: put $(brew --prefix ffmpeg-full)/bin first on PATH) and make sure it precedes the lean one on PATH; then rerun 'reelforge doctor'."
+  _ffmpeg_full_hint="install a full FFmpeg build and make sure it precedes the lean one on PATH"
+  if [ -n "${BREW:-}" ] && [ -x "$BREW" ]; then
+    _ffmpeg_full_hint="install a full build (brew install ffmpeg-full, keg-only: put $("$BREW" --prefix ffmpeg-full 2>/dev/null)/bin first on PATH) and make sure it precedes the lean one on PATH"
+  fi
+  note_incomplete "reelforge doctor failed (exit $DOCTOR_EXIT): if it reports missing FFmpeg encoders/filters (libx264/libass etc.), your FFmpeg build is too lean - $_ffmpeg_full_hint; then rerun 'reelforge doctor'."
 fi
 echo "CLI installed. One more step: the pip package does NOT include the Claude Code plugin (commands/skills/agents/hook)."
 echo "In Claude Code, run:  /plugin marketplace add rogerpimenteladv/reelforge-claude-code"

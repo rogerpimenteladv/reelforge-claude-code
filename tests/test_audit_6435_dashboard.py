@@ -24,7 +24,7 @@ class Dashboard6435(unittest.TestCase):
 
     def test_builder_prompt_retakes_before_captions_studio(self):
         self.assertIn(
-            'Monte o plano antes da pausa (analyze, plan${track?", retakes/tracking":""}, '
+            'Monte o plano antes da pausa (analyze, plan com --source input/source.mp4 para a duração exata, igual ao Bloco 1${track?", retakes/tracking":""}, '
             'captions${studio?", studio":""}', DASH)
         self.assertNotIn(
             'captions${studio?", studio":""}${track?", retakes/tracking":""}',

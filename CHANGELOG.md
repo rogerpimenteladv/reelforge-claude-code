@@ -1,5 +1,42 @@
 # Changelog
 
+## 6.4.56
+
+- Audit loop, 9-front round (publication consistent at 6.4.55 on
+  main/tag/release/PyPI; docs front clean; real render executed by
+  the orchestrator from the PyPI package after the subagent
+  execution-risk lock: synthetic video, probe/plan/captions/render
+  1080x1920, 5.33s, -14.04 LUFS, QA 4/4, approval sheet, frame
+  inspected; user journey: clean PyPI install + doctor OK, rest
+  blocked by the same lock; CI #95 for 6.4.55 still had macOS jobs
+  queued at round time, one macOS Python 3.11 failure on attempt 3
+  with no annotation -- this round's CI must close green).
+  Security/code: voice consent creation now refuses a non-bool
+  cloud_processing (the string "false" recorded cloud consent) and
+  unknown/non-list providers, and validation refuses an unknown
+  provider outright; QA caption-size check fails a forged ASS
+  (non-finite or >512 fontsize, PlayResX outside 16-16384) instead
+  of reporting an infinite legible size; `init` .gitignore covers
+  .env*, consent.json and every media/voice-sample extension;
+  QA hook never stats a UNC cwd (SMB/NTLM); 3D Blender script
+  refuses .gltf/.obj external references (scheme, absolute or ../
+  URIs) so a model cannot read outside its folder.
+  Plugin/installers: secret redaction masks Bearer/Basic before
+  Authorization (the token after `Authorization: basic` leaked),
+  plus token/password/secret/client_secret with `:`/`=`, and strips
+  C0/DEL control chars from displayed values (log spoofing), in
+  install.sh, install.ps1 and Setup-ReelForge.ps1; PIP_NO_INDEX
+  and PIP_LOG warned about and cleared in all three installers
+  and disclosed in doctor.md; doctor.md now describes the
+  fail-closed pin (latest only with REELFORGE_ALLOW_LATEST=1) and
+  the full DYLD/LD list; macOS render-example clears the same
+  DYLD/LD set; install.sh doctor hint uses the validated $BREW
+  instead of bare `brew --prefix` (broken "/bin first" hint on a
+  machine without Homebrew). Dashboard: builder prompt passes
+  --source to plan like Block 1; PowerShell transcribe fail-fast
+  lines only emitted for the PowerShell block.
+  Guards tests/test_audit_6456.py; 1603 tests.
+
 ## 6.4.55
 
 - Audit loop, 9-front round (CI green 15/15, run #94, commit

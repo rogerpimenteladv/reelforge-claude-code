@@ -133,18 +133,34 @@ def self_check(*, edl: dict[str, Any] | None = None,
             raise ValueError("captions_ass must be ASS text (cap 16MB)")
         _playres = re.search(r"(?mi)^PlayResX:\s*(\d+(?:\.\d+)?)",
                              captions_ass)
-        _scale = (1080.0 / float(_playres.group(1))
-                  if _playres and float(_playres.group(1)) > 0
-                  else 1.0)
-        _sizes = [float(m) * _scale for m in re.findall(
+        _playres_x = float(_playres.group(1)) if _playres else 1080.0
+        # A forged PlayResX (0.0000001) or a 400-digit fontsize
+        # must not scale into an infinite/absurd "legible" pass.
+        _plausible = 16 <= _playres_x <= 16384
+        _scale = 1080.0 / _playres_x if _plausible else 1.0
+        _raw_sizes = [float(m) for m in re.findall(
             r"(?m)^Style:[^,]*,[^,]*,(\d+(?:\.\d+)?),", captions_ass)]
         # \fs only inside Dialogue events: a comment line
         # mentioning \fs12 is not a rendered caption size.
         for _line in captions_ass.splitlines():
             if _line.startswith("Dialogue:"):
-                _sizes += [float(m) * _scale for m in
-                           re.findall(r"\\fs(\d+(?:\.\d+)?)", _line)]
-        if not _sizes:
+                _raw_sizes += [float(m) for m in
+                               re.findall(r"\\fs(\d+(?:\.\d+)?)", _line)]
+        if not _plausible or any(
+                _s != _s or _s in (float('inf'), float('-inf'))
+                or _s > 512
+                for _s in _raw_sizes):
+            _sizes = []
+            _forged = True
+        else:
+            _sizes = [_s * _scale for _s in _raw_sizes]
+            _forged = False
+        if _forged:
+            add("caption size legible", False,
+                "captions file has an implausible PlayResX or "
+                "fontsize (non-finite or >512); regenerate it "
+                "with `reelforge captions`")
+        elif not _sizes:
             add("caption size legible", False,
                 "captions file has no Style/fontsize to measure")
         else:
