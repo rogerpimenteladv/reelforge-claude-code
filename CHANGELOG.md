@@ -1,5 +1,27 @@
 # Changelog
 
+## 6.4.61
+
+- Audit loop, 9-front round (CI #101 green 15/15 and publication
+  consistent at 6.4.60 before the round; dashboard, docs, real
+  render 1080x1920/-13.96 LUFS and PyPI journey clean). Fixed:
+  GLB JSON-chunk buffer/image URIs are now validated like .gltf
+  (malformed GLB refuses); OBJ/MTL external-reference checks are
+  fail-closed past the size cap instead of prefix-validating a
+  file Blender reads whole; atomic_media_output refuses a
+  symlinked/junction ancestor itself (entry and replace time),
+  matching atomic_write_text; ASS header size substitution is
+  anchored so a font named like the style size is not replaced;
+  installer PIP_<option> denylist completed (PIP_REPORT,
+  PIP_DRY_RUN, PIP_PRE, platform/interpreter targeting,
+  PIP_BREAK_SYSTEM_PACKAGES and the rest of the option surface)
+  in install.sh, install.ps1, Setup-ReelForge.ps1 and doctor.md;
+  publish workflow now refuses to publish a commit without a
+  green CI run for that exact SHA; CI matrix adds Python 3.14,
+  drops the unpinned pip self-upgrade and caps the render-smoke
+  failure artifact at 7 days. Guards tests/test_audit_6461.py;
+  1631 tests.
+
 ## 6.4.60
 
 - Audit loop, 9-front round (CI #100 green 15/15 and publication

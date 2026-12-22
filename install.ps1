@@ -77,7 +77,7 @@ $__reelforgeInstaller = {
         # module in the cwd cannot hijack probes/pip/reelforge)
         # and restored to its saved value afterwards.
         $saved = @{}
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
             if (Test-Path "Env:$name") {
                 $saved[$name] = (Get-Item "Env:$name").Value
                 Remove-Item "Env:$name"
@@ -90,7 +90,7 @@ $__reelforgeInstaller = {
     }
     function Restore-InstallerPipEnv($saved) {
         if (-not $saved) { return }
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
             if ($null -eq $saved[$name]) {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
             } else {
@@ -103,7 +103,7 @@ $__reelforgeInstaller = {
         # from (a private mirror, or a stale/dead one): warn with the
         # effective value -- credentials in the URL redacted -- but do not
         # block: a deliberate corporate mirror is legitimate.
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
@@ -631,18 +631,18 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.60"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.61"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
         # Fail closed: never silently install a different version
         # than the pinned one. Opt in with REELFORGE_ALLOW_LATEST=1.
         if ($env:REELFORGE_ALLOW_LATEST -eq "1") {
-            Write-Host "Pinned 6.4.60 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.61 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
             if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
         } else {
-            Write-Host "Pinned 6.4.60 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.61 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
         }
     }
     if ($transcribeOk) {
@@ -661,13 +661,13 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.60"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.61"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
             if ($env:REELFORGE_ALLOW_LATEST -eq "1") {
-                Write-Host "Pinned 6.4.60 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..." -ForegroundColor Yellow
+                Write-Host "Pinned 6.4.61 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..." -ForegroundColor Yellow
                 $pipResult = Invoke-PipInstall "reelforge-claude-code"
             } else {
-                Write-Host "Pinned 6.4.60 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
+                Write-Host "Pinned 6.4.61 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
             }
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -823,11 +823,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.60") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.60 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.60; rerun the installer once 6.4.60 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.61") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.61 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.61; rerun the installer once 6.4.61 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.60)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.61)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

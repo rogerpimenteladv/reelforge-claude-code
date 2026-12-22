@@ -46,7 +46,7 @@ unset _clean_path _old_ifs _p
 # PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
 # deliberate corporate mirror/proxy is legitimate and may be the
 # only route to an index.
-for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR PIP_NO_INDEX PIP_LOG PIP_REQUIREMENT PIP_EDITABLE PIP_CONFIG_SETTINGS PIP_SRC; do
+for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR PIP_NO_INDEX PIP_LOG PIP_REQUIREMENT PIP_EDITABLE PIP_CONFIG_SETTINGS PIP_SRC PIP_REPORT PIP_DRY_RUN PIP_PRE PIP_PYTHON PIP_PLATFORM PIP_ABI PIP_IMPLEMENTATION PIP_PYTHON_VERSION PIP_IGNORE_REQUIRES_PYTHON PIP_FORCE_REINSTALL PIP_IGNORE_INSTALLED PIP_UPGRADE PIP_UPGRADE_STRATEGY PIP_BREAK_SYSTEM_PACKAGES PIP_GLOBAL_OPTION PIP_INSTALL_OPTION PIP_KEYRING_PROVIDER PIP_VERBOSE PIP_QUIET PIP_TIMEOUT PIP_RETRIES PIP_NO_CACHE_DIR PIP_ROOT_USER_ACTION PIP_USE_FEATURE PIP_USE_DEPRECATED PIP_CHECK_BUILD_DEPENDENCIES PIP_HASH PIP_NO_INPUT PIP_ISOLATED PIP_NO_CLEAN PIP_COMPILE PIP_NO_WARN_CONFLICTS PIP_NO_WARN_SCRIPT_LOCATION PIP_PROGRESS_BAR PIP_DEBUG; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
     echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
@@ -75,6 +75,7 @@ unset PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET \
   PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 \
   PIP_EXISTS_ACTION PIP_NO_COMPILE PIP_NO_INDEX PIP_LOG \
   PIP_REQUIREMENT PIP_EDITABLE PIP_CONFIG_SETTINGS PIP_SRC \
+  PIP_REPORT PIP_DRY_RUN PIP_PRE PIP_PYTHON PIP_PLATFORM PIP_ABI PIP_IMPLEMENTATION PIP_PYTHON_VERSION PIP_IGNORE_REQUIRES_PYTHON PIP_FORCE_REINSTALL PIP_IGNORE_INSTALLED PIP_UPGRADE PIP_UPGRADE_STRATEGY PIP_BREAK_SYSTEM_PACKAGES PIP_GLOBAL_OPTION PIP_INSTALL_OPTION PIP_KEYRING_PROVIDER PIP_VERBOSE PIP_QUIET PIP_TIMEOUT PIP_RETRIES PIP_NO_CACHE_DIR PIP_ROOT_USER_ACTION PIP_USE_FEATURE PIP_USE_DEPRECATED PIP_CHECK_BUILD_DEPENDENCIES PIP_HASH PIP_NO_INPUT PIP_ISOLATED PIP_NO_CLEAN PIP_COMPILE PIP_NO_WARN_CONFLICTS PIP_NO_WARN_SCRIPT_LOCATION PIP_PROGRESS_BAR PIP_DEBUG \
   PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE
 # Homebrew variables that redirect execution or downloads:
 # HOMEBREW_GIT_PATH / HOMEBREW_CURL_PATH / HOMEBREW_CURLRC choose
@@ -565,17 +566,17 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.60"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.61"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
   # Fail closed: never silently install a different version than
   # the pinned one this installer was reviewed for. Opt in with
   # REELFORGE_ALLOW_LATEST=1 to accept latest instead.
   if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-    echo "Pinned 6.4.60 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
+    echo "Pinned 6.4.61 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
     if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
   else
-    echo "Pinned 6.4.60 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
+    echo "Pinned 6.4.61 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
   fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -594,19 +595,19 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.60'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.61'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.60"; then
+  if pip_install "reelforge-claude-code==6.4.61"; then
     :
   elif pip_version_missing; then
     if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-      echo "Pinned 6.4.60 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
+      echo "Pinned 6.4.61 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
       pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
     else
-      pip_fail_incomplete "reelforge-claude-code==6.4.60 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
+      pip_fail_incomplete "reelforge-claude-code==6.4.61 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
     fi
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.60"
+    pip_fail_incomplete "reelforge-claude-code==6.4.61"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -618,7 +619,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.60"
+PIN = "6.4.61"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -980,11 +981,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.60" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.60 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.60; rerun the installer once 6.4.60 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.61" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.61 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.61; rerun the installer once 6.4.61 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.60)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.61)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.
