@@ -35,6 +35,7 @@ from .core import (
     to_ass,
     to_srt,
     to_title_ass,
+    _replace_with_retry,
     atomic_write_text,
     finite_float,
     local_input_args,
@@ -633,7 +634,8 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
                     "fps": False, "gblur": False, "highpass": False,
                     "hue": False, "setpts": False, "setsar": False,
                     "sine": False, "unsharp": False, "volume": False,
-                    "tpad": False, "color": False}
+                    "tpad": False, "color": False,
+                    "filter_complex": False}
     ffmpeg_ok = bool(checks["ffmpeg"]) and not any(
         m.startswith("ffmpeg") for m in missing)
     if ffmpeg_ok:
@@ -827,7 +829,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     print(f"Project created at {root.resolve()}")
     print(f"Next: cd {args.directory}, put your video in input/, "
           "then ask Claude Code / Codex Desktop to edit it,")
-    print(f"or run: reelforge probe {args.directory}/input/source.mp4")
+    print("or run: reelforge probe input/source.mp4")
     return 0
 
 
@@ -2091,7 +2093,7 @@ def cmd_approval(args: argparse.Namespace) -> int:
                     "approval frame path exists and is not a regular "
                     f"file: {frame_path}")
         for position in range(len(segments)):
-            os.replace(staging / f"cut-{position:03d}.jpg",
+            _replace_with_retry(staging / f"cut-{position:03d}.jpg",
                        frame_dir / f"cut-{position:03d}.jpg")
         # Only names a previous approval run could have generated
         # (canonical cut-NNN.jpg, NNN < the 512-frame cap): an open

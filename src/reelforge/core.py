@@ -19,6 +19,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -2201,6 +2202,34 @@ def slugify(value: str) -> str:
     slug = slug[:64].rstrip("-")
     return slug or "video-project"
 
+def _replace_with_retry(src: str | Path, dst: str | Path) -> None:
+    """os.replace that survives a transient Windows file lock.
+
+    On Windows a just-rendered target held open by an antivirus
+    scan, the search indexer or a preview pane makes os.replace
+    raise PermissionError; without a retry the finished render
+    was discarded as if the render itself had failed. Retry only
+    that case (win32 + PermissionError) with backoff 0.1s -> 2s;
+    anything else, and a lock that outlasts the retries, raises
+    at once / with a clear message naming the locked file.
+    """
+    delay = 0.1
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as error:
+            if sys.platform != "win32":
+                raise
+            if delay > 2.0:
+                raise PermissionError(
+                    f"could not replace {dst}: the file is locked "
+                    "(open in a player/preview, antivirus or indexer "
+                    "scan); close whatever holds it and re-run -- "
+                    "the previous file was left untouched") from error
+            time.sleep(delay)
+            delay *= 2
+
 
 def atomic_write_text(content: str, path: str | Path) -> Path:
     """Encode first, write to a sibling temp, os.replace: a surrogate or
@@ -2280,7 +2309,7 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
             os.chmod(tmp, mode)
         except OSError:
             pass  # Windows ACLs: mode bits are best-effort there
-        os.replace(tmp, target)
+        _replace_with_retry(tmp, target)
         try:  # make the rename itself durable (POSIX; no-op on Windows)
             dir_fd = os.open(str(target.parent), os.O_RDONLY)
             try:

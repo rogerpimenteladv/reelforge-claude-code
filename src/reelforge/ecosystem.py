@@ -72,14 +72,24 @@ def catalog(mode: int | None = None) -> list[dict]:
              "install_windows": (
                  f"git clone --no-checkout https://github.com/{r}.git; "
                  "if ($LASTEXITCODE -ne 0) { throw 'clone failed' }; "
-                 f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null checkout {pin}; "
+                 f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}}; "
+                 "if ($LASTEXITCODE -ne 0) { throw 'pin verify failed' }; "
+                 f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"-c filter.lfs.smudge= -c filter.lfs.process= "
+                 f"checkout {pin}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'checkout failed' }; "
                  f"git -C {r.split('/')[1]} rev-parse HEAD"),
              "install_posix": (f"git clone --no-checkout https://github.com/{r}.git && "
-                         f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null checkout {pin} && "
+                         f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}} && "
+                         f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                         f"-c filter.lfs.smudge= -c filter.lfs.process= "
+                         f"checkout {pin} && "
                          f"git -C {r.split('/')[1]} rev-parse HEAD"),
              "install": (f"git clone --no-checkout https://github.com/{r}.git && "
-                         f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null checkout {pin} && "
+                         f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}} && "
+                         f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                         f"-c filter.lfs.smudge= -c filter.lfs.process= "
+                         f"checkout {pin} && "
                          f"git -C {r.split('/')[1]} rev-parse HEAD"),
              "install_note": ("STOP on any error: if the clone "
                               "fails (e.g. the folder already exists), "

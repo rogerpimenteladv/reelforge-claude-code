@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .core import (MAX_TIMELINE_SECONDS, PRESETS, Segment,
+                   _replace_with_retry,
                    check_command_length,
                    cleanup_filter_scripts,
                    filter_complex_args, finite_float, local_input_args,
@@ -1110,7 +1111,7 @@ def atomic_media_output(output: str | Path, verify=None):
                 os.chmod(tmp, target.stat().st_mode & 0o777)
         except OSError:
             pass  # Windows ACLs: best-effort
-        os.replace(tmp, target)
+        _replace_with_retry(tmp, target)
     except BaseException:
         if _private_intact():
             try:

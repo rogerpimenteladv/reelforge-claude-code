@@ -1,5 +1,40 @@
 # Changelog
 
+## 6.4.54
+
+- Audit loop, 9-front round (CI green 15/15, run #93, commit
+  f5fdd8b, before the round; real-render front blocked by the
+  subagent execution-risk lock, user-journey front ran render +
+  cinema from the PyPI package; publication checked via
+  CI/journey). Code/security: approval sheet CSP now allows its
+  own relative frames (`img-src data: file:`); `os.replace`
+  gains a Windows-lock retry (backoff 0.1s -> 2s, clear error
+  after) shared by atomic text writes, media outputs and
+  approval frame promotion, so a transient antivirus/indexer
+  lock no longer discards a finished render; ecosystem joined
+  install forms (`install_windows`/`install_posix`/`install`)
+  verify the pinned commit (`rev-parse <pin>^{commit}`) before
+  checkout and disable LFS smudge/process, matching
+  `install_commands`; voice consent manifests must carry a
+  parseable, non-future `issued_at` (1-day clock-skew tolerance)
+  and an `expires_at` at most 366 days after issue; doctor
+  capabilities always include `filter_complex`; scene preview
+  HTML carries a Content-Security-Policy; installer secret
+  redaction (install.sh/install.ps1/Setup-ReelForge.ps1) also
+  masks tokens in URL paths, schemeless `user:pass@host` and
+  `Bearer`/`Basic` credentials; `reelforge init` prints
+  `reelforge probe input/source.mp4` (valid after the `cd` it
+  instructs). Plugin/dashboard/docs: caption-qa skill
+  pre-approves `reelforge probe` as its scope note promised;
+  dashboard builder emits one `--edl` for `broll plan` and
+  passes `--captions work/captions.ass` to QA so the caption
+  size is measured in the generated ASS (Self-check card
+  updated); README EN/PT enumerate the real 9 MCP tools
+  (prompts search, scenes search/show, styles, benchmark,
+  cinema templates, cinema plan, ecosystem catalog, stats);
+  README.pt-BR render-example note translated. Guards
+  tests/test_audit_6454.py; 1568 tests.
+
 ## 6.4.53
 
 - Audit loop, 9-front round (dashboard/docs clean beyond bump;

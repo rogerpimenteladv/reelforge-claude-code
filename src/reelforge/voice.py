@@ -295,7 +295,31 @@ def validate_consent_manifest(manifest: object, *, sample: str | Path,
         raise ValueError(
             "consent manifest expires_at is missing/invalid; "
             "regenerate it with `reelforge voice consent`") from None
-    if _expiry <= datetime.datetime.now(datetime.timezone.utc):
+    _issued_raw = manifest.get("issued_at")
+    try:
+        _issued = datetime.datetime.fromisoformat(str(_issued_raw))
+        if _issued.tzinfo is None:
+            _issued = _issued.replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        raise ValueError(
+            "consent manifest issued_at is missing/invalid; "
+            "regenerate it with `reelforge voice consent`") from None
+    _now = datetime.datetime.now(datetime.timezone.utc)
+    # A future-dated issue (beyond a day of clock skew) or an
+    # expiry more than 366 days after issue is a hand-edited
+    # manifest stretching consent past the recorded window:
+    # consent is issued for at most a year, never forever.
+    if _issued > _now + datetime.timedelta(days=1):
+        raise ValueError(
+            "consent manifest issued_at is in the future "
+            f"({_issued_raw}); record fresh consent with "
+            "`reelforge voice consent`")
+    if _expiry > _issued + datetime.timedelta(days=366):
+        raise ValueError(
+            "consent manifest expires_at is more than 366 days "
+            "after issued_at; consent covers at most a year -- "
+            "record fresh consent with `reelforge voice consent`")
+    if _expiry <= _now:
         raise ValueError(
             "consent manifest expired at "
             f"{_expires}; record fresh consent with "

@@ -107,7 +107,7 @@ $__reelforgeInstaller = {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
-                    $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
+                    $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')
                     Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                     if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
                         Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
@@ -136,7 +136,7 @@ $__reelforgeInstaller = {
             $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
             if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
                 Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-                foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***')) -ForegroundColor Yellow }
+                foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')) -ForegroundColor Yellow }
                 Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
             } else { $cfg = @() }
         } catch { $cfg = @() } finally { $ErrorActionPreference = $prev }
@@ -620,11 +620,11 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.53"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.54"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
-        Write-Host "Pinned 6.4.53 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
+        Write-Host "Pinned 6.4.54 not on the index yet; trying latest [transcribe]..." -ForegroundColor Yellow
         $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
         if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
     }
@@ -644,9 +644,9 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.53"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.54"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
-            Write-Host "Pinned 6.4.53 not on the index yet; trying latest core package..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.54 not on the index yet; trying latest core package..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code"
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -801,11 +801,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.53") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.53 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.53; rerun the installer once 6.4.53 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.54") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.54 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.54; rerun the installer once 6.4.54 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.53)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.54)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

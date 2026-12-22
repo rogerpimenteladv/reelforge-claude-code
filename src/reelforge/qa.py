@@ -307,7 +307,7 @@ def approval_sheet_html(edl: dict[str, Any], frames: list[str],
             f"{segment['start']:.1f}s–{segment['end']:.1f}s · timeline "
             f"{segment['timeline_start']:.1f}s</figcaption></figure>")
     return f"""<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>{html.escape(title)}</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: file:; style-src 'unsafe-inline'"><title>{html.escape(title)}</title>
 <style>body{{background:#05070d;color:#eef2ff;font-family:Arial,sans-serif;margin:32px}}
 h1 b{{color:#ffd700}}.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}}
 figure{{margin:0;background:#0b1020;border:1px solid #233;border-radius:14px;padding:10px}}

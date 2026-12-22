@@ -194,6 +194,7 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
     duration = float(scene["duration"])
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>{title} — ReelForge scene preview</title>
 <style>html,body{{margin:0;height:100%;background:#05070d;overflow:hidden}}
 #hud{{position:fixed;inset:auto 0 5% 0;text-align:center;color:#fff;

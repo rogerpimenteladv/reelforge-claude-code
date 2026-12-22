@@ -18,7 +18,8 @@ class Audit6430Dashboard(unittest.TestCase):
 
     def test_pause_lists_broll_and_caption_truth(self):
         self.assertIn("work/broll.json", HTML)
-        self.assertIn("não lê o ASS", HTML)
+        self.assertIn("o approval não lê o ASS", HTML)
+        self.assertIn("--captions work/captions.ass", HTML)
 
     def test_prompt_warnings_and_tracking_extra(self):
         self.assertIn('reelforge-claude-code[tracking]', HTML)

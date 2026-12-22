@@ -548,7 +548,7 @@ function Show-CustomPipIndexWarning {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
-                $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***')
+                $shown = ($value -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                 if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
                     Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
@@ -574,7 +574,7 @@ function Show-PipConfigFileWarning($pythonExe) {
         $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
         if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
             Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-            foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***')) -ForegroundColor Yellow }
+            foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')) -ForegroundColor Yellow }
             Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
         }
     } catch { } finally { $ErrorActionPreference = $prev }
