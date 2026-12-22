@@ -32,6 +32,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      # actions: read only for the CI gate below (query the CI
+      # run of this exact commit). Still no id-token here.
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,6 +84,45 @@ jobs:
         run: |
           printf '::error::workflow_dispatch publish is only allowed from main (got %s).\n' "$GITHUB_REF_VALUE"
           exit 1
+      # CI gate: never publish a commit whose CI has not closed
+      # green. A release can be created while CI is still queued
+      # or red; without this check the version reached PyPI
+      # before (or without) a green CI for the same SHA.
+      - name: Refuse to publish without green CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          out = subprocess.run(
+              ["gh", "api",
+               f"repos/{os.environ['GH_REPO']}/actions/workflows/"
+               f"ci.yml/runs?head_sha={os.environ['HEAD_SHA']}"
+               "&per_page=20"],
+              capture_output=True, text=True, check=True)
+          runs = json.loads(out.stdout).get("workflow_runs", [])
+          green = [r for r in runs
+                   if r.get("status") == "completed"
+                   and r.get("conclusion") == "success"]
+          if not green:
+              states = ", ".join(
+                  f"#{r.get('run_number')} "
+                  f"{r.get('status')}/{r.get('conclusion')}"
+                  for r in runs) or "no CI run at all"
+              sys.exit(
+                  "::error::CI is not green for commit "
+                  f"{os.environ['HEAD_SHA']} ({states}); refusing "
+                  "to publish. Wait for CI to close green on "
+                  "this exact commit, then re-run the release.")
+          print(f"CI gate: run #{green[0]['run_number']} is "
+                f"green for {os.environ['HEAD_SHA']}.")
+          PY
       - name: Build sdist and wheel
         run: |
           python -m pip install --upgrade "build==1.6.1" "twine==7.0.0"
