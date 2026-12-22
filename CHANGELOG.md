@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.4.58
+
+- Audit loop CI repair: CI #97 for 6.4.57 passed Windows/Ubuntu
+  but failed the 3 macOS test jobs -- the install.sh secret
+  redaction chain used BRE alternation (\|), which BSD sed on
+  macOS does not support, so token/password/secret/client_secret
+  and x-api-key values leaked unmasked there (Bearer/Basic still
+  masked). The chain is now one sed command per keyword, portable
+  across GNU and BSD sed, with a guard test asserting no \|
+  alternation returns. 1603 tests.
+
 ## 6.4.57
 
 - Audit loop CI repair: CI #96 for 6.4.56 failed 6 tests on every

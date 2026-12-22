@@ -108,6 +108,11 @@ class InstallerTests(unittest.TestCase):
         self.assertLess(text.index("[Bb]earer"),
                         text.index("[Aa]uthorization"))
         self.assertIn("[Pp]assword", text)
+        # BSD sed (macOS) BRE has no \| alternation: the chain
+        # must stay one command per keyword or secrets leak there.
+        import re as _re
+        for _chain in _re.findall(r"sed '([^']*uthorization[^']*)'", text):
+            self.assertNotIn(r"\|", _chain)
         self.assertIn("tr -d", text)
 
     def test_bearer_redacted_before_authorization_ps(self):
