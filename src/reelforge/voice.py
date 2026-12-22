@@ -81,19 +81,19 @@ PROVIDERS = {
     "xtts": {
         "kind": "local",
         "name": "Coqui XTTS v2",
-        "install": "pip install 'TTS>=0.22,<0.23'",
+        "install": "pip install 'TTS>=0.22,<0.23'  # third-party code: review before running; pin the exact version you audited",
         "notes": "Zero-shot cloning from ~6s of clean speech; check model license for commercial use.",
     },
     "f5": {
         "kind": "local",
         "name": "F5-TTS",
-        "install": "pip install 'f5-tts>=1.0,<2'",
+        "install": "pip install 'f5-tts>=1.0,<2'  # third-party code: review before running; pin the exact version you audited",
         "notes": "Flow-matching TTS with reference-audio cloning; strong PT-BR community models. WARNING: the F5TTS_v1_Base weights are CC-BY-NC-4.0 (non-commercial) — do not use them for commercial work.",
     },
     "openvoice": {
         "kind": "local",
         "name": "OpenVoice",
-        "install": "install from the upstream OpenVoice repo (the PyPI name is not verified as the same project)",
+        "install": "install from the upstream OpenVoice repo at a reviewed release tag/commit you pin yourself (the PyPI name is not verified as the same project; never track a moving branch)",
         "notes": "Tone-color conversion on top of a base TTS voice.",
     },
     "elevenlabs": {
@@ -683,7 +683,9 @@ def segment_script(text: str, *, max_chars: int = 240) -> list[dict[str, Any]]:
 def provider_plan(provider: str, *, sample: str | Path, script: str,
                   output: str | Path = "output/voice.wav",
                   language: str = "pt",
-                  commercial: bool = False) -> dict[str, Any]:
+                  commercial: bool = False,
+                  consent_manifest: dict | None = None,
+                  purpose: str | None = None) -> dict[str, Any]:
     """Exact commands/payloads to synthesize ``script`` in the cloned voice."""
     if not isinstance(provider, str) or provider not in PROVIDERS:
         raise ValueError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
@@ -699,6 +701,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     _require_encodable(output, "voice output")
     if isinstance(script, str):
         _require_encodable(script, "voice script")
+    # Local-path validation BEFORE any stat: a UNC output/sample
+    # must refuse on the string, never touch SMB via exists().
+    from .core import validate_local_path as _vlp_early
+    if sample.strip():
+        _vlp_early(sample, label="voice sample")
+    _vlp_early(output, label="voice output")
     from .core import symlinked_components
     if symlinked_components(output):
         # The join runs ffmpeg -y on this path: following a link
@@ -781,6 +789,18 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
             f"provider {provider!r} does not take a language "
             f"option (only xtts does); drop --language {language} "
             "or choose xtts")
+    # Consent is enforced here too, not only in the CLI: a library
+    # caller passing a manifest gets it fully validated (speaker/
+    # purpose/provider/cloud/commercial/hash/expiry); without one
+    # the plan is marked consent_verified False and the CLI still
+    # refuses to generate it at all.
+    consent_verified = False
+    if consent_manifest is not None:
+        validate_consent_manifest(
+            consent_manifest, sample=sample,
+            commercial=commercial, provider=provider,
+            purpose=purpose)
+        consent_verified = True
     info = PROVIDERS[provider]
     chunks = segment_script(script)
     # ElevenLabs default response is MP3: pin the format and name
@@ -882,6 +902,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
             f"reference sample not found yet: {strip_c0(sample)}; the commands "
             "below will fail until it exists"]),
         "requires_consent_manifest": True,
+        "consent_verified": consent_verified,
     }
     if commercial and provider == "f5":
         plan["warnings"].append(

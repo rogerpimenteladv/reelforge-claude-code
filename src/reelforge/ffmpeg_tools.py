@@ -27,7 +27,7 @@ from .core import (MAX_TIMELINE_SECONDS, PRESETS, Segment,
                    cleanup_filter_scripts,
                    filter_complex_args, finite_float, local_input_args,
                    materialize_filter_scripts, require_distinct_output,
-                   validate_local_path,
+                   strip_c0, validate_local_path,
                    validate_output_extension, validate_windows_output_path)
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
@@ -163,7 +163,11 @@ def _stderr_tail(value: object, *, limit: int = 2000) -> str:
         text = value
     else:
         text = ""
-    text = text.strip()
+    # FFmpeg stderr echoes file metadata/paths: strip C0/ESC so a
+    # crafted file cannot smuggle terminal escapes into logs via
+    # the RuntimeError this tail is interpolated into. (core does
+    # not import this module, so the top-level import is acyclic.)
+    text = strip_c0(text).strip()
     return text[-limit:] if len(text) > limit else text
 
 
@@ -180,13 +184,16 @@ def _run_ffprobe_capped(argv: list[str], *, path: object,
     included: it is drained concurrently so a chatty ffprobe
     cannot deadlock on a full pipe either).
     """
+    # A crafted filename must not smuggle terminal escapes into
+    # the RuntimeErrors below either (see _stderr_tail).
+    safe_path = strip_c0(str(path))
     try:
         proc = subprocess.Popen(
             argv, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as error:
         raise RuntimeError(
-            f"ffprobe could not run for {path}: {error}") from error
+            f"ffprobe could not run for {safe_path}: {error}") from error
     buffers: dict[str, bytearray] = {"stdout": bytearray(),
                                      "stderr": bytearray()}
     overflow: list[str] = []
@@ -238,17 +245,17 @@ def _run_ffprobe_capped(argv: list[str], *, path: object,
             pass
     if overflow:
         raise RuntimeError(
-            f"ffprobe {overflow[0]} for {path} exceeds the "
+            f"ffprobe {overflow[0]} for {safe_path} exceeds the "
             f"{cap}-byte cap; refusing to buffer it")
     if timed_out:
         tail = _stderr_tail(bytes(buffers["stderr"]))
         raise RuntimeError(
-            f"ffprobe timed out after {timeout:g}s for {path}"
+            f"ffprobe timed out after {timeout:g}s for {safe_path}"
             + (f": {tail}" if tail else ""))
     if proc.returncode != 0:
         tail = _stderr_tail(bytes(buffers["stderr"]))
         raise RuntimeError(
-            f"ffprobe failed for {path} (exit {proc.returncode})"
+            f"ffprobe failed for {safe_path} (exit {proc.returncode})"
             + (f": {tail}" if tail else ""))
     return bytes(buffers["stdout"]).decode("utf-8", errors="replace")
 
@@ -274,11 +281,11 @@ def probe(path: str | Path) -> dict[str, Any]:
     try:
         data = json.loads(stdout_text)
     except (json.JSONDecodeError, RecursionError) as error:
-        raise RuntimeError(f"ffprobe returned invalid JSON for {path}: {error}") from error
+        raise RuntimeError(f"ffprobe returned invalid JSON for {strip_c0(str(path))}: {error}") from error
     # Cover art in an MP3/M4A is a "video" stream with attached_pic=1:
     # it must never make an audio file pass as a video source.
     if not isinstance(data, dict):
-        raise RuntimeError(f"ffprobe returned non-object JSON for {path}")
+        raise RuntimeError(f"ffprobe returned non-object JSON for {strip_c0(str(path))}")
     streams = data.get("streams") or []
     if not isinstance(streams, list):
         streams = []

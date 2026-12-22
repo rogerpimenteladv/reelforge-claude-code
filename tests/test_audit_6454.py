@@ -151,7 +151,7 @@ class InstallerRedactionTests(unittest.TestCase):
                      "POSIX shell semantics (install.sh is macOS-only)")
     def test_sed_redacts_four_secret_formats(self):
         exprs = re.findall(r"sed '(s#://[^']*)'", read("install.sh"))
-        self.assertEqual(len(exprs), 5)
+        self.assertEqual(len(exprs), 7)
         cases = {
             "https://host/tok_x/simple": "https://host/***/simple",
             "user:pass@host/path": "***@host/path",
@@ -169,7 +169,7 @@ class InstallerRedactionTests(unittest.TestCase):
     def test_powershell_redaction_patterns_present(self):
         for rel in ("install.ps1", "scripts/windows/Setup-ReelForge.ps1"):
             text = read(rel)
-            for pattern in (r"'\b(Bearer|Basic)\s+\S+', '$1 ***'",
+            for pattern in (r"'(?i)\b(Bearer|Basic)\s+\S+', '$1 ***'",
                             r"'([^:/])/tok[^\s/]*', '$1/***'",
                             r"'([^:/])/[^\s/]{16,}', '$1/***'",
                             r"'[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', "
@@ -177,7 +177,7 @@ class InstallerRedactionTests(unittest.TestCase):
                 # install.ps1 carries a third chain for the
                 # pip-config hint summary (6.4.55).
                 self.assertEqual(text.count(pattern),
-                                 3 if rel == "install.ps1" else 2,
+                                 5 if rel == "install.ps1" else 3,
                                  (rel, pattern))
 
 
@@ -225,9 +225,9 @@ class SurfaceTests(unittest.TestCase):
                     "docs/index.html", ".claude/commands/doctor.md",
                     ".claude/commands/tracking.md"):
             text = read(rel)
-            self.assertIn("6.4.59", text, rel)
+            self.assertIn("6.4.60", text, rel)
             self.assertNotIn("6.4.53", text, rel)
-        self.assertIn("dashboard v82", read("docs/index.html"))
+        self.assertIn("dashboard v83", read("docs/index.html"))
 
 
 if __name__ == "__main__":

@@ -199,6 +199,10 @@ function Get-PythonInfo($exe) {
     foreach ($candidate in $candidates) {
         if (-not $candidate -or $seen.ContainsKey($candidate.ToLower())) { continue }
         $seen[$candidate.ToLower()] = $true
+        if ($candidate -match '\\Microsoft\\WindowsApps\\') {
+            Write-Host "Skipping Microsoft Store Python stub ($candidate) without executing it: install Python 3.12 via winget or python.org for a permanent install." -ForegroundColor Yellow
+            continue
+        }
         if (-not (Test-PythonExe $candidate @())) { continue }
         $info = Get-PythonInfo $candidate
         if (-not $info) { continue }
@@ -225,6 +229,19 @@ function Get-PythonInfo($exe) {
 }
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
+}
+function Invoke-PipRedacted($pipArgs) {
+    # Capture pip output and print it redacted (index URLs can carry
+    # credentials); return the exit code for the caller to assert.
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $lines = @(& ".venv\Scripts\python.exe" @pipArgs 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    } catch { $lines = @("$($_.Exception.Message)"); $code = 1 }
+    finally { $ErrorActionPreference = $prev }
+    foreach ($line in $lines) { Write-Host ($line -replace '[\x00-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)\b(token|password|secret|client[_-]secret)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') }
+    return $code
 }
 function Remove-BrokenVenv {
     # PS 5.1 Remove-Item -Recurse -Force follows junctions/symlinks
@@ -374,7 +391,7 @@ function Clear-InstallerPipEnv {
     # `python -P`, so a module in the cwd cannot hijack
     # probes/pip/reelforge) and restored afterwards.
     $saved = @{}
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
         if (Test-Path "Env:$name") {
             $saved[$name] = (Get-Item "Env:$name").Value
             Remove-Item "Env:$name"
@@ -387,7 +404,7 @@ function Clear-InstallerPipEnv {
 }
 function Restore-InstallerPipEnv($saved) {
     if (-not $saved) { return }
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
         if ($null -eq $saved[$name]) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         } else {
@@ -544,11 +561,11 @@ function Show-CustomPipIndexWarning {
     # from (a private mirror, or a stale/dead one): warn with the
     # effective value -- credentials in the URL redacted -- but do not
     # block: a deliberate corporate mirror is legitimate.
-    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
+    foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
         if (Test-Path "Env:$name") {
             $value = (Get-Item "Env:$name").Value
             if ($value) {
-                $shown = ($value -replace '[\x00-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)\b(token|password|secret|client[_-]secret)(\s*[:=]\s*|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(\s*[:=]\s*)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')
+                $shown = ($value -replace '[\x00-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)\b(token|password|secret|client[_-]secret)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')
                 Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                 if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
                     Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
@@ -574,7 +591,7 @@ function Show-PipConfigFileWarning($pythonExe) {
         $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
         if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
             Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-            foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '[\x00-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)\b(token|password|secret|client[_-]secret)(\s*[:=]\s*|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(\s*[:=]\s*)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')) -ForegroundColor Yellow }
+            foreach ($line in $cfg) { Write-Host ("  " + (($line -replace '[\x00-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)\b(token|password|secret|client[_-]secret)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{16,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')) -ForegroundColor Yellow }
             Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
         }
     } catch { } finally { $ErrorActionPreference = $prev }
@@ -903,11 +920,10 @@ try {
     # the pip config FILE with the .venv interpreter itself.
     Show-PipConfigFileWarning ".venv\Scripts\python.exe"
     if ($null -ne $pipMajor -and $pipMajor -lt 23) {
-        & ".venv\Scripts\python.exe" -m pip install --no-input --upgrade pip
-        Assert-LastExit "pip upgrade"
+        $pipUpCode = Invoke-PipRedacted @("-m", "pip", "install", "--no-input", "--upgrade", "pip")
+        if ($pipUpCode -ne 0) { throw "pip upgrade failed (exit $pipUpCode); see the output above." }
     }
-    & ".venv\Scripts\python.exe" -m pip install --no-input -e ".[transcribe]"
-    $transcribeExit = $LASTEXITCODE
+    $transcribeExit = Invoke-PipRedacted @("-m", "pip", "install", "--no-input", "-e", ".[transcribe]")
     if ($transcribeExit -eq 0) {
         $prevEAP = $ErrorActionPreference
         try {
@@ -924,8 +940,8 @@ try {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra installs (Python 3.11-3.12)." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed in .venv; core package only."
-        & ".venv\Scripts\python.exe" -m pip install --no-input -e .
-        Assert-LastExit "pip install -e . (core fallback)"
+        $coreCode = Invoke-PipRedacted @("-m", "pip", "install", "--no-input", "-e", ".")
+        if ($coreCode -ne 0) { throw "pip install -e . (core fallback) failed (exit $coreCode); see the output above." }
     }
     # Verify the installed CLI version against this clone: a pip
     # config target/prefix/root can redirect the editable install

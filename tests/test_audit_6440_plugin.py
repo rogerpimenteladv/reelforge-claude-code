@@ -60,7 +60,7 @@ class TestCredentialRedaction(unittest.TestCase):
                      "POSIX shell semantics (install.sh is macOS-only)")
     def test_sh_masks_query_and_fragment(self):
         self.assertEqual(
-            SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 5)
+            SH.count(r"s#\([?#]\)[^[:space:]]*#\1***#g"), 7)
         out = subprocess.run(
             ["sed", "-e",
              r"s#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g",
@@ -74,7 +74,7 @@ class TestCredentialRedaction(unittest.TestCase):
 
     def test_ps_masks_query_and_fragment(self):
         # install.ps1 has a third chain (pip-config hint, 6.4.55).
-        for text, want in ((PS, 3), (SETUP, 2)):
+        for text, want in ((PS, 5), (SETUP, 3)):
             self.assertEqual(
                 text.count(r"-replace '([?#])\S*', '$1***'"), want)
             # The last-@ credential redaction from 6.4.39 stays.
@@ -122,7 +122,7 @@ class TestPythonCandidatesAndPipInput(unittest.TestCase):
             '"--upgrade")', PS)
 
     def test_setup_pip_no_input_all_three(self):
-        self.assertEqual(SETUP.count("pip install --no-input"), 3)
+        self.assertEqual(SETUP.count('"--no-input"'), 3)
         self.assertNotIn("pip install --upgrade pip", SETUP)
         self.assertNotIn('pip install -e ".[transcribe]"', SETUP)
         self.assertNotIn("pip install -e .\n", SETUP)

@@ -1,5 +1,29 @@
 # Changelog
 
+## 6.4.60
+
+- Audit loop, 9-front round (CI #100 green 15/15 and publication
+  consistent at 6.4.59 before the round; dashboard and real render
+  clean, 1080x1920/-13.93 LUFS/QA 7/7; journey install from PyPI
+  6.4.59 + doctor verified by the orchestrator). Fixed: Blender
+  external-reference validation now reads the referenced .mtl
+  (map_* traversal), refuses percent-encoded/scheme glTF URIs and
+  scans FBX for embedded absolute/UNC texture paths, refuses
+  linked models before any stat/read, bounded OBJ/glTF reads, and
+  generated Blender frames must be regular single-link files;
+  stat-through-link refusals for caption/overlay, b-roll base and
+  music, voice output validated before any stat, consent manifest
+  validated inside provider_plan (consent_verified), third-party
+  voice provider install warnings, hook refuses linked cwd;
+  ffprobe stderr control-stripped; installers warn+clear
+  PIP_REQUIREMENT/PIP_EDITABLE/PIP_CONFIG_SETTINGS/PIP_SRC,
+  redaction is case-insensitive with JSON and space forms
+  (sh + PowerShell), raw pip output is printed redacted, the
+  Microsoft Store stub is filtered before execution, Homebrew
+  artifact/pip-index vars warn-only; agent scope honesty
+  (qa/editor/voice-clone), doctor.md disclosure, VOICE.md
+  fragment. Guards tests/test_audit_6460.py; 1619 tests.
+
 ## 6.4.59
 
 - Audit loop CI repair: CI #99 for 6.4.58 fixed macOS (BSD sed

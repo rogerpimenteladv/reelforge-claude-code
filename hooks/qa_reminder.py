@@ -163,8 +163,30 @@ def _message(cwd: str) -> str:
     # (NTLM leak on Windows) before any refusal: never stat it.
     if cwd.replace("\\", "/").startswith("//"):
         cwd = ""
+    # A local cwd that IS a junction/symlink to UNC passes the
+    # string check above and isfile would still touch SMB: refuse
+    # any linked component (lstat only, never stat through it),
+    # and any linked cited path, before isfile.
+    def _linked(path: str) -> bool:
+        parts = path.replace("\\", "/").split("/")
+        cur = "/" if path.startswith("/") else ""
+        for part in parts:
+            if part in ("", "."):
+                continue
+            cur = cur + part if cur in ("", "/") else cur + "/" + part
+            try:
+                attrs = getattr(os.lstat(cur), "st_file_attributes", 0)
+            except OSError:
+                return False
+            if os.path.islink(cur) or attrs & 0x400:
+                return True
+        return False
     cited = ("input/source.mp4", "work/edl.json", "work/studio.json")
-    if all(os.path.isfile(os.path.join(cwd, path)) for path in cited):
+    if cwd and _linked(cwd):
+        cwd = ""
+    if all(not _linked(os.path.join(cwd, path))
+           and os.path.isfile(os.path.join(cwd, path))
+           for path in cited):
         return (
             "ReelForge: render detected. Before delivering, run "
             "`reelforge approval --source input/source.mp4 --edl work/edl.json "

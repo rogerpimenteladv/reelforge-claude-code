@@ -186,7 +186,7 @@ class PipEnvClearingTest(unittest.TestCase):
         text = read("scripts/windows/Setup-ReelForge.ps1")
         clear = text.index("$savedPipEnv = Clear-InstallerPipEnv")
         first_pip = text.index('".venv\\Scripts\\python.exe" -m pip --version')
-        last_pip = text.rindex("-m pip install")
+        last_pip = text.rindex("Invoke-PipRedacted @(")
         restore = text.index("Restore-InstallerPipEnv $savedPipEnv\n"
                              "    $savedPipEnv = $null")
         self.assertLess(clear, first_pip)

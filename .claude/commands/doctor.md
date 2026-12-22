@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.59): if they differ, say so plainly — commands may call
+version (6.4.60): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.59` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.60` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet the installer fails closed and
 installs nothing — it only falls back to the
@@ -73,7 +73,10 @@ the user site away from the persisted PATH), the pip
 constraint/binary variables `PIP_CONSTRAINT`,
 `PIP_BUILD_CONSTRAINT`, `PIP_REQUIRE_HASHES`, `PIP_ONLY_BINARY`,
 `PIP_NO_BINARY`, `PIP_PREFER_BINARY`, `PIP_NO_BUILD_ISOLATION`,
-`PIP_EXISTS_ACTION` and `PIP_NO_COMPILE`, and the interpreter
+`PIP_EXISTS_ACTION`, `PIP_NO_COMPILE`, `PIP_NO_INDEX`, `PIP_LOG`,
+`PIP_REQUIREMENT`, `PIP_EDITABLE`, `PIP_CONFIG_SETTINGS` and
+`PIP_SRC` (the last four would add arbitrary requirements/editables
+or build config to the pinned install), and the interpreter
 variables `PYTHONINSPECT` (which would hang probes in a REPL),
 `PYTHONVERBOSE`, `PYTHONPROFILEIMPORTTIME`, `PYTHONOPTIMIZE`,
 `PYTHONDEBUG`, `PYTHONHASHSEED`, `PYTHONIOENCODING`,
@@ -108,7 +111,7 @@ prompt is not a substitute for explaining this scope first.
   root, never an editable install inside the plugin cache);
   Mac: `sh '${CLAUDE_PLUGIN_ROOT}/install.sh'` (via `sh`, so it does
   not depend on the exec bit). Quote the substituted plugin-root
-  path in SINGLE quotes (same rule as `python_executable` above:
+  path in SINGLE quotes (same rule as `python_executable` below:
   double quotes would expand `$`/backticks in the path; escape an
   embedded single quote as `''` in PowerShell, `'\''` in POSIX
   sh, `\'` in fish). The pip package alone does not install
@@ -129,7 +132,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.59'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.60'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -137,7 +140,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.59 — if it differs, warn about the
+  matches this plugin's 6.4.60 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python

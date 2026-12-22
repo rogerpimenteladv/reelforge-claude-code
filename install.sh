@@ -46,10 +46,10 @@ unset _clean_path _old_ifs _p
 # PIP_FIND_LINKS / PIP_TRUSTED_HOST / PIP_PROXY are warn-only: a
 # deliberate corporate mirror/proxy is legitimate and may be the
 # only route to an index.
-for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR PIP_NO_INDEX PIP_LOG; do
+for pip_var in PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET PIP_PREFIX PIP_ROOT PYTHONNOUSERSITE PYTHONHOME PYTHONPATH PIP_INDEX_URL PIP_EXTRA_INDEX_URL PIP_CONFIG_FILE PIP_FIND_LINKS PIP_TRUSTED_HOST PIP_PROXY PIP_CERT PIP_CLIENT_CERT PIP_CONSTRAINT PIP_BUILD_CONSTRAINT PIP_REQUIRE_HASHES PIP_ONLY_BINARY PIP_NO_BINARY PIP_PREFER_BINARY PIP_NO_BUILD_ISOLATION PYTHONUSERBASE PYTHONINSPECT PYTHONVERBOSE PYTHONPROFILEIMPORTTIME PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 PIP_EXISTS_ACTION PIP_NO_COMPILE PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE PIP_CACHE_DIR PIP_NO_INDEX PIP_LOG PIP_REQUIREMENT PIP_EDITABLE PIP_CONFIG_SETTINGS PIP_SRC; do
   eval "pip_val=\${$pip_var:-}"
   if [ -n "$pip_val" ]; then
-    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Xx]-[Aa]pi-[Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Aa]pi[-_][Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    echo "WARNING: $pip_var is set in your environment: $(printf '%s' "$pip_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     case "$pip_var" in
       PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|PIP_CONFIG_FILE|PIP_FIND_LINKS|PIP_TRUSTED_HOST|PIP_PROXY|PIP_CERT|PIP_CLIENT_CERT|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|http_proxy|https_proxy|all_proxy|SSL_CERT_FILE|SSL_CERT_DIR|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|PIP_CACHE_DIR)
         echo "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." ;;
@@ -74,6 +74,7 @@ unset PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET \
   PYTHONOPTIMIZE PYTHONDEBUG PYTHONHASHSEED PYTHONIOENCODING \
   PYTHONUTF8 PYTHONMALLOC PYTHONWARNINGS PY_PYTHON PY_PYTHON3 \
   PIP_EXISTS_ACTION PIP_NO_COMPILE PIP_NO_INDEX PIP_LOG \
+  PIP_REQUIREMENT PIP_EDITABLE PIP_CONFIG_SETTINGS PIP_SRC \
   PYTHONPYCACHEPREFIX PYTHONDEVMODE PYTHONBREAKPOINT PYTHONLEGACYWINDOWSFSENCODING PYTHONLEGACYWINDOWSSTDIO PYTHONCOERCECLOCALE
 # Homebrew variables that redirect execution or downloads:
 # HOMEBREW_GIT_PATH / HOMEBREW_CURL_PATH / HOMEBREW_CURLRC choose
@@ -82,11 +83,11 @@ unset PIP_NO_DEPS PIP_REQUIRE_VIRTUALENV PIP_USER PIP_TARGET \
 # The mirror/remote variables are warn-only: a deliberate mirror
 # is legitimate and may be the only route to bottles/formulae.
 for brew_var in HOMEBREW_GIT_PATH HOMEBREW_CURL_PATH HOMEBREW_CURLRC \
-    HOMEBREW_API_DOMAIN HOMEBREW_BOTTLE_DOMAIN \
+    HOMEBREW_API_DOMAIN HOMEBREW_BOTTLE_DOMAIN HOMEBREW_ARTIFACT_DOMAIN HOMEBREW_PIP_INDEX_URL \
     HOMEBREW_BREW_GIT_REMOTE HOMEBREW_CORE_GIT_REMOTE; do
   eval "brew_val=\${$brew_var:-}"
   if [ -n "$brew_val" ]; then
-    echo "WARNING: $brew_var is set in your environment: $(printf '%s' "$brew_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Xx]-[Aa]pi-[Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Aa]pi[-_][Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    echo "WARNING: $brew_var is set in your environment: $(printf '%s' "$brew_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     case "$brew_var" in
       HOMEBREW_GIT_PATH|HOMEBREW_CURL_PATH|HOMEBREW_CURLRC)
         echo "It is cleared for this install only (your shell is unchanged), so brew runs its own git/curl." ;;
@@ -113,7 +114,7 @@ for git_var in GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS \
     LD_PRELOAD; do
   eval "git_val=\${$git_var:-}"
   if [ -n "$git_val" ]; then
-    echo "WARNING: $git_var is set in your environment: $(printf '%s' "$git_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Xx]-[Aa]pi-[Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Aa]pi[-_][Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+    echo "WARNING: $git_var is set in your environment: $(printf '%s' "$git_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
     echo "It is cleared for this install only (your shell is unchanged)."
   fi
 done
@@ -125,7 +126,7 @@ while [ "$_git_n" -lt 64 ]; do
   for _git_pair in "GIT_CONFIG_KEY_$_git_n" "GIT_CONFIG_VALUE_$_git_n"; do
     eval "_git_pair_val=\${$_git_pair:-}"
     if [ -n "$_git_pair_val" ]; then
-      echo "WARNING: $_git_pair is set in your environment: $(printf '%s' "$_git_pair_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Xx]-[Aa]pi-[Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Aa]pi[-_][Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
+      echo "WARNING: $_git_pair is set in your environment: $(printf '%s' "$_git_pair_val" | tr -d '\000-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g')"
       echo "It is cleared for this install only (your shell is unchanged)."
     fi
   done
@@ -502,7 +503,7 @@ show_pip_config() {
     && PIP_CONFIG_PROBE_OK=1 || PIP_CONFIG_PROBE_OK=0
   if [ -n "$PIP_CONFIG_LIST" ]; then
     echo "WARNING: pip config file settings are in effect for $PY:"
-    printf '%s\n' "$PIP_CONFIG_LIST" | tr -d '\000-\010\013-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([Bb]earer\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Bb]asic\)[[:space:]][^[:space:]]*#\1 ***#g;s#\([Tt]oken[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Tt]oken[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Pp]assword[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Cc]lient[_-][Ss]ecret[[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([Aa]uthorization[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Xx]-[Aa]pi-[Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([Aa]pi[-_][Kk]ey[[:space:]]*[:=][[:space:]]*\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
+    printf '%s\n' "$PIP_CONFIG_LIST" | tr -d '\000-\010\013-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
     echo "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun."
   fi
 }
@@ -524,9 +525,11 @@ if [ -z "$PIP_MAJOR" ]; then
 fi
 if [ "$PIP_MAJOR" -lt 23 ]; then
   echo "pip $PIP_MAJOR is older than 23 - upgrading it first..."
-  env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade $PIP_BREAK pip </dev/null 2>/dev/null \
-    || env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade pip </dev/null \
-    || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
+  if ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade $PIP_BREAK pip </dev/null 2>/dev/null; then
+    _pip_up_out="$(env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade pip </dev/null 2>&1)" && _pip_up_status=0 || _pip_up_status=$?
+    printf '%s\n' "$_pip_up_out" | tr -d '\000-\010\013-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
+    [ "$_pip_up_status" -eq 0 ] || { echo "ERROR: could not upgrade pip with $PY; fix pip (or install Python 3.12 via brew) and rerun."; exit 1; }
+  fi
 fi
 # Prefer the [transcribe] extra, but never abort the core install if it
 # cannot build/install on this Python (e.g. no faster-whisper wheel yet
@@ -541,7 +544,7 @@ pip_install() {
   # Capture output so the failure can be classified; echo it either
   # way so the original pip error is never swallowed.
   PIP_OUT="$(env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -m pip install --no-input --upgrade $PIP_BREAK "$1" </dev/null 2>&1)" && pip_status=0 || pip_status=$?
-  printf '%s\n' "$PIP_OUT"
+  printf '%s\n' "$PIP_OUT" | tr -d '\000-\010\013-\037\177' | sed 's#://[^[:space:]]*@\([^[:space:]/]*\)#://***@\1#g;s#\([bB][eE][aA][rR][eE][rR]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([bB][aA][sS][iI][cC]\)[[:space:]]\{1,\}[^[:space:]]*#\1 ***#g;s#\([tT][oO][kK][eE][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([tT][oO][kK][eE][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([pP][aA][sS][sS][wW][oO][rR][dD][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([cC][lL][iI][eE][nN][tT][_-][sS][eE][cC][rR][eE][tT][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([xX]-[aA][pP][iI]-[kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY]"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\)[^[:space:]]*#\1***#g;s#\([aA][pP][iI][-_][kK][eE][yY][[:space:]]\{1,\}\)[^[:space:]]*#\1***#g;s#\([^:/]\)/tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]*[_-]tok[^[:space:]/]*#\1/***#g;s#\([^:/]\)/[^[:space:]/]\{16,\}#\1/***#g;s#[^[:space:]:/][^[:space:]:]*:[^[:space:]@/][^[:space:]@]*@\([^[:space:]/]*\)#***@\1#g;s#\([?#]\)[^[:space:]]*#\1***#g'
   return $pip_status
 }
 pip_version_missing() {
@@ -562,17 +565,17 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.59"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.60"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
   # Fail closed: never silently install a different version than
   # the pinned one this installer was reviewed for. Opt in with
   # REELFORGE_ALLOW_LATEST=1 to accept latest instead.
   if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-    echo "Pinned 6.4.59 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
+    echo "Pinned 6.4.60 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
     if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
   else
-    echo "Pinned 6.4.59 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
+    echo "Pinned 6.4.60 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
   fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -591,19 +594,19 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.59'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.60'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.59"; then
+  if pip_install "reelforge-claude-code==6.4.60"; then
     :
   elif pip_version_missing; then
     if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-      echo "Pinned 6.4.59 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
+      echo "Pinned 6.4.60 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
       pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
     else
-      pip_fail_incomplete "reelforge-claude-code==6.4.59 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
+      pip_fail_incomplete "reelforge-claude-code==6.4.60 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
     fi
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.59"
+    pip_fail_incomplete "reelforge-claude-code==6.4.60"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -615,7 +618,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.59"
+PIN = "6.4.60"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -977,11 +980,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.59" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.59 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.59; rerun the installer once 6.4.59 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.60" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.60 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.60; rerun the installer once 6.4.60 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.59)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.60)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

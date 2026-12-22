@@ -956,6 +956,10 @@ def cmd_render(args: argparse.Namespace) -> int:
             (overlay, {".ass"}) for overlay in args.overlay_ass or []]:
         if extra:
             validate_local_path(extra, label="caption/overlay file")
+            if _symlinked_components(extra):
+                raise ValueError(
+                    "caption/overlay file is a symlink/junction, "
+                    f"not followed: {extra}; pass the real file")
             if not Path(extra).is_file():
                 raise ValueError(
                     f"caption/overlay file not found (or not a regular "
@@ -1485,6 +1489,10 @@ def cmd_broll(args: argparse.Namespace) -> int:
     # Dry-run may preview a command before the base exists; a real render
     # (or an existing base) is always probed and slot-checked.
     validate_local_path(args.base, label="b-roll base")
+    if _symlinked_components(args.base):
+        raise ValueError(
+            "b-roll base is a symlink/junction, not followed: "
+            f"{args.base}; pass the real file")
     base_info = probe(args.base) if (Path(args.base).exists()
                                      or not args.dry_run) else None
     if base_info is not None:
@@ -1607,7 +1615,8 @@ def cmd_voice(args: argparse.Namespace) -> int:
     plan = voice_mod.provider_plan(
         args.provider or "xtts", sample=args.sample, script=script,
         output=args.voice_output, language=args.language,
-        commercial=bool(getattr(args, "commercial", False)))
+        commercial=bool(getattr(args, "commercial", False)),
+        consent_manifest=_manifest, purpose=args.purpose)
     plan["consent_manifest"] = args.consent
     plan["consent_speaker"] = _manifest.get("speaker")
     for warning in plan.get("warnings", []):
@@ -1886,6 +1895,10 @@ def cmd_mix(args: argparse.Namespace) -> int:
                 f"sfx directory is not a directory: {args.sfx_dir}")
     if args.music:
         validate_local_path(args.music, label="music file")
+        if _symlinked_components(args.music):
+            raise ValueError(
+                "music file is a symlink/junction, not followed: "
+                f"{args.music}; pass the real file")
         if not Path(args.music).exists():
             raise ValueError(f"music file not found: {args.music}")
         if not Path(args.music).is_file():

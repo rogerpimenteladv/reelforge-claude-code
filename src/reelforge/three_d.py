@@ -197,50 +197,300 @@ def _validate_hdri_extension(hdri_path: str) -> None:
             f"{hdri_path!r}")
 
 
+class _ExternalRefError(ValueError):
+    """A checked external reference was refused (vs. unparseable)."""
+
+
+# MTL texture statements whose value is "[options] filename": the
+# filename is the LAST token (e.g. "map_Kd -s 1 1 1 -o 0 0 0 tex.png").
+_MTL_MAP_KEYS = frozenset({
+    "map_kd", "map_ka", "map_ks", "map_ke", "map_ns", "map_d",
+    "map_bump", "bump", "disp", "refl", "decal",
+})
+
+
+def _check_external_ref(uri: str) -> str | None:
+    """Validate one buffer/texture/material reference.
+
+    Returns the decoded relative path (forward slashes), or None
+    for an embedded ``data:`` URI. Percent-escapes are decoded
+    repeatedly (max 3 rounds, until stable) BEFORE checking, so
+    ``%2e%2e%2f``, ``..%5c`` and ``%68%74%74%70%3a//`` cannot
+    smuggle traversal or a scheme past the check. Any scheme
+    (``http:``, ``file:``, ``ftp:``...) other than a literal
+    ``data:`` is refused, as are absolute paths, ``//``/UNC
+    prefixes, drive letters (``C:``/``C:/``), any other colon
+    (Windows ADS), control chars, and a ``..`` component in ANY
+    position (including Windows trailing-dot/space spellings
+    like ``.. ``).
+    """
+    raw = uri.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        raw = raw[1:-1].strip()
+    if not raw:
+        return None
+    if len(raw) > 4096:
+        raise _ExternalRefError(
+            f"3d model references an external file outside "
+            f"its folder: {uri[:80]!r}... (reference too long); "
+            f"keep buffers/textures beside the model with "
+            f"relative paths")
+    if raw.lower().startswith("data:"):
+        return None
+    from urllib.parse import unquote
+    decoded = raw
+    for _ in range(3):
+        nxt = unquote(decoded)
+        if nxt == decoded:
+            break
+        decoded = nxt
+    normalized = decoded.replace("\\", "/")
+    bad = (
+        any(ord(char) < 32 or ord(char) == 127 for char in decoded)
+        # Absolute (/x, \x), protocol-relative/UNC (//, \\ after
+        # normalization) and rooted paths all start with "/".
+        or normalized.startswith("/")
+        # Any scheme, drive letter or ADS colon. (data: returned
+        # above; an ENCODED data: lands here and is refused.)
+        or ":" in normalized
+        or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", normalized)
+        or any(re.fullmatch(r"\.\.[\s.]*", part.strip())
+               for part in normalized.split("/"))
+    )
+    if bad:
+        raise _ExternalRefError(
+            f"3d model references an external file outside "
+            f"its folder: {uri!r}; keep buffers/textures "
+            f"beside the model with relative paths")
+    return normalized
+
+
+def _check_local_ref_file(base, normalized: str, uri: str):
+    """Refuse an EXISTING referenced file reached through a
+    symlink/junction or that is not a regular file (FIFO/device/
+    directory would block or divert Blender's read). A missing
+    reference is left for Blender to report. Returns the path."""
+    from pathlib import Path as _P
+    import stat as _stat
+    from .core import symlinked_components
+    candidate = _P(base) / normalized
+    if symlinked_components(str(candidate)):
+        raise _ExternalRefError(
+            f"3d model references a symlink/junction, not "
+            f"followed: {uri!r}; keep the real file beside "
+            f"the model")
+    try:
+        info = candidate.lstat()
+    except OSError:
+        return candidate
+    if not _stat.S_ISREG(info.st_mode):
+        raise _ExternalRefError(
+            f"3d model references a non-regular file: {uri!r}; "
+            f"keep buffers/textures beside the model as "
+            f"regular files")
+    return candidate
+
+
+def _obj_mtl_refs(text: str, *, allow_mtllib: bool):
+    """Yield (kind, value) for mtllib / texture-map statements."""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        parts = stripped.split(None, 1)
+        if len(parts) != 2:
+            continue
+        key, value = parts[0].lower(), parts[1].strip()
+        if allow_mtllib and key == "mtllib":
+            # mtllib may name several libraries, space-separated.
+            for token in value.split():
+                yield "mtllib", token
+        elif key in _MTL_MAP_KEYS or key.startswith("map_"):
+            tokens = value.split()
+            if tokens:
+                # Options (-s/-o/-t/-bm/-type ...) precede the
+                # filename, which is always the last token.
+                yield "map", tokens[-1]
+
+
+# FBX texture paths live in printable strings (binary node
+# properties or ASCII text), never in the float/array payload, so
+# scan extracted strings only: a raw byte scan for b"\\\\" would
+# false-positive on compressed/binary geometry. Conservative
+# patterns: drive-absolute, UNC/extended-length, /Users//home
+# absolutes, plus ../ traversal, drive-relative, ~/ and other
+# Unix roots when they name a texture file.
+_FBX_TEXTURE_EXT = rb"(?:png|jpe?g|tga|bmp|tiff?|exr|hdr|dds|psd)"
+# A separator may be doubled in ASCII FBX ("C:\\Users\\tex.png").
+_FBX_SEP = rb"(?:\\\\|[\\/])"
+_FBX_SEGMENT = rb"[A-Za-z0-9._~ -]{1,128}"
+# Bounded segment tail ending in a texture filename: an
+# unbounded "[^\\s]*?\\.png" tail backtracks quadratically on
+# a run of "../" with no texture extension.
+_FBX_TEXTURE_TAIL = (
+    rb"(?:" + _FBX_SEGMENT + _FBX_SEP + rb"){0,8}"
+    + _FBX_SEGMENT + rb"\." + _FBX_TEXTURE_EXT
+    + rb"(?![A-Za-z0-9])")
+_FBX_ABS_PATH_RE = re.compile(
+    # Drive-absolute needs plausible segments and a second
+    # separator (or a texture filename at the root): a bare
+    # "X:\\Y" occurs by chance in printable runs of binary
+    # geometry data and must not refuse a clean FBX.
+    rb"(?<![A-Za-z0-9])[A-Za-z]:" + _FBX_SEP
+    + rb"(?:" + _FBX_SEGMENT + _FBX_SEP + rb")+"
+    + _FBX_SEGMENT
+    + rb"|(?<![A-Za-z0-9])[A-Za-z]:" + _FBX_SEP
+    + _FBX_SEGMENT + rb"\." + _FBX_TEXTURE_EXT
+    + rb"(?![A-Za-z0-9])"
+    rb"|\\\\" + _FBX_SEGMENT + _FBX_SEP + _FBX_SEGMENT
+    + rb"|\\\\\?\\"
+    rb"|(?<![A-Za-z0-9_-])/(?:Users|home)/"
+    + _FBX_SEGMENT + rb"(?:/" + _FBX_SEGMENT + rb")*",
+    re.IGNORECASE)
+# Traversal / drive-relative / Unix-root / ~/ patterns only
+# matter when they name a texture file; gating them on a texture
+# extension in the string keeps a run of "../" (no extension)
+# from costing seconds of regex backtracking.
+_FBX_TEXTURE_PATH_RE = re.compile(
+    rb"(?<![A-Za-z0-9.])\.\.[\\/]" + _FBX_TEXTURE_TAIL
+    + rb"|(?<![A-Za-z0-9])[A-Za-z]:[A-Za-z0-9._~ -]+\."
+    + _FBX_TEXTURE_EXT + rb"(?![A-Za-z0-9])"
+    rb"|(?<![A-Za-z0-9_-])/(?:etc|private|tmp|var|opt|usr|root)"
+    rb"/" + _FBX_TEXTURE_TAIL
+    + rb"|(?<![A-Za-z0-9_-])~/" + _FBX_TEXTURE_TAIL,
+    re.IGNORECASE)
+_FBX_TEXTURE_EXTS = (b".png", b".jpg", b".jpeg", b".tga", b".bmp",
+                     b".tif", b".tiff", b".exr", b".hdr", b".dds",
+                     b".psd")
+
+
+def _fbx_embedded_absolute_path(data: bytes) -> bool:
+    runs = [match.group() for match in
+            re.finditer(rb"[\x20-\x7e]{4,}", data)]
+    # Some exporters store wide strings: scan UTF-16LE/BE runs too.
+    for pattern, encoding in ((rb"(?:[\x20-\x7e]\x00){4,}", "utf-16le"),
+                              (rb"(?:\x00[\x20-\x7e]){4,}", "utf-16be")):
+        for match in re.finditer(pattern, data):
+            runs.append(match.group().decode(encoding)
+                        .encode("ascii", errors="replace"))
+    for run in runs:
+        if _FBX_ABS_PATH_RE.search(run):
+            return True
+        lowered = run.lower()
+        if any(ext in lowered for ext in _FBX_TEXTURE_EXTS) \
+                and _FBX_TEXTURE_PATH_RE.search(run):
+            return True
+    return False
+
+
 def _validate_model_external_refs(model_path: str) -> None:
     """A .gltf/.obj can reference buffers/textures by URI: an
     absolute, scheme or ../ URI would make Blender read outside
-    the model folder (or contact the network) without consent."""
+    the model folder (or contact the network) without consent.
+    An .obj's local .mtl is read (bounded) and its texture maps
+    checked the same way. An .fbx embeds texture paths as
+    strings: the first 16MB are scanned (printable ASCII and
+    UTF-16 strings only) and absolute/UNC/traversal texture
+    paths refused. That FBX scan is a conservative heuristic,
+    not a full FBX parse: paths past 16MB, compressed or
+    obfuscated strings are not proven absent, and a clean scan
+    is not a guarantee the FBX references nothing external.
+    A missing model is allowed (script generation); Blender
+    reports it at import time."""
     if not model_path:
         return
+    # Refuse links BEFORE is_file()/any read: stat-ing or reading
+    # through a symlink/junction (incl. to UNC) is the escape.
+    from .core import symlinked_components
+    if symlinked_components(model_path):
+        raise ValueError(
+            f"3d model is a symlink/junction, not followed: "
+            f"{model_path}; pass the real file")
     from pathlib import Path as _P
+    import stat as _stat
     _p = _P(model_path)
-    if not _p.is_file():
-        return
-    _refs: list[str] = []
     try:
-        if model_path.lower().endswith(".gltf"):
+        _info = _p.lstat()
+    except OSError:
+        return
+    if not _stat.S_ISREG(_info.st_mode):
+        raise ValueError(
+            f"3d model is not a regular file: {model_path!r}; "
+            f"pass the real model file")
+    _lower = model_path.lower()
+    try:
+        if _lower.endswith(".gltf"):
             import json as _json
-            _doc = _json.loads(_p.read_bytes()[:16_000_000]
-                               .decode("utf-8"))
+            with _p.open("rb") as _handle:
+                _doc = _json.loads(
+                    _handle.read(16_000_000).decode("utf-8"))
+            if not isinstance(_doc, dict):
+                raise ValueError("glTF root is not an object")
             for _section in ("buffers", "images"):
                 for _item in _doc.get(_section, []) or []:
                     if isinstance(_item, dict) and _item.get("uri"):
-                        _refs.append(str(_item["uri"]))
-        elif model_path.lower().endswith(".obj"):
-            for _line in _p.read_text(
-                    encoding="utf-8", errors="replace"
-                    )[:1_000_000].splitlines():
-                _parts = _line.strip().split(None, 1)
-                if len(_parts) == 2 and _parts[0] in (
-                        "mtllib", "map_Kd", "map_Ka", "map_Bump"):
-                    _refs.append(_parts[1].strip())
-    except (OSError, ValueError, UnicodeDecodeError):
+                        _uri = str(_item["uri"])
+                        _rel = _check_external_ref(_uri)
+                        if _rel is not None:
+                            _check_local_ref_file(
+                                _p.parent, _rel, _uri)
+        elif _lower.endswith(".obj"):
+            with _p.open(encoding="utf-8",
+                         errors="replace") as _handle:
+                _text = _handle.read(1_000_000)
+            for _kind, _value in _obj_mtl_refs(
+                    _text, allow_mtllib=True):
+                _rel = _check_external_ref(_value)
+                if _rel is None:
+                    continue
+                _candidate = _check_local_ref_file(
+                    _p.parent, _rel, _value)
+                if _kind != "mtllib":
+                    continue
+                # Simple relative .mtl that exists: read it
+                # (bounded) and check every texture map inside.
+                # Link/non-regular already refused above; an
+                # unreadable existing .mtl refuses here instead
+                # of letting Blender read it unchecked.
+                try:
+                    _exists = _candidate.lstat()
+                except OSError:
+                    continue
+                if not _stat.S_ISREG(_exists.st_mode):
+                    continue
+                try:
+                    with _candidate.open(
+                            encoding="utf-8",
+                            errors="replace") as _handle:
+                        _mtl_text = _handle.read(1_000_000)
+                except OSError as _error:
+                    raise _ExternalRefError(
+                        f"3d model material library could not "
+                        f"be checked: {_value!r} ({_error}); "
+                        f"keep a readable .mtl beside the model")
+                for _map_kind, _map_value in _obj_mtl_refs(
+                        _mtl_text, allow_mtllib=False):
+                    _map_rel = _check_external_ref(_map_value)
+                    if _map_rel is not None:
+                        _check_local_ref_file(
+                            _candidate.parent, _map_rel, _map_value)
+        elif _lower.endswith(".fbx"):
+            with _p.open("rb") as _handle:
+                _data = _handle.read(16_000_000)
+            if _fbx_embedded_absolute_path(_data):
+                raise _ExternalRefError(
+                    f"3d model references an external file "
+                    f"outside its folder: {model_path!r} embeds "
+                    f"an absolute/UNC texture path; re-export "
+                    f"the FBX with relative texture paths and "
+                    f"keep textures beside the model")
+    except _ExternalRefError:
+        raise
+    except (OSError, ValueError, UnicodeDecodeError,
+            RecursionError):
         raise ValueError(
             f"3d model external references could not be checked: "
             f"{model_path!r}; re-export the model and retry")
-    for _uri in _refs:
-        if _uri.startswith("data:"):
-            continue
-        _decoded = _uri.replace("\\", "/")
-        if ("://" in _decoded or _decoded.startswith("/")
-                or _decoded.startswith("../")
-                or "/../" in _decoded
-                or (len(_decoded) > 1 and _decoded[1] == ":")):
-            raise ValueError(
-                f"3d model references an external file outside "
-                f"its folder: {_uri!r}; keep buffers/textures "
-                f"beside the model with relative paths")
 
 def blender_script(title: str, *, model_path: str | None = "",
                    hdri_path: str | None = "",
@@ -257,16 +507,17 @@ def blender_script(title: str, *, model_path: str | None = "",
             from .core import validate_local_path
             validate_local_path(value, label=f"3d {label}")
     _validate_model_extension(model_path)
-    _validate_model_external_refs(model_path)
     _validate_hdri_extension(hdri_path)
     # Blender FOLLOWS links when importing: a linked model/hdri
-    # (incl. to UNC) must refuse here, not warn "not followed".
+    # (incl. to UNC) must refuse here, BEFORE the external-refs
+    # check stats/reads through the link, not warn "not followed".
     from .core import symlinked_components as _linked_asset
     for _label, _value in (("model", model_path), ("hdri", hdri_path)):
         if _value and _linked_asset(_value):
             raise ValueError(
                 f"3d {_label} is a symlink/junction, not followed: "
                 f"{_value}; pass the real file")
+    _validate_model_external_refs(model_path)
     for name, value, low, high in (("frames", frames, 2, 1_000_000),
                                    ("fps", fps, 1, 240),
                                    ("width", width, 16, 8192),
@@ -282,6 +533,7 @@ Photoreal tier: supply a real model (GLTF/FBX/OBJ), PBR textures and an
 HDRI for reflections. Without them you get the gold placeholder hero.
 """
 import bpy, math, os, sys
+import stat
 from mathutils import Vector
 
 TITLE = {title!r}
@@ -405,9 +657,15 @@ os.makedirs("output/3d", exist_ok=True)
 for _name in os.listdir("output/3d"):
     if _name.startswith("frame_") and _name.endswith(".png"):
         _frame = os.path.join("output/3d", _name)
-        _attrs = getattr(os.lstat(_frame), "st_file_attributes", 0)
+        _frame_stat = os.lstat(_frame)
+        _attrs = getattr(_frame_stat, "st_file_attributes", 0)
         if os.path.islink(_frame) or _attrs & 0x400:
             raise RuntimeError(_frame + " is a symlink/junction; refusing to render through it")
+        # A pre-existing FIFO/device/directory would block or
+        # divert the render write; a hardlink (st_nlink > 1)
+        # would overwrite another file sharing the inode.
+        if not stat.S_ISREG(_frame_stat.st_mode) or _frame_stat.st_nlink != 1:
+            raise RuntimeError(_frame + " is not a regular file with a single link (FIFO/device/directory/hardlink); refusing to render through it")
 scene.render.filepath = "output/3d/frame_"
 scene.render.image_settings.file_format = "PNG"
 if "--render" in sys.argv:

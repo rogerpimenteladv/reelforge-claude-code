@@ -304,7 +304,7 @@ class TestDoctorTrackingDisclosures(unittest.TestCase):
         self.assertIn("'<python_executable>' -P -m pip install", doctor)
         self.assertIn("backtick in the path expands", doctor)
         self.assertIn("allowed-tools", doctor)
-        self.assertIn("6.4.59", doctor)
+        self.assertIn("6.4.60", doctor)
 
     def test_tracking(self):
         tracking = flat(read(".claude/commands/tracking.md"))
@@ -312,7 +312,7 @@ class TestDoctorTrackingDisclosures(unittest.TestCase):
         self.assertIn("'<python_executable>' -P -m pip install", tracking)
         self.assertIn("backtick in the path expands", tracking)
         self.assertIn("allowed-tools", tracking)
-        self.assertIn("6.4.59", tracking)
+        self.assertIn("6.4.60", tracking)
 
     def test_install_ps1_mcp_paste_in_powershell(self):
         ps = read("install.ps1")
@@ -355,7 +355,7 @@ class TestAsciiAndPins(unittest.TestCase):
         for rel in ("install.sh", "install.ps1",
                     ".claude/commands/doctor.md",
                     ".claude/commands/tracking.md"):
-            self.assertIn("6.4.59", read(rel), rel)
+            self.assertIn("6.4.60", read(rel), rel)
 
 
 if __name__ == "__main__":

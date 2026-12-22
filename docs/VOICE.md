@@ -21,7 +21,8 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
    that provider, and a cloud provider (ElevenLabs) additionally
    requires consent recorded with `--allow-cloud` — the script text
    leaves the machine, so local-only consent never authorizes it.
-   per chunk; ElevenLabs gives API payloads (key only in
+   Local providers give exact commands per chunk; ElevenLabs gives
+   API payloads (key only in
    `ELEVENLABS_API_KEY`, never in chat or Git).
 4. **Synthesize + join**, then mix under the edit and re-caption.
 5. **Label it.** Use the disclosure text from the consent manifest and the

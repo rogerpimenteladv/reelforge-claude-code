@@ -41,7 +41,7 @@ class SedRedactionGlobalTest(unittest.TestCase):
     def test_both_redactions_use_g_flag(self):
         sh = read("install.sh")
         exprs = re.findall(r"sed '(s#://[^']*)'", sh)
-        self.assertEqual(len(exprs), 5, exprs)
+        self.assertEqual(len(exprs), 7, exprs)
         for expr in exprs:
             self.assertTrue(expr.endswith("#g"), expr)
 

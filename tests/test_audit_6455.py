@@ -125,13 +125,13 @@ class InstallerTests(unittest.TestCase):
         for rel in ("install.sh", "install.ps1",
                     "scripts/windows/Setup-ReelForge.ps1"):
             text = read(rel)
-            self.assertIn("uthorization", text, rel)
-            self.assertIn("pi-[Kk]ey", text) if rel == "install.sh" \
+            self.assertIn("[aA][uU][tT][hH]", text, rel) if rel == "install.sh" else self.assertIn("authorization", text.lower(), rel)
+            self.assertIn("[aA][pP][iI]-[kK][eE][yY]", text) if rel == "install.sh" \
                 else self.assertIn("x-api-key", text.lower(), rel)
 
     def test_sh_header_redaction_behavior(self):
         sh = read("install.sh")
-        chain = re.search(r"sed '([^']*uthorization[^']*)'", sh)
+        chain = re.search(r"sed '([^']{200,})'", sh)
         self.assertIsNotNone(chain)
         out = subprocess.run(
             ["sed", chain.group(1)],
