@@ -562,17 +562,17 @@ pip_fail_incomplete() {
   exit 2
 }
 TRANSCRIBE_OK=""
-if pip_install "reelforge-claude-code[transcribe]==6.4.58"; then
+if pip_install "reelforge-claude-code[transcribe]==6.4.59"; then
   TRANSCRIBE_OK=1
 elif pip_version_missing; then
   # Fail closed: never silently install a different version than
   # the pinned one this installer was reviewed for. Opt in with
   # REELFORGE_ALLOW_LATEST=1 to accept latest instead.
   if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-    echo "Pinned 6.4.58 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
+    echo "Pinned 6.4.59 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..."
     if pip_install "reelforge-claude-code[transcribe]"; then TRANSCRIBE_OK=1; fi
   else
-    echo "Pinned 6.4.58 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
+    echo "Pinned 6.4.59 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)."
   fi
 fi
 if [ -n "$TRANSCRIBE_OK" ] && ! env -u PIP_NO_DEPS -u PIP_REQUIRE_VIRTUALENV -u PIP_USER -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PYTHONNOUSERSITE -u PYTHONHOME -u PYTHONPATH "$PY" -c "import faster_whisper" 2>/dev/null; then
@@ -591,19 +591,19 @@ if [ -z "$TRANSCRIBE_OK" ]; then
   else
     PY_SQ="'$(printf '%s' "$PY" | sed "s/'/'\\\\''/g")'"
   fi
-  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.58'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
+  echo "  $PY_SQ -P -m pip install 'reelforge-claude-code[transcribe]==6.4.59'  (with THIS install's interpreter, $PY, on Python 3.11-3.12; add --break-system-packages only for Homebrew Python, PEP 668; never assume a python3.12 on PATH is the interpreter reelforge runs on)"
   note_incomplete "Transcription extra ([transcribe]/faster-whisper) not installed; core package only."
-  if pip_install "reelforge-claude-code==6.4.58"; then
+  if pip_install "reelforge-claude-code==6.4.59"; then
     :
   elif pip_version_missing; then
     if [ "${REELFORGE_ALLOW_LATEST:-}" = "1" ]; then
-      echo "Pinned 6.4.58 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
+      echo "Pinned 6.4.59 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..."
       pip_install "reelforge-claude-code" || pip_fail_incomplete "reelforge-claude-code (latest)"
     else
-      pip_fail_incomplete "reelforge-claude-code==6.4.58 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
+      pip_fail_incomplete "reelforge-claude-code==6.4.59 (pinned version not on the index yet; set REELFORGE_ALLOW_LATEST=1 to accept latest)"
     fi
   else
-    pip_fail_incomplete "reelforge-claude-code==6.4.58"
+    pip_fail_incomplete "reelforge-claude-code==6.4.59"
   fi
 fi
 # pip may put the reelforge command in a scripts dir that is not on
@@ -615,7 +615,7 @@ fi
 # default scripts scheme does not report.
 SCRIPTS="$(env -u PYTHONHOME -u PYTHONPATH "$PY" -c '
 import os, site, subprocess, sysconfig
-PIN = "6.4.58"
+PIN = "6.4.59"
 cands = [sysconfig.get_path("scripts")]
 try:
     cands.append(sysconfig.get_path("scripts", "osx_framework_user"))
@@ -977,11 +977,11 @@ INSTALLED_VERSION="$(env -u PYTHONHOME -u PYTHONPATH "$EXPECTED" --version)" || 
   echo "Repair that Python/install and rerun the installer."
   exit 1
 }
-if [ "$INSTALLED_VERSION" != "6.4.58" ]; then
-  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.58 (CLI/plugin skew)."
-  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.58; rerun the installer once 6.4.58 is on PyPI so CLI and plugin match."
+if [ "$INSTALLED_VERSION" != "6.4.59" ]; then
+  echo "WARNING: reelforge --version reports $INSTALLED_VERSION, not the plugin pin 6.4.59 (CLI/plugin skew)."
+  note_incomplete "CLI version $INSTALLED_VERSION != plugin pin 6.4.59; rerun the installer once 6.4.59 is on PyPI so CLI and plugin match."
 else
-  echo "Verified: $EXPECTED (reelforge --version = 6.4.58)."
+  echo "Verified: $EXPECTED (reelforge --version = 6.4.59)."
 fi
 # Capture the doctor exit instead of dying on it (set -e): the plugin/MCP
 # instructions below and the INCOMPLETE summary must still print.

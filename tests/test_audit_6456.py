@@ -132,7 +132,14 @@ class InstallerTests(unittest.TestCase):
         inp = ("AUTHORIZATION: basic AAA111 token=BBB222 "
                "password: CCC333 client_secret=DDD444 "
                "Bearer EEE555 x-api-key: FFF666")
-        out = subprocess.run(cmd, shell=True, input=inp,
+        # install.sh only ever runs under sh; shell=True on Windows
+        # is cmd.exe, where the single-quoted sed script is passed
+        # literally and masking breaks (CI #99). Run through sh.
+        import shutil
+        sh = shutil.which("sh")
+        if sh is None:
+            self.skipTest("no sh available to run install.sh chain")
+        out = subprocess.run([sh, "-c", cmd], input=inp,
                              capture_output=True, text=True).stdout
         for secret in ("AAA111", "BBB222", "CCC333", "DDD444",
                        "EEE555", "FFF666"):

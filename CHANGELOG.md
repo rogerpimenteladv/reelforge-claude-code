@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.4.59
+
+- Audit loop CI repair: CI #99 for 6.4.58 fixed macOS (BSD sed
+  redaction now masks x-api-key there) but failed the 3 Windows
+  test jobs -- test_install_sh_redaction_actually_masks ran the
+  install.sh sed chain via shell=True, which is cmd.exe on
+  Windows, where the single-quoted script is passed literally
+  and masking breaks. install.sh only ever runs under sh, so
+  the test now runs the chain through sh (skipping if none).
+  2 macOS jobs in #99 never got a runner (capacity). 1603 tests.
+
 ## 6.4.58
 
 - Audit loop CI repair: CI #97 for 6.4.57 passed Windows/Ubuntu
