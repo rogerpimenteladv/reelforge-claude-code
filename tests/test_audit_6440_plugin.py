@@ -73,12 +73,14 @@ class TestCredentialRedaction(unittest.TestCase):
         self.assertNotIn("zzz", out)
 
     def test_ps_masks_query_and_fragment(self):
-        for text in (PS, SETUP):
+        # install.ps1 has a third chain (pip-config hint, 6.4.55).
+        for text, want in ((PS, 3), (SETUP, 2)):
             self.assertEqual(
-                text.count(r"-replace '([?#])\S*', '$1***'"), 2)
+                text.count(r"-replace '([?#])\S*', '$1***'"), want)
             # The last-@ credential redaction from 6.4.39 stays.
             self.assertEqual(
-                text.count(r"-replace '://\S*@([^\s/]*)', '://***@$1'"), 2)
+                text.count(r"-replace '://\S*@([^\s/]*)', '://***@$1'"),
+                want)
 
 
 class TestCondaNotPermanent(unittest.TestCase):

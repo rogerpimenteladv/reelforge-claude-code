@@ -121,38 +121,11 @@ def _refuse_existing_non_regular(path: str | Path, *,
     a regular file.
     """
     validate_local_path(path, label=label)
-    # Walk symlink components BEFORE stat() follows them: a local
-    # name can be a symlink/junction to a UNC/SMB share, and stat()
-    # (then FFmpeg) would touch the network. The resolved string
-    # alone is not proof either -- POSIX resolve() collapses
-    # //server/share to /server/share, losing the UNC form -- so
-    # each link target is validated as written.
-    absolute = Path(str(path)).absolute()
-    cumulative = Path(absolute.anchor) if absolute.anchor else Path()
-    for part in absolute.parts[1:] if absolute.anchor \
-            else absolute.parts:
-        cumulative = cumulative / part
-        # is_symlink() is False for a Windows junction: use the
-        # junction-aware check or a junctioned ancestor pointing at
-        # a UNC share slips past target validation entirely.
-        from .core import is_link_or_junction
-        if not is_link_or_junction(cumulative):
-            continue
-        try:
-            target = os.readlink(cumulative)
-        except OSError:
-            continue
-        if isinstance(target, bytes):
-            target = os.fsdecode(target)
-        for prefix in ("\\\\?\\", "\\??\\"):
-            if target.startswith(prefix) \
-                    and not target[len(prefix):].lower().startswith(
-                        "unc\\"):
-                # Extended-length local drive path (junctions
-                # readlink to \\?\C:\...): local, keep the rest.
-                target = target[len(prefix):]
-                break
-        validate_local_path(target, label=label)
+    # Walk the whole symlink/junction chain BEFORE stat() follows
+    # it (a -> b -> UNC must refuse, not just a direct link):
+    # core.refuse_network_link validates each target as written.
+    from .core import refuse_network_link
+    refuse_network_link(path, label=label)
     try:
         info = Path(str(path)).stat()
     except (FileNotFoundError, NotADirectoryError):

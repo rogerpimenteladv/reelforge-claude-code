@@ -130,7 +130,9 @@ def _sample_sha256(path: str | Path) -> str:
 
 
 def consent_manifest(*, speaker: str, owner: str, purpose: str,
-                     sample: str, commercial: bool = False) -> dict[str, Any]:
+                     sample: str, commercial: bool = False,
+                     providers: list[str] | None = None,
+                     cloud_processing: bool = False) -> dict[str, Any]:
     """A consent record that must exist before any clone is generated."""
     if not isinstance(speaker, str) or not isinstance(owner, str) \
             or not isinstance(purpose, str) or not isinstance(sample, str):
@@ -197,6 +199,11 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
         "authorized_by": owner,
         "purpose": purpose,
         "commercial_use": commercial,
+        # Provider binding: [] = any LOCAL provider; a cloud
+        # provider additionally needs cloud_processing recorded
+        # explicitly (the script text leaves the machine).
+        "providers": sorted(set(providers or [])),
+        "cloud_processing": bool(cloud_processing),
         "reference_sample": sample,
         "sample_exists": sample_exists,
         "warnings": ([] if sample_exists else [
@@ -215,7 +222,9 @@ def consent_manifest(*, speaker: str, owner: str, purpose: str,
 
 
 def validate_consent_manifest(manifest: object, *, sample: str | Path,
-                              commercial: bool = False) -> dict[str, Any]:
+                              commercial: bool = False,
+                              provider: str | None = None,
+                              purpose: str | None = None) -> dict[str, Any]:
     """Validate a consent manifest against this plan's sample/use.
 
     The CLI requires ``--consent <manifest.json>`` for ``voice
@@ -238,6 +247,45 @@ def validate_consent_manifest(manifest: object, *, sample: str | Path,
             raise ValueError(
                 f"consent manifest lacks {field!r}; regenerate it "
                 "with `reelforge voice consent` before planning a clone")
+    # Purpose/provider binding: consent for "my reels, local"
+    # must not silently authorize another purpose or a cloud
+    # provider that receives the script text.
+    if purpose is not None:
+        if not isinstance(purpose, str) or not purpose.strip():
+            raise ValueError(
+                "voice plan needs --purpose exactly as recorded in "
+                "the consent manifest; consent covers only the "
+                "stated purpose")
+        if " ".join(purpose.split()).casefold() != \
+                " ".join(str(manifest["purpose"]).split()).casefold():
+            raise ValueError(
+                f"voice plan --purpose {purpose!r} does not match "
+                f"the consent manifest purpose "
+                f"{manifest['purpose']!r}; record consent for this "
+                "purpose with `reelforge voice consent`")
+    if provider is not None:
+        _providers = manifest.get("providers", [])
+        if not isinstance(_providers, list) or any(
+                not isinstance(_p, str) or _p not in PROVIDERS
+                for _p in _providers):
+            raise ValueError(
+                "consent manifest providers must be a list of "
+                "known providers; regenerate it with "
+                "`reelforge voice consent`")
+        if _providers and provider not in _providers:
+            raise ValueError(
+                f"consent manifest covers providers {_providers}, "
+                f"not {provider!r}; record consent for this "
+                "provider with `reelforge voice consent --provider "
+                f"{provider}`")
+        if PROVIDERS.get(provider, {}).get("kind") == "cloud" \
+                and manifest.get("cloud_processing") is not True:
+            raise ValueError(
+                f"provider {provider!r} is a cloud service: the "
+                "script text leaves this machine, and the consent "
+                "manifest does not record cloud_processing consent; "
+                "regenerate it with `reelforge voice consent "
+                f"--provider {provider} --allow-cloud`")
     if not isinstance(manifest.get("commercial_use"), bool):
         raise ValueError(
             "consent manifest commercial_use must be a boolean; "

@@ -922,7 +922,25 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
             "OpenCV Haar cascade XML is missing/empty "
             "(haarcascade_frontalface_default.xml); reinstall "
             "opencv-python")
-    capture = cv2.VideoCapture(str(source))
+    # Pin OpenCV's FFmpeg backend to the same local-only whitelist
+    # the CLI -i uses, so embedded external references (MOV data
+    # references, playlists) cannot be resolved by the backend.
+    # The env var is read when the capture opens; restore after.
+    import os as _os
+    _prev_capture_options = _os.environ.get(
+        "OPENCV_FFMPEG_CAPTURE_OPTIONS")
+    _os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
+        "protocol_whitelist;file|format_whitelist;"
+        "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpg,"
+        "mpegts,mpegvideo,asf,wmv")
+    try:
+        capture = cv2.VideoCapture(str(source))
+    finally:
+        if _prev_capture_options is None:
+            _os.environ.pop("OPENCV_FFMPEG_CAPTURE_OPTIONS", None)
+        else:
+            _os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = \
+                _prev_capture_options
     if not capture.isOpened():
         capture.release()
         raise ValueError(

@@ -1,15 +1,18 @@
 ---
 name: caption-qa
-allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Bash(reelforge probe:*), PowerShell(reelforge probe:*), Read(input/**), Read(work/**), Read(output/**)
+allowed-tools: Bash(reelforge doctor:*), PowerShell(reelforge doctor:*), Read(input/**), Read(work/**), Read(output/**)
 description: 'Caption quality assurance: safe zones, remapping after cuts, contrast, reading speed and approval sheet. Use before delivering any captioned video.'
 ---
 
 # Caption QA
 
 Scope note: this skill's `allowed-tools` pre-approves only the
-exact read-only `reelforge` subcommands (`probe`,
-`doctor`) and `input/**`/`work/**`/`output/**` reads listed in
-the frontmatter. The mutating `approval`/`preview` steps below
+read-only `reelforge doctor` command and
+`input/**`/`work/**`/`output/**` reads listed in the
+frontmatter. `reelforge probe` is deliberately NOT pre-approved
+(its `:*` wildcard would read any local path, outside the trees
+above): each probe prompts as the user's consent gate. The
+mutating `approval`/`preview` steps below
 are deliberately NOT pre-approved (unlike the reelforge-qa
 agent's instruction-only scope): each run prompts as the user's
 consent gate. Anything else — caption regeneration, pip,

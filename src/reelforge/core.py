@@ -560,24 +560,41 @@ def refuse_network_link(path: object, *, label: str = "path") -> None:
     parts = absolute.parts[1:] if absolute.anchor else absolute.parts
     for part in parts:
         cumulative = cumulative / part
-        if not is_link_or_junction(cumulative):
-            continue
-        try:
-            target = os.readlink(cumulative)
-        except OSError:
-            continue
-        if isinstance(target, bytes):
-            target = os.fsdecode(target)
-        for prefix in ("\\\\?\\", "\\??\\"):
-            if target.startswith(prefix) and not target[
-                    len(prefix):].lower().startswith("unc\\"):
-                target = target[len(prefix):]
+        # Follow the WHOLE link chain as written (readlink only,
+        # never stat the destination): a -> b -> //server/share
+        # must refuse at b's target, not slip through because a's
+        # immediate target is an innocent local name. Relative
+        # targets resolve against the link's directory.
+        current = cumulative
+        for _hop in range(40):
+            if not is_link_or_junction(current):
                 break
-        if target.startswith(("//", "\\\\", "/\\", "\\/")) or \
-                target.lower().startswith("\\\\?\\unc\\"):
-            raise ValueError(
-                f"{label} is a symlink/junction to a network/UNC "
-                f"path, not followed: {_short_repr(text)}")
+            try:
+                target = os.readlink(current)
+            except OSError:
+                break
+            if isinstance(target, bytes):
+                target = os.fsdecode(target)
+            lowered = target.lower()
+            for prefix in ("\\\\?\\unc\\", "\\??\\unc\\",
+                           "\\\\.\\unc\\"):
+                if lowered.startswith(prefix):
+                    raise ValueError(
+                        f"{label} is a symlink/junction to a "
+                        f"network/UNC path, not followed: "
+                        f"{_short_repr(text)}")
+            for prefix in ("\\\\?\\", "\\??\\", "\\\\.\\"):
+                if target.startswith(prefix):
+                    target = target[len(prefix):]
+                    break
+            if target.startswith(("//", "\\\\", "/\\", "\\/")):
+                raise ValueError(
+                    f"{label} is a symlink/junction to a network/UNC "
+                    f"path, not followed: {_short_repr(text)}")
+            target_path = Path(target)
+            if not target_path.is_absolute():
+                target_path = current.parent / target_path
+            current = Path(os.path.normpath(target_path))
 
 
 def symlinked_components(path: object) -> list[str]:

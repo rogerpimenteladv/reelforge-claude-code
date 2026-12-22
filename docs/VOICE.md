@@ -13,8 +13,14 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
    Never clone a third party without documented authorization.
 2. **Sample QA.** `reelforge voice qa --sample input/voz.wav` — 16-bit PCM WAV,
    minimum 6s to pass QA (record 30–120s of clean speech — that range is the recommendation, not a gate), sample rate at least 16 kHz, no clipping, low silence ratio, and RMS at least 0.03 (below that QA fails with "signal too quiet; move closer to the microphone").
-3. **Plan.** `reelforge voice plan --provider xtts --sample input/voz.wav
-   --consent work/consent.json --script work/roteiro.txt -o work/voice-plan.json` gives exact commands
+3. **Plan.** `reelforge voice plan --provider xtts --purpose "conteúdo educativo"
+   --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt
+   -o work/voice-plan.json` gives exact commands. The plan `--purpose`
+   must match the consent manifest exactly, a `--provider` recorded
+   at consent time (`voice consent --provider …`) binds the plan to
+   that provider, and a cloud provider (ElevenLabs) additionally
+   requires consent recorded with `--allow-cloud` — the script text
+   leaves the machine, so local-only consent never authorizes it.
    per chunk; ElevenLabs gives API payloads (key only in
    `ELEVENLABS_API_KEY`, never in chat or Git).
 4. **Synthesize + join**, then mix under the edit and re-caption.
@@ -26,7 +32,7 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
 | Provider | Kind | Notes |
 |---|---|---|
 | Coqui XTTS v2 | local | Zero-shot from ~6s; check model license for commercial use |
-| F5-TTS | local | Strong PT-BR community models; reference-audio cloning |
+| F5-TTS | local | Strong PT-BR community models; reference-audio cloning; WARNING: the F5TTS_v1_Base weights are CC-BY-NC-4.0 (non-commercial) — do not use them for commercial work |
 | OpenVoice | local | Tone-color conversion over a base TTS |
 | ElevenLabs | cloud | Instant/professional cloning; paid; rights + disclosure rules apply |
 
@@ -34,7 +40,7 @@ providers ReelForge itself sends media nowhere. ReelForge itself uploads nothing
 
 OpenVoice is not a TTS and ReelForge does not bundle it: it converts
 the *tone color* of speech a base TTS already synthesized, using your
-consented reference sample. `reelforge voice plan --provider openvoice
+consented reference sample. `reelforge voice plan --provider openvoice --purpose "conteúdo educativo"
 --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt -o work/voice-plan.json`
 therefore emits a two-step plan per chunk — (1) synthesize base speech
 with a TTS of your choice, (2) convert tone color with OpenVoice.
@@ -44,9 +50,10 @@ repo for the current API, checkpoint download and license before use.
 
 What you must provide (none of this ships with ReelForge):
 
-- Python environment with OpenVoice installed from upstream
-  (`pip install openvoice` per the plan's install hint — verify
-  against the upstream repo) plus its dependencies (e.g. PyTorch).
+- Python environment with OpenVoice installed from the upstream
+  OpenVoice repo (the plan's install hint warns the PyPI name is
+  not verified as the same project — do not `pip install
+  openvoice` blindly) plus its dependencies (e.g. PyTorch).
 - OpenVoice checkpoints downloaded from upstream (converter config +
   weights, e.g. `checkpoints_v2/converter/`).
 - A base TTS that writes one WAV per script chunk (any engine you

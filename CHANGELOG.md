@@ -1,5 +1,41 @@
 # Changelog
 
+## 6.4.55
+
+- Audit loop, 9-front round (CI green 15/15, run #94, commit
+  05d18ba, before the round; publication consistent at 6.4.54 on
+  main/tag/release/PyPI/Pages; real render passed end to end,
+  1080x1920, -13.92 LUFS, QA 7/7; user-journey front blocked by
+  the subagent execution-risk lock after installing from PyPI).
+  Security/code: symlink/junction chains are followed as written
+  before any stat, so a -> b -> UNC refuses like a direct UNC
+  link (incl. \\??\UNC\ and \\\\.\UNC\ forms); voice consent
+  binds purpose and provider -- `voice plan --purpose` must match
+  the manifest, a provider recorded at consent time binds the
+  plan, and cloud providers require consent recorded with
+  `--allow-cloud`; OpenCV face detection pins its FFmpeg backend
+  to the local protocol/format whitelist; the generated 3D page
+  carries an SRI integrity hash for the pinned Three.js module
+  and drops the unused addons import; `init` quotes the `cd`
+  directory it prints. Plugin/installers: secret redaction also
+  masks `Authorization: token ...`, `x-api-key:`/`api_key=` header
+  values (token rule first, so the value cannot survive) in
+  install.sh, install.ps1 and Setup-ReelForge.ps1, and the
+  install.ps1 pip-config hint summary is redacted like the
+  display; installers fail closed when the pinned version is not
+  on the index yet (latest only with REELFORGE_ALLOW_LATEST=1);
+  `probe:*` pre-approval removed everywhere (arbitrary-path
+  reader) and scope notes now match each frontmatter (wildcard /
+  exact-match / none); hook and install.sh clear DYLD/LD loader
+  variables, MCP env-hygiene limit documented in .codex config.
+  Dashboard/docs: builder prompt passes --edl/--captions to QA
+  like Block 1, EN approval-pause label fixed, PowerShell
+  fail-fast line emitted for the uncommented transcribe step;
+  VOICE.md F5-TTS CC-BY-NC warning and OpenVoice install hint
+  corrected; CLAUDE.md writer list completed (init, analyze -o,
+  prompts-export -o, scenes export/preview -o, benchmark -o).
+  Guards tests/test_audit_6455.py; 1585 tests.
+
 ## 6.4.54
 
 - Audit loop, 9-front round (CI green 15/15, run #93, commit

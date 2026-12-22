@@ -174,16 +174,23 @@ class InstallerRedactionTests(unittest.TestCase):
                             r"'([^:/])/[^\s/]{16,}', '$1/***'",
                             r"'[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', "
                             r"'***@$1'"):
-                self.assertEqual(text.count(pattern), 2, (rel, pattern))
+                # install.ps1 carries a third chain for the
+                # pip-config hint summary (6.4.55).
+                self.assertEqual(text.count(pattern),
+                                 3 if rel == "install.ps1" else 2,
+                                 (rel, pattern))
 
 
 class SurfaceTests(unittest.TestCase):
     def test_caption_qa_preapproves_probe(self):
+        # Superseded in 6.4.55 (security front): probe:* is an
+        # arbitrary-path reader, so caption-qa no longer
+        # pre-approves it; the scope note says so.
         skill = read(".claude/skills/caption-qa/SKILL.md")
         allowed = next(l for l in skill.splitlines()
                        if l.startswith("allowed-tools:"))
-        self.assertIn("Bash(reelforge probe:*)", allowed)
-        self.assertIn("PowerShell(reelforge probe:*)", allowed)
+        self.assertNotIn("reelforge probe:*", allowed)
+        self.assertIn("deliberately NOT pre-approved", skill)
 
     def test_dashboard_broll_single_edl_and_qa_captions(self):
         dash = read("docs/index.html")
@@ -218,9 +225,9 @@ class SurfaceTests(unittest.TestCase):
                     "docs/index.html", ".claude/commands/doctor.md",
                     ".claude/commands/tracking.md"):
             text = read(rel)
-            self.assertIn("6.4.54", text, rel)
+            self.assertIn("6.4.55", text, rel)
             self.assertNotIn("6.4.53", text, rel)
-        self.assertIn("dashboard v77", read("docs/index.html"))
+        self.assertIn("dashboard v78", read("docs/index.html"))
 
 
 if __name__ == "__main__":

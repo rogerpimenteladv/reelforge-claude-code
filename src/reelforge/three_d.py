@@ -90,8 +90,9 @@ overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;
 -webkit-box-orient:vertical;overflow:hidden;max-height:2.4em}}</style>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.160.0/; style-src 'unsafe-inline'; img-src data:; connect-src https://unpkg.com/three@0.160.0/">
 <script type="importmap">{{"imports":{{
-"three":"https://unpkg.com/three@0.160.0/build/three.module.js",
-"three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}}}</script>
+"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}},
+"integrity":{{"https://unpkg.com/three@0.160.0/build/three.module.js":
+"sha384-61S/Nu32S3E5+n+KpCOTb2eRYps6fVKm+9Gz1QBvSePFthb46f063Aa/qe/lykFZ"}}}}</script>
 </head><body>
 <div id="netwarn" style="position:fixed;inset:0 auto auto 0;z-index:9;background:#3a2b00;color:#ffd700;font-family:Arial,sans-serif;font-size:13px;padding:6px 10px">Aviso: esta página carrega o Three.js da CDN unpkg.com ao abrir (contato de rede + JS remoto). Warning: opening this page loads Three.js from the unpkg CDN.</div>
 <div id="hud"><h1 id="t"></h1><p id="s"></p></div>

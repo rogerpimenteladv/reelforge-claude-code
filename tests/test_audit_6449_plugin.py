@@ -65,8 +65,23 @@ class TestAudit6449Plugin(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             if "allowed-tools:" in text:
                 checked += 1
-                self.assertIn("argumentos/caminhos NÃO restringidos",
-                              text, str(path))
+                # 6.4.55: the note must match the frontmatter --
+                # wildcard note only where a :* wildcard exists,
+                # exact-match note for --help-only, none-note
+                # where no subcommand is pre-approved.
+                allowed = next(l for l in text.splitlines()
+                               if l.startswith("allowed-tools:"))
+                if "Bash(" not in allowed and \
+                        "PowerShell(" not in allowed:
+                    self.assertIn("nenhum subcomando pré-aprovado",
+                                  text, str(path))
+                elif ":*" not in allowed:
+                    self.assertIn("match exato, sem curinga",
+                                  text, str(path))
+                else:
+                    self.assertIn(
+                        "argumentos/caminhos NÃO restringidos",
+                        text, str(path))
         self.assertGreater(checked, 0)
 
     def test_voice_help_preapproved(self):

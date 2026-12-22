@@ -90,7 +90,7 @@ class PluginTests(unittest.TestCase):
             "hooks"]["PostToolUse"][0]["hooks"][0]["command"]
         self.assertIn('grep "^/"', cmd)
         self.assertIn("PYTHONSAFEPATH=1", cmd)
-        self.assertIn("unset PYTHONHOME PYTHONPATH", cmd)
+        self.assertIn("LD_PRELOAD PYTHONHOME PYTHONPATH", cmd)
 
     def test_install_sh_git_dyld_pip_cert(self):
         text = read("install.sh")

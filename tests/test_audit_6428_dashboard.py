@@ -16,7 +16,7 @@ class Dashboard6428(unittest.TestCase):
         self.assertIn("3 · Mac completo", DASH)
         self.assertIn(
             "curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/"
-            "reelforge-claude-code/v6.4.54/install.sh | bash", DASH)
+            "reelforge-claude-code/v6.4.55/install.sh | bash", DASH)
         # lead da seção + card Mac + card install.ps1/install.sh
         self.assertEqual(DASH.count(BREW), 3)
         self.assertIn("4 · Claude Code Desktop (Windows/Mac)", DASH)
@@ -75,7 +75,7 @@ class Dashboard6428(unittest.TestCase):
             DASH.count("codex mcp add reelforge -- /caminho/absoluto/reelforge mcp"), 2)
 
     def test_qa_caption_size_target_and_builder_flag(self):
-        # 6.4.54: builder passes --captions, QA measures the ASS.
+        # 6.4.55: builder passes --captions, QA measures the ASS.
         self.assertIn("tamanho real da legenda medido no ASS gerado",
                       DASH)
         self.assertIn("qa --captions work/captions.ass", DASH)

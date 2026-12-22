@@ -286,15 +286,9 @@ class PipFallbackOnlyVersionMissingTest(unittest.TestCase):
                       'reelforge-claude-code"', sh)
         self.assertIn('"Could not find a version that satisfies the '
                       'requirement reelforge-claude-code"', sh)
-        # Latest is tried only inside a version-missing branch.
-        self.assertRegex(
-            sh, r"elif pip_version_missing; then\s*\n"
-                r"\s*echo \"Pinned [^\"]*not on the index yet; "
-                r"trying latest \[transcribe\]")
-        self.assertRegex(
-            sh, r"elif pip_version_missing; then\s*\n"
-                r"\s*echo \"Pinned [^\"]*not on the index yet; "
-                r"trying latest core")
+        # 6.4.55: fail closed -- latest only on explicit opt-in.
+        self.assertIn("REELFORGE_ALLOW_LATEST", sh)
+        self.assertIn("NOT falling back to latest", sh)
         self.assertIn("pip_fail_incomplete", sh)
         self.assertIn("INCOMPLETE INSTALL", sh)
         self.assertNotIn("not installable yet; trying latest", sh)

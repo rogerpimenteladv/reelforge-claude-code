@@ -16,7 +16,7 @@ WARN = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy",
 
 class TestDashboard6451(unittest.TestCase):
     def test_builder_prompt_qa_analysis_and_tracking_render(self):
-        self.assertIn("passe --analysis work/analysis.json e --caption-size", DASH)
+        self.assertIn("passe --edl ${edl} --analysis work/analysis.json --captions work/captions.ass e --caption-size", DASH)
         self.assertIn("render/captions/studio/kinetic/broll/approval/QA/SEO "
                       "usam work/edl-clean.json", DASH)
 

@@ -315,7 +315,7 @@ Rode reelforge voice qa na minha amostra WAV e me diga, item a item, se ela est�
 _Sem upload da voz p/ provedor de voz (mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI))_
 
 ```text
-Monte o plano reelforge voice plan --provider xtts --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado.
+Monte o plano reelforge voice plan --provider xtts --purpose "conteúdo educativo" --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt com minha amostra e este roteiro, mostre os comandos exatos e peça meu ok antes de instalar qualquer pacote. O XTTS roda local, mas o conteúdo que o agente lê nesta sessão é processado pelo provedor do app (Anthropic/OpenAI) — não trate o fluxo como 100% privado.
 ```
 
 ### Clone PT-BR com F5-TTS (`voz-f5-ptbr`)
@@ -323,7 +323,7 @@ Monte o plano reelforge voice plan --provider xtts --sample input/voz.wav --cons
 _Qualidade em português_
 
 ```text
-Monte o plano F5-TTS (voice plan --provider f5 --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt; o --consent é exigido e validado contra a amostra/escopo) para este roteiro em pt-BR, segmente em trechos naturais e me mostre tempo estimado por trecho antes de sintetizar.
+Monte o plano F5-TTS (voice plan --provider f5 --purpose "conteúdo educativo" --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt; o --consent é exigido e validado contra a amostra/escopo) para este roteiro em pt-BR, segmente em trechos naturais e me mostre tempo estimado por trecho antes de sintetizar.
 ```
 
 ### Clone em nuvem ElevenLabs (`voz-elevenlabs`)
@@ -331,7 +331,7 @@ Monte o plano F5-TTS (voice plan --provider f5 --sample input/voz.wav --consent 
 _Payload sem expor chave_
 
 ```text
-Gere o payload ElevenLabs com reelforge voice plan --provider elevenlabs --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt. A chave fica só na variável de ambiente; nunca cole a chave no chat nem no repositório.
+Gere o payload ElevenLabs com reelforge voice plan --provider elevenlabs --purpose "conteúdo educativo" --sample input/voz.wav --consent work/consent.json --script work/roteiro.txt. Exige consentimento gravado com --allow-cloud (o texto do roteiro sai da máquina). A chave fica só na variável de ambiente; nunca cole a chave no chat nem no repositório.
 ```
 
 ### Dublagem com minha voz (`voz-dublagem`)

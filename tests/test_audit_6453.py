@@ -175,13 +175,12 @@ class Round6453ConsolidationTests(unittest.TestCase):
         for folder in ("commands", "skills"):
             for path in (root / ".claude" / folder).rglob("*.md"):
                 text = path.read_text(encoding="utf-8")
-                # 6.4.54 exception: caption-qa scope note promises
-                # probe+doctor, so that one skill pre-approves probe.
-                if path.as_posix().endswith(
-                        "skills/caption-qa/SKILL.md"):
-                    self.assertIn("reelforge probe:*", text, str(path))
-                else:
-                    self.assertNotIn("reelforge probe:*", text, str(path))
+                # 6.4.55: the 6.4.54 caption-qa exception is
+                # removed (probe:* = arbitrary-path reader).
+                allowed = next((l for l in text.splitlines()
+                                if l.startswith("allowed-tools:")), "")
+                self.assertNotIn("reelforge probe:*", allowed,
+                                 str(path))
                 self.assertNotIn("reelforge voice qa:*", text, str(path))
 
 

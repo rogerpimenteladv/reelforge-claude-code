@@ -827,8 +827,9 @@ def cmd_init(args: argparse.Namespace) -> int:
         root / ".gitignore",
     )
     print(f"Project created at {root.resolve()}")
-    print(f"Next: cd {args.directory}, put your video in input/, "
-          "then ask Claude Code / Codex Desktop to edit it,")
+    print(f"Next: {_quote_cmd(['cd', args.directory])} — put your "
+          "video in input/, then ask Claude Code / Codex Desktop "
+          "to edit it,")
     print("or run: reelforge probe input/source.mp4")
     return 0
 
@@ -1538,7 +1539,9 @@ def cmd_voice(args: argparse.Namespace) -> int:
         _check_distinct(args.sample, args.output)
         manifest = voice_mod.consent_manifest(
             speaker=args.speaker, owner=args.owner, purpose=args.purpose,
-            sample=args.sample or "", commercial=args.commercial)
+            sample=args.sample or "", commercial=args.commercial,
+            providers=[args.provider] if args.provider else [],
+            cloud_processing=bool(args.allow_cloud))
         for warning in manifest.get("warnings", []):
             print(f"warning: {warning}", file=sys.stderr)
         if args.output:
@@ -1571,7 +1574,9 @@ def cmd_voice(args: argparse.Namespace) -> int:
     _manifest = _load_json(args.consent, "consent manifest")
     voice_mod.validate_consent_manifest(
         _manifest, sample=args.sample,
-        commercial=bool(getattr(args, "commercial", False)))
+        commercial=bool(getattr(args, "commercial", False)),
+        provider=args.provider or "xtts",
+        purpose=args.purpose)
     _check_distinct(args.sample, args.output)
     _check_distinct(args.script, args.output)
     _check_distinct(args.output, args.voice_output)
@@ -1596,7 +1601,7 @@ def cmd_voice(args: argparse.Namespace) -> int:
                 "with a chunk/list name; setup would delete or "
                 "overwrite it — move the script elsewhere")
     plan = voice_mod.provider_plan(
-        args.provider, sample=args.sample, script=script,
+        args.provider or "xtts", sample=args.sample, script=script,
         output=args.voice_output, language=args.language,
         commercial=bool(getattr(args, "commercial", False)))
     plan["consent_manifest"] = args.consent
@@ -1605,7 +1610,7 @@ def cmd_voice(args: argparse.Namespace) -> int:
         print(f"warning: {warning}", file=sys.stderr)
     if args.output:
         dump_json(plan, args.output)
-        print(f"voice plan ({args.provider}, {len(plan['chunks'])} chunks) -> {args.output}")
+        print(f"voice plan ({args.provider or 'xtts'}, {len(plan['chunks'])} chunks) -> {args.output}")
     else:
         _print_json(plan)
     return 0
@@ -2438,7 +2443,12 @@ def build_parser() -> argparse.ArgumentParser:
     voice.add_argument("--consent", default=None,
                        help="consent manifest JSON (required for plan; "
                             "create with `voice consent`)")
-    voice.add_argument("--provider", choices=sorted(voice_mod.PROVIDERS), default="xtts")
+    voice.add_argument("--provider", choices=sorted(voice_mod.PROVIDERS), default=None,
+                       help="plan provider (default xtts); on consent, "
+                            "records the consented provider")
+    voice.add_argument("--allow-cloud", action="store_true",
+                       help="consent only: record consent for cloud "
+                            "processing (script text leaves this machine)")
     voice.add_argument("--text", default="")
     voice.add_argument("--script")
     voice.add_argument("--language", default="pt")
@@ -2581,18 +2591,21 @@ def build_parser() -> argparse.ArgumentParser:
 # Maps (command, action/kind) -> {flag dest: parser default}; a value
 # different from the default means the user passed it for this action.
 _IRRELEVANT_FLAGS: dict[tuple[str, str], dict[str, object]] = {
-    ("voice", "consent"): {"provider": "xtts", "text": "", "script": None,
+    ("voice", "consent"): {"text": "", "script": None,
                            "language": "pt", "consent": None,
                            "voice_output": "output/voice.wav"},
     ("voice", "qa"): {"speaker": "", "owner": "", "purpose": "",
-                      "commercial": False, "provider": "xtts", "text": "",
+                      "commercial": False, "provider": None,
+                      "allow_cloud": False, "text": "",
                       "script": None, "language": "pt", "consent": None,
                       "voice_output": "output/voice.wav", "output": None},
-    ("voice", "plan"): {"speaker": "", "owner": "", "purpose": ""},
+    ("voice", "plan"): {"speaker": "", "owner": "",
+                        "allow_cloud": False},
     ("voice", "providers"): {"speaker": "", "owner": "", "purpose": "",
                              "sample": None, "commercial": False,
                              "consent": None,
-                             "provider": "xtts", "text": "", "script": None,
+                             "provider": None, "allow_cloud": False,
+                             "text": "", "script": None,
                              "language": "pt",
                              "voice_output": "output/voice.wav",
                              "output": None},

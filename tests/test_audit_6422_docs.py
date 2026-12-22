@@ -192,7 +192,7 @@ class TestAppNeutralAndParity(unittest.TestCase):
 
     def test_voice_openvoice_command_complete(self):
         flat = norm(read("docs/VOICE.md"))
-        self.assertIn("reelforge voice plan --provider openvoice "
+        self.assertIn("reelforge voice plan --provider openvoice --purpose \"conteúdo educativo\" "
                       "--sample input/voz.wav --consent work/consent.json --script work/roteiro.txt",
                       flat)
 

@@ -39,8 +39,8 @@ engine to the plugin version. Then close the branch for your app:
   on a clean machine the one-command installer above brings it).
   Pip alone gives only CLI + MCP — the slash commands/skills/agents/
   hook come from the plugin. If you use the pip route for the engine
-  the plugin drives, pin it: `pip install reelforge-claude-code==6.4.54`
-  (or `pip install "reelforge-claude-code[transcribe]==6.4.54"` for
+  the plugin drives, pin it: `pip install reelforge-claude-code==6.4.55`
+  (or `pip install "reelforge-claude-code[transcribe]==6.4.55"` for
   local transcription), so the CLI/MCP cannot skew from the plugin.
   Restart the app and run
   `/reelforge-claude-code:doctor` (plain `/doctor` is Claude Code's
