@@ -998,6 +998,27 @@ def atomic_media_output(output: str | Path, verify=None):
     # retarget the private dir, the verify, or the final replace.
     target = Path(output).absolute()
     validate_windows_output_path(target, label="media output")
+    # Same rule as atomic_write_text, enforced here (not only by
+    # CLI callers): never render through a symlinked/junction
+    # ancestor -- the file would land outside the named folder,
+    # and a junction swapped in mid-render could point at UNC.
+    # refuse_network_link first (no stat through a UNC link).
+    from .core import refuse_network_link, symlinked_components
+
+    def _refuse_linked_ancestors() -> None:
+        refuse_network_link(target, label="media output")
+        linked = symlinked_components(target)
+        # The target itself being a link is refused by
+        # _refuse_non_regular with its own message; ancestors
+        # are the escape this check exists for.
+        ancestors = [c for c in linked if Path(c) != target]
+        if ancestors:
+            raise ValueError(
+                f"media output is under a symlink/junction: "
+                f"{ancestors[0]}; pass a real folder path "
+                "(not the link)")
+
+    _refuse_linked_ancestors()
 
     def _refuse_non_regular() -> None:
         # lstat, not exists/is_file: a symlink to a regular file
@@ -1084,7 +1105,9 @@ def atomic_media_output(output: str | Path, verify=None):
         # render itself unwritable, and setuid/setgid bits must
         # never carry over to a fresh render.
         # A symlink/FIFO planted during the render must not be
-        # silently replaced either (checked again at replace time).
+        # silently replaced either (checked again at replace time),
+        # and neither may an ancestor swapped for a link/junction.
+        _refuse_linked_ancestors()
         _refuse_non_regular()
         try:
             if target.is_file():

@@ -383,12 +383,46 @@ def _fbx_embedded_absolute_path(data: bytes) -> bool:
     return False
 
 
+_OBJ_TEXT_CAP = 8_000_000
+
+
+def _read_text_fail_closed(path, cap: int = _OBJ_TEXT_CAP) -> str:
+    """Read a whole text model file or refuse: validating only a
+    prefix is fail-open because Blender imports the whole file."""
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        text = handle.read(cap + 1)
+    if len(text) > cap:
+        raise _ExternalRefError(
+            f"3d model file {str(path)!r} is too large to check "
+            f"for external references (over {cap} characters); "
+            "split or re-export it smaller so every mtllib/map "
+            "reference can be validated")
+    return text
+
+
+def _check_gltf_doc_refs(parent, doc) -> None:
+    if not isinstance(doc, dict):
+        raise ValueError("glTF root is not an object")
+    for section in ("buffers", "images"):
+        for item in doc.get(section, []) or []:
+            if isinstance(item, dict) and item.get("uri"):
+                uri = str(item["uri"])
+                rel = _check_external_ref(uri)
+                if rel is not None:
+                    _check_local_ref_file(parent, rel, uri)
+
+
 def _validate_model_external_refs(model_path: str) -> None:
     """A .gltf/.obj can reference buffers/textures by URI: an
     absolute, scheme or ../ URI would make Blender read outside
     the model folder (or contact the network) without consent.
-    An .obj's local .mtl is read (bounded) and its texture maps
-    checked the same way. An .fbx embeds texture paths as
+    An .obj's local .mtl is read and its texture maps checked the
+    same way; OBJ/MTL files too large to check whole (>8MB of
+    text) are refused rather than prefix-validated (Blender reads
+    the whole file, so a reference past a prefix cap would slip
+    through unchecked). A .glb's JSON chunk is parsed and its
+    buffer/image URIs checked like a .gltf's; a malformed GLB
+    header/chunk is refused (fail-closed). An .fbx embeds texture paths as
     strings: the first 16MB are scanned (printable ASCII and
     UTF-16 strings only) and absolute/UNC/traversal texture
     paths refused. That FBX scan is a conservative heuristic,
@@ -424,20 +458,32 @@ def _validate_model_external_refs(model_path: str) -> None:
             with _p.open("rb") as _handle:
                 _doc = _json.loads(
                     _handle.read(16_000_000).decode("utf-8"))
-            if not isinstance(_doc, dict):
-                raise ValueError("glTF root is not an object")
-            for _section in ("buffers", "images"):
-                for _item in _doc.get(_section, []) or []:
-                    if isinstance(_item, dict) and _item.get("uri"):
-                        _uri = str(_item["uri"])
-                        _rel = _check_external_ref(_uri)
-                        if _rel is not None:
-                            _check_local_ref_file(
-                                _p.parent, _rel, _uri)
+            _check_gltf_doc_refs(_p.parent, _doc)
+        elif _lower.endswith(".glb"):
+            # GLB = 12-byte header (magic glTF, version, length)
+            # + chunks; the first chunk must be JSON. Its
+            # buffers/images may still carry external URIs that
+            # Blender resolves, so check them like a .gltf.
+            # Anything malformed refuses (fail-closed).
+            import json as _json
+            import struct as _struct
+            with _p.open("rb") as _handle:
+                _header = _handle.read(20)
+                if len(_header) < 20 or _header[:4] != b"glTF":
+                    raise ValueError("GLB header is malformed")
+                _version, _total, _chunk_len = _struct.unpack(
+                    "<III", _header[4:16])
+                if _version != 2 or _header[16:20] != b"JSON" \
+                        or _chunk_len > 16_000_000 \
+                        or _total < 20 + _chunk_len:
+                    raise ValueError("GLB JSON chunk is malformed")
+                _raw = _handle.read(_chunk_len)
+            if len(_raw) != _chunk_len:
+                raise ValueError("GLB JSON chunk is truncated")
+            _doc = _json.loads(_raw.decode("utf-8"))
+            _check_gltf_doc_refs(_p.parent, _doc)
         elif _lower.endswith(".obj"):
-            with _p.open(encoding="utf-8",
-                         errors="replace") as _handle:
-                _text = _handle.read(1_000_000)
+            _text = _read_text_fail_closed(_p)
             for _kind, _value in _obj_mtl_refs(
                     _text, allow_mtllib=True):
                 _rel = _check_external_ref(_value)
@@ -459,10 +505,9 @@ def _validate_model_external_refs(model_path: str) -> None:
                 if not _stat.S_ISREG(_exists.st_mode):
                     continue
                 try:
-                    with _candidate.open(
-                            encoding="utf-8",
-                            errors="replace") as _handle:
-                        _mtl_text = _handle.read(1_000_000)
+                    _mtl_text = _read_text_fail_closed(_candidate)
+                except _ExternalRefError:
+                    raise
                 except OSError as _error:
                     raise _ExternalRefError(
                         f"3d model material library could not "

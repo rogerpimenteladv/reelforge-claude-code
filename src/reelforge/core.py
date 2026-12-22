@@ -2168,7 +2168,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         _uniform = max(_uniform,
                        min(size, max(18, round(48 * width / 1080))))
     if _uniform < size:
-        header = header.replace(f",{size},", f",{_uniform},", 1)
+        # Anchor on the Style line: a font literally named like
+        # the style size (font="64") made a bare ",{size}," replace
+        # hit the Fontname field instead of Fontsize.
+        header = header.replace(
+            f"Style: ReelForge,{font},{size},",
+            f"Style: ReelForge,{font},{_uniform},", 1)
         size = _uniform
     raw: list[tuple[float, float, str]] = []
     for group in groups:
