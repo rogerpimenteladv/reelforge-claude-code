@@ -16,7 +16,7 @@ class Dashboard6428(unittest.TestCase):
         self.assertIn("3 · Mac completo", DASH)
         self.assertIn(
             "curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/"
-            "reelforge-claude-code/v6.4.60/install.sh | bash", DASH)
+            "reelforge-claude-code/v6.4.61/install.sh | bash", DASH)
         # lead da seção + card Mac + card install.ps1/install.sh
         self.assertEqual(DASH.count(BREW), 3)
         self.assertIn("4 · Claude Code Desktop (Windows/Mac)", DASH)

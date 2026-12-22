@@ -66,7 +66,7 @@ class CiWorkflowTest(unittest.TestCase):
         self.assertIn('"3.13"', self.text)
         if self.doc:
             versions = self.doc["jobs"]["test"]["strategy"]["matrix"]["python"]
-            self.assertEqual([str(v) for v in versions], ["3.11", "3.12", "3.13"])
+            self.assertEqual([str(v) for v in versions], ["3.11", "3.12", "3.13", "3.14"])
 
     def test_least_privilege_permissions(self):
         self.assertRegex(self.text, r"(?m)^permissions:\s*\n\s+contents: read\s*$")

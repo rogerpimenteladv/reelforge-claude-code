@@ -65,7 +65,7 @@ class ThreeDExternalRefTests(unittest.TestCase):
         # bounded OBJ read, never read_text()[:cap]
         self.assertNotIn('read_text(\n                    encoding="utf-8"',
                          src)
-        self.assertIn(".read(1_000_000)", src)
+        self.assertIn("_read_text_fail_closed", src)  # 6.4.61: fail-closed cap
 
     def test_blender_frames_regular_single_link(self):
         src = read("src/reelforge/three_d.py")
