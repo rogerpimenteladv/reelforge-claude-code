@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.4.57
+
+- Audit loop CI repair: CI #96 for 6.4.56 failed 6 tests on every
+  platform -- the version-pin assertions in
+  tests/test_audit_6431_dashboard.py and
+  tests/test_audit_6446_plugin.py were bumped locally but left out
+  of the push manifest, so CI still expected 6.4.55 on surfaces
+  already at 6.4.56. No functional code changed; this release
+  carries the corrected pins (now 6.4.57) so main, tag, release
+  and PyPI agree again and CI can close green. 1603 tests.
+
 ## 6.4.56
 
 - Audit loop, 9-front round (publication consistent at 6.4.55 on
