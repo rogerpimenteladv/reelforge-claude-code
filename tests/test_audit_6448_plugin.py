@@ -34,7 +34,7 @@ class Plugin6448(unittest.TestCase):
         self.assertNotIn("IN=$(cat)", command)
 
     def test_windows_installers_drop_relative_path_entries(self):
-        # Fully-qualified check: drive-letter only (v6.4.67: a UNC
+        # Fully-qualified check: drive-letter only (v6.4.68: a UNC
         # PATH entry would execute a network binary in the tool
         # probes, SMB/NTLM included, so UNC is dropped like a
         # relative entry). The regex must carry exactly 2

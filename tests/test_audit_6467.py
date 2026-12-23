@@ -1,4 +1,4 @@
-"""Loop guards v6.4.67 (9-front fan-out over 6.4.66).
+"""Loop guards v6.4.68 (9-front fan-out over 6.4.66).
 
 Dashboard v89 regressions: chapter-00 h2/copy buttons untranslated,
 false copy feedback, Codex pin vs AGENTS.md unpinned (Claude route
@@ -48,7 +48,7 @@ class Dashboard6467(unittest.TestCase):
         self.assertNotIn("reelforge-claude-code==", codex)
         self.assertIn("pip install reelforge-claude-code</code>", codex)
         self.assertIn(
-            "pip install reelforge-claude-code==6.4.67</code> — "
+            "pip install reelforge-claude-code==6.4.68</code> — "
             "o plugin sozinho", self.html)
 
     def test_quick_search_chapter00(self):

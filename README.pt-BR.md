@@ -40,7 +40,7 @@ Windows 11); sem ele, instale Git, Python 3.11+ e FFmpeg manualmente
 antes:
 
 ```powershell
-irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.67/install.ps1 | iex
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.68/install.ps1 | iex
 ```
 
 Mac (verifica o Git — pode vir das Command Line Tools da Apple — e
@@ -51,7 +51,7 @@ O instalador usa o `brew`, mas não o instala. O Git pode vir das
 Command Line Tools da Apple:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.67/install.sh | env -u BASH_ENV -u ENV bash
+curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.68/install.sh | env -u BASH_ENV -u ENV bash
 ```
 
 ### Já tem Python 3.11+ e FFmpeg — pip
@@ -159,11 +159,11 @@ Windows avulso.
    e depois `/plugin install reelforge-claude-code@reelforge`:
    15 comandos, 6 skills, 6 agentes e hook de QA.
 3. Se Python/FFmpeg já estavam presentes, instale o motor que o
-   plugin opera com `pip install reelforge-claude-code==6.4.67`
+   plugin opera com `pip install reelforge-claude-code==6.4.68`
    (pinado para casar com o plugin; instalação sem pin arrisca
    divergência CLI/plugin; fornece o CLI `reelforge` e o servidor MCP,
    9 ferramentas; adicione `[transcribe]` —
-   `pip install "reelforge-claude-code[transcribe]==6.4.67"` —
+   `pip install "reelforge-claude-code[transcribe]==6.4.68"` —
    para transcrição local com faster-whisper). Garanta FFmpeg/FFprobe
    no PATH (Windows: winget; Mac: brew), reabra o Claude Code
    Desktop e rode `/reelforge-claude-code:doctor`
@@ -340,7 +340,7 @@ ponto: **a timeline é código.**
 
 Máquina limpa (ainda sem Git)? O `git clone` não pode ser o primeiro
 passo: rode antes o instalador remoto de um comando —
-`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.67/install.ps1 | iex`
+`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.68/install.ps1 | iex`
 — reabra o PowerShell para ele ver o novo PATH e só então clone:
 
 ```powershell
@@ -386,7 +386,7 @@ roda o pipeline completo na transcrição de exemplo embutida.
 
 Máquina limpa (ainda sem Git)? O `git clone` não pode ser o primeiro
 passo: rode antes o instalador remoto de um comando —
-`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.67/install.sh | env -u BASH_ENV -u ENV bash`
+`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.68/install.sh | env -u BASH_ENV -u ENV bash`
 — reabra o Terminal para ele ver o novo PATH e só então clone:
 
 ```bash
@@ -456,7 +456,7 @@ tests/                Testes unitários (PYTHONPATH=src python3 -m unittest disc
 
 ## Status honesto
 
-O ReelForge está na **v6.4.67**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1753 testes passando.
+O ReelForge está na **v6.4.68**: 3 modos de primeira interação, ecossistema companheiro com consentimento, Claude Code + Codex Desktop (Windows e Mac), plugin do Claude Code com 15 comandos, 6 skills e 6 agentes, MCP com 9 ferramentas nos dois apps, 52 templates cinema, 24 estilos, 868 prompts/cenas e dashboard interativo — 1757 testes passando.
 A pilha completa — probe, transcribe, analyze, plan, captions,
 storyboard do Studio, camadas kinetic/motion, composição de B-roll,
 workflow de clone de voz, geração de cenas 3D, preview, render,

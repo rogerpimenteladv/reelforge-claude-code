@@ -1,6 +1,16 @@
 # Changelog
 
-## 6.4.67
+## 6.4.68
+
+- Dashboard v91 REBUILT from scratch (Roger rejected v89/v90 as too
+  similar to the old one): full-screen cinematic black/gold hero,
+  golden particle orb (canvas + static fallback, reduced-motion
+  safe), giant editorial serif headline with gold italic, spaced
+  mono, numbered chapters, compact text nav, chapter 00 step-by-step
+  per AI, marquee + final CTA, scroll progress/reveal. All features
+  preserved (builder/demos/galleries/benchmark/ecosystem/flow/FAQ/
+  EN-PT). Visual audit via desktop+mobile screenshots. Guards
+  tests/test_audit_6468_dashboard.py; 1757 tests.
 
 - Audit loop, 9-front round over 6.4.66 (docs/plugin/render clean;
   render 1080x1920, -13.96 LUFS). Dashboard v90: chapter-00 title
