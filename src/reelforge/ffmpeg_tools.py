@@ -51,7 +51,7 @@ MAX_PROBE_OUTPUT_BYTES = 8 * 1024 * 1024
 _PROBE_ENTRIES = (
     "format=duration,size,format_name"
     ":stream=codec_type,codec_name,width,height,duration,"
-    "sample_aspect_ratio"
+    "sample_aspect_ratio,avg_frame_rate,r_frame_rate"
     ":stream_disposition=attached_pic"
     ":stream_tags=rotate"
     ":stream_side_data=rotation"
@@ -459,6 +459,37 @@ def probe(path: str | Path) -> dict[str, Any]:
         if number == int(number) and int(number) % 90 == 0:
             rotation = int(number) % 360
             break
+    def _fps() -> float | None:
+        # avg_frame_rate is the real rate (VFR included);
+        # r_frame_rate is the container's nominal/max rate and is
+        # only the fallback. ffprobe reports rationals ("30000/1001",
+        # "0/0" when unknown). Preview/approval need the rate to
+        # clamp a seek to the last frame's start: a seek after it
+        # (but before the duration) extracts nothing.
+        for field in ("avg_frame_rate", "r_frame_rate"):
+            value = video.get(field)
+            ratio = None
+            if isinstance(value, (int, float)) \
+                    and not isinstance(value, bool):
+                ratio = float(value)
+            elif isinstance(value, str):
+                parts = value.strip().split("/")
+                if len(parts) == 2 and all(
+                        part.strip().isascii()
+                        and part.strip().isdigit() for part in parts) \
+                        and all(len(part.strip().lstrip("0")) <= 7
+                                for part in parts):
+                    numerator, denominator = (int(part) for part in parts)
+                    if numerator > 0 and denominator > 0:
+                        ratio = numerator / denominator
+                elif value.strip().replace(".", "", 1).isascii() \
+                        and value.strip().replace(".", "", 1).isdigit():
+                    ratio = float(value.strip())
+            if ratio is not None and math.isfinite(ratio) \
+                    and 0 < ratio <= 10_000:
+                return round(ratio, 6)
+        return None
+
     return {
         "path": str(path),
         # Same cap discipline as codec names (a real format list
@@ -473,6 +504,7 @@ def probe(path: str | Path) -> dict[str, Any]:
         "height": _dimension(video.get("height"), "video.height"),
         "sample_aspect_ratio": _sample_aspect_ratio(
             video.get("sample_aspect_ratio")),
+        "fps": _fps(),
         "video_codec": _codec(video.get("codec_name")),
         "audio_codec": _codec(audio.get("codec_name")),
         "has_audio": bool(audio),
@@ -1247,12 +1279,42 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     return check_command_length(command, label="extract-audio command")
 
 
+def clamp_to_last_frame(at_seconds: float, duration: float | None,
+                        fps: float | None) -> float:
+    """Clamp a frame-extraction seek to the last frame's start.
+
+    Frames start at k/fps; the last one starts before ``duration``
+    but a seek after that start (e.g. 0.999s in a 1s/5fps clip,
+    whose last frame starts at 0.8s) makes FFmpeg discard it and
+    extract nothing, on both input and output seek. Unknown
+    duration/fps leaves the seek unchanged.
+    """
+    try:
+        at = float(at_seconds)
+        total = float(duration) if duration is not None else 0.0
+        rate = float(fps) if fps is not None else 0.0
+    except (TypeError, ValueError, OverflowError):
+        return at_seconds
+    if not (math.isfinite(at) and math.isfinite(total)
+            and math.isfinite(rate)) or total <= 0 or rate <= 0:
+        return at
+    # Frame count: duration is the end of the last frame, so an
+    # exact multiple N/fps holds N frames (last start (N-1)/fps);
+    # the epsilon keeps float noise (5.0000000001) from inventing
+    # a frame at the duration itself.
+    frames = max(1, math.ceil(total * rate - 1e-6))
+    last_start = (frames - 1) / rate
+    return min(at, last_start)
+
+
 def preview_command(
     source: str | Path,
     output: str | Path,
     *,
     at_seconds: float,
     safe_zones: bool = True,
+    duration: float | None = None,
+    fps: float | None = None,
 ) -> list[str]:
     """Extract one frame, optionally painting platform safe zones.
 
@@ -1276,14 +1338,44 @@ def preview_command(
     if at_seconds < 0 or at_seconds > 7 * 24 * 3600:
         raise ValueError(
             f"preview time must be finite within 0-7d: {at_seconds!r}")
+    for _label, _value in (("duration", duration), ("fps", fps)):
+        if _value is not None and (isinstance(_value, bool)
+                                   or not isinstance(_value,
+                                                     (int, float))):
+            raise ValueError(
+                f"preview {_label} must be a number or None: "
+                f"{_value!r}")
+    # A seek after the last frame's start extracts nothing even
+    # with output seek (FFmpeg discards that frame as too early):
+    # clamp to the last frame start when duration/fps are known.
+    # Callers that did not probe (direct library use) get the
+    # clamp too when the source exists; a missing source stays a
+    # dry-run command and a failed probe leaves FFmpeg to report
+    # the real error at run time.
+    try:
+        _source_is_file = Path(str(source)).is_file()
+    except OSError:
+        _source_is_file = False  # e.g. ENAMETOOLONG: dry-run path
+    if (duration is None or fps is None) and _source_is_file:
+        try:
+            _info = probe(source)
+        except (OSError, RuntimeError, ValueError):
+            _info = {}
+        if duration is None:
+            duration = _info.get("video_duration") \
+                or _info.get("duration") or None
+        if fps is None:
+            fps = _info.get("fps")
+    at_seconds = clamp_to_last_frame(at_seconds, duration, fps)
     ffmpeg = safe_tool("ffmpeg")
     command = [
         ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         *local_input_args(),
         "-i", _safe_input_path(source),
-        # Output seek: input seek at 0.999s of a 1s/5fps clip lands
-        # past the last frame start and extracts nothing.
-        "-ss", f"{at_seconds:.3f}", "-frames:v", "1",
+        # Output seek, clamped above to the last frame start;
+        # microsecond precision so a high-fps last frame start
+        # (e.g. 0.995833 at 240fps) is not rounded past itself.
+        "-ss", f"{at_seconds:.6f}", "-frames:v", "1",
     ]
     if safe_zones:
         command += [

@@ -353,10 +353,14 @@ def _obj_mtl_refs(text: str, *, allow_mtllib: bool):
 # patterns: drive-absolute, UNC/extended-length, /Users//home
 # absolutes, plus ../ traversal, drive-relative, ~/ and other
 # Unix roots when they name a texture file.
-_FBX_TEXTURE_EXT = rb"(?:png|jpe?g|tga|bmp|tiff?|exr|hdr|dds|psd)"
+_FBX_TEXTURE_EXT = rb"(?:png|jpe?g|tga|bmp|tiff?|exr|hdr|dds|psd|webp|ktx2|avif)"
 # A separator may be doubled in ASCII FBX ("C:\\Users\\tex.png").
 _FBX_SEP = rb"(?:\\\\|[\\/])"
-_FBX_SEGMENT = rb"[A-Za-z0-9._~ -]{1,128}"
+# Bytes >= 0x80 are segment characters: a UTF-8 path segment
+# ("sécret", "秘密") is lead/continuation bytes, and UTF-16 runs
+# are decoded to UTF-8 below, so both spellings land here. An
+# ASCII-only class let every non-ASCII traversal/UNC path pass.
+_FBX_SEGMENT = rb"[A-Za-z0-9._~ \-\x80-\xff]{1,128}"
 # Bounded segment tail ending in a texture filename: an
 # unbounded "[^\\s]*?\\.png" tail backtracks quadratically on
 # a run of "../" with no texture extension.
@@ -386,26 +390,102 @@ _FBX_ABS_PATH_RE = re.compile(
 # from costing seconds of regex backtracking.
 _FBX_TEXTURE_PATH_RE = re.compile(
     rb"(?<![A-Za-z0-9.])\.\.[\\/]" + _FBX_TEXTURE_TAIL
-    + rb"|(?<![A-Za-z0-9])[A-Za-z]:[A-Za-z0-9._~ -]+\."
+    # Drive-relative: "C:tex.png" and "C:seg\tex.png" both resolve
+    # against that drive's current directory, outside the model
+    # folder; the separator form used to pass.
+    + rb"|(?<![A-Za-z0-9])[A-Za-z]:" + _FBX_SEGMENT + rb"\."
     + _FBX_TEXTURE_EXT + rb"(?![A-Za-z0-9])"
+    + rb"|(?<![A-Za-z0-9])[A-Za-z]:"
+    + rb"(?:" + _FBX_SEGMENT + _FBX_SEP + rb")+"
+    + _FBX_SEGMENT + rb"\." + _FBX_TEXTURE_EXT
+    + rb"(?![A-Za-z0-9])"
     rb"|(?<![A-Za-z0-9_-])/(?:etc|private|tmp|var|opt|usr|root)"
     rb"/" + _FBX_TEXTURE_TAIL
     + rb"|(?<![A-Za-z0-9_-])~/" + _FBX_TEXTURE_TAIL,
     re.IGNORECASE)
 _FBX_TEXTURE_EXTS = (b".png", b".jpg", b".jpeg", b".tga", b".bmp",
                      b".tif", b".tiff", b".exr", b".hdr", b".dds",
-                     b".psd")
+                     b".psd", b".webp", b".ktx2", b".avif")
+
+
+# Every refused UTF-16 path contains one of these anchors: a
+# texture extension, a UNC/drive separator, or a Unix home root.
+_FBX_UTF16_ANCHORS = tuple(
+    ext.decode("ascii") for ext in _FBX_TEXTURE_EXTS) + (
+    "\\\\", ":\\", ":/", "/Users/", "/home/")
+
+
+def _fbx_utf16_anchored_runs(data: bytes) -> list[bytes]:
+    """UTF-16 windows around path anchors, decoded to UTF-8.
+
+    A generic wide-run regex cannot be used: a CJK unit's bytes
+    look like two ASCII bytes, so a run starting in preceding
+    ASCII padding consumes the real string misaligned and the
+    path is never extracted. Anchoring on the UTF-16 spelling of
+    an extension/separator fixes the alignment; expansion then
+    walks whole units while they are plausible path characters.
+    """
+    runs: list[bytes] = []
+    seen: set[bytes] = set()
+    _wide = rb"[\x01-\x06\x09\x0e\x10\x11\x30\x34-\xdf]"
+    for encoding, unit in (
+            ("utf-16le",
+             rb"(?:[\x20-\x7e\xa0-\xff]\x00|[\x00-\xff]" + _wide + rb")"),
+            ("utf-16be",
+             rb"(?:\x00[\x20-\x7e\xa0-\xff]|" + _wide + rb"[\x00-\xff])")):
+        anchor_re = re.compile(
+            b"|".join(re.escape(anchor.encode(encoding))
+                      for anchor in _FBX_UTF16_ANCHORS),
+            re.IGNORECASE)
+        left_re = re.compile(unit + rb"{1,1280}\Z")
+        right_re = re.compile(unit + rb"{1,1280}")
+        covered_until = [0, 0]  # per alignment parity
+        for match in anchor_re.finditer(data):
+            start, end = match.span()
+            if start < covered_until[start % 2]:
+                continue
+            slice_start = start - 2560 if start >= 2560 else start % 2
+            left = left_re.search(data[slice_start:start])
+            window_start = slice_start + left.start() if left else start
+            right = right_re.match(data, end)
+            window_end = right.end() if right else end
+            covered_until[start % 2] = window_end
+            decoded = data[window_start:window_end] \
+                .decode(encoding, errors="replace") \
+                .encode("utf-8", errors="replace")
+            if decoded not in seen:
+                seen.add(decoded)
+                runs.append(decoded)
+    return runs
 
 
 def _fbx_embedded_absolute_path(data: bytes) -> bool:
-    runs = [match.group() for match in
-            re.finditer(rb"[\x20-\x7e]{4,}", data)]
-    # Some exporters store wide strings: scan UTF-16LE/BE runs too.
-    for pattern, encoding in ((rb"(?:[\x20-\x7e]\x00){4,}", "utf-16le"),
-                              (rb"(?:\x00[\x20-\x7e]){4,}", "utf-16be")):
+    # UTF-8/ASCII runs: valid multi-byte sequences stay in the run
+    # so a non-ASCII segment does not split the path into harmless
+    # pieces, while stray high bytes in binary geometry break the
+    # run instead of posing as segment characters (a raw
+    # [\x80-\xff] class made random data match "Y:/<garbage>/...").
+    runs = [match.group() for match in re.finditer(
+        rb"(?:[\x20-\x7e]"
+        rb"|[\xc2-\xdf][\x80-\xbf]"
+        rb"|\xe0[\xa0-\xbf][\x80-\xbf]"
+        rb"|[\xe1-\xec][\x80-\xbf]{2}"
+        rb"|\xed[\x80-\x9f][\x80-\xbf]"
+        rb"|[\xee-\xef][\x80-\xbf]{2}"
+        rb"|\xf0[\x90-\xbf][\x80-\xbf]{2}"
+        rb"|[\xf1-\xf3][\x80-\xbf]{3}"
+        rb"|\xf4[\x80-\x8f][\x80-\xbf]{2}){4,}", data)]
+    # Some exporters store wide strings: scan UTF-16LE/BE too,
+    # decoding to UTF-8 (not ASCII-with-replacement, which turned
+    # "sérver" into "s?rver" and broke the segment match).
+    for pattern, encoding in (
+            (rb"(?:[\x20-\x7e\xa0-\xff]\x00){4,}", "utf-16le"),
+            (rb"(?:\x00[\x20-\x7e\xa0-\xff]){4,}", "utf-16be")):
         for match in re.finditer(pattern, data):
-            runs.append(match.group().decode(encoding)
-                        .encode("ascii", errors="replace"))
+            runs.append(match.group()
+                        .decode(encoding, errors="replace")
+                        .encode("utf-8", errors="replace"))
+    runs.extend(_fbx_utf16_anchored_runs(data))
     for run in runs:
         if _FBX_ABS_PATH_RE.search(run):
             return True
@@ -456,8 +536,8 @@ def _validate_model_external_refs(model_path: str) -> None:
     through unchecked). A .glb's JSON chunk is parsed and its
     buffer/image URIs checked like a .gltf's; a malformed GLB
     header/chunk is refused (fail-closed). An .fbx embeds texture paths as
-    strings: the whole file is scanned in chunks (printable
-    ASCII and UTF-16 strings only) and absolute/UNC/traversal
+    strings: the whole file is scanned in chunks (UTF-8 and
+    UTF-16 strings only) and absolute/UNC/traversal
     texture paths refused. That FBX scan is a conservative
     heuristic, not a full FBX parse: compressed or obfuscated
     strings are not proven absent, and a clean scan is not a
@@ -761,6 +841,27 @@ for _name in os.listdir("output/3d"):
 scene.render.filepath = "output/3d/frame_"
 scene.render.image_settings.file_format = "PNG"
 if "--render" in sys.argv:
+    # Remove stale canonical frames from an earlier, longer render
+    # (frame_0011.png+ when FRAMES is now 10) before rendering:
+    # left behind, they read as part of this animation. Only
+    # Blender's own frame_<digits>.png names are removed, after
+    # the same symlink/FIFO/hardlink refusals as the check above
+    # (re-checked here so a swap since that loop cannot divert
+    # the unlink).
+    for _name in os.listdir("output/3d"):
+        _digits = _name[6:-4] if _name.startswith("frame_") \
+            and _name.endswith(".png") else ""
+        if len(_digits) < 4 or not all(
+                _c in "0123456789" for _c in _digits):
+            continue
+        _frame = os.path.join("output/3d", _name)
+        _frame_stat = os.lstat(_frame)
+        _attrs = getattr(_frame_stat, "st_file_attributes", 0)
+        if os.path.islink(_frame) or _attrs & 0x400:
+            raise RuntimeError(_frame + " is a symlink/junction; refusing to render through it")
+        if not stat.S_ISREG(_frame_stat.st_mode) or _frame_stat.st_nlink != 1:
+            raise RuntimeError(_frame + " is not a regular file with a single link (FIFO/device/directory/hardlink); refusing to render through it")
+        os.unlink(_frame)
     bpy.ops.render.render(animation=True)
 print("ReelForge Blender scene ready:", {title!r})
 '''

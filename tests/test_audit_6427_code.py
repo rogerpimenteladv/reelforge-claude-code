@@ -108,7 +108,7 @@ class VoiceRawFileTests(unittest.TestCase):
 
 
 class BrollForgedCatalogTests(unittest.TestCase):
-    WORDS = [Word("cidade noite agora", 4.0, 5.0)]
+    WORDS = [Word("gancho", 0.0, 0.5), Word("cidade noite agora", 4.0, 5.0)]
 
     def test_missing_or_nonstring_license_and_path_name_the_field(self):
         cases = [

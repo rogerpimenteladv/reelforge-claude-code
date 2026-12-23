@@ -68,6 +68,7 @@ from .ffmpeg_tools import (
     atomic_media_output,
     require_tool,
     build_render_command,
+    clamp_to_last_frame,
     extract_audio,
     preview_command,
     probe,
@@ -1106,7 +1107,9 @@ def cmd_preview(args: argparse.Namespace) -> int:
         _validate_writable_output(output, label="preview frame")
     for at, output in zip(times, outputs):
         _run_media(preview_command(args.source, output, at_seconds=at,
-                                   safe_zones=not args.no_safe_zones),
+                                   safe_zones=not args.no_safe_zones,
+                                   duration=duration or None,
+                                   fps=info.get("fps")),
                    output, "image",
                    timeout=getattr(args, "render_timeout", None))
         print(output)
@@ -2120,11 +2123,17 @@ def cmd_approval(args: argparse.Namespace) -> int:
         return "./" + text if text.startswith("-") else text
     try:
         for position, segment in enumerate(segments):
-            at = (segment.start + segment.end) / 2
+            # Midpoint of a final short segment can sit after the
+            # last frame's start (0.9 in a 1s/5fps clip, last frame
+            # at 0.8): input seek then extracts nothing. Clamp to
+            # the last frame start, like preview.
+            at = clamp_to_last_frame(
+                (segment.start + segment.end) / 2,
+                _video_duration(info) or None, info.get("fps"))
             frame = staging / f"cut-{position:03d}.jpg"
             _run_media([safe_tool("ffmpeg"),
                         "-nostdin", "-hide_banner", "-y",
-                        "-ss", f"{at:.3f}", *local_input_args(),
+                        "-ss", f"{at:.6f}", *local_input_args(),
                         "-i", safe(args.source), "-frames:v", "1",
                         "-q:v", "4", safe(frame)], frame, "image",
                        timeout=getattr(args, "render_timeout", None))

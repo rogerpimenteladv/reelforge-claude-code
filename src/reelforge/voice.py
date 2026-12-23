@@ -306,8 +306,9 @@ def validate_consent_manifest(manifest: object, *, sample: str | Path,
         raise ValueError(
             "consent manifest commercial_use must be a boolean; "
             "regenerate it with `reelforge voice consent`")
-    from .core import (_require_encodable, require_visible_text,
-                       strip_c0, validate_local_path)
+    from .core import (_require_encodable, refuse_network_link,
+                       require_visible_text, strip_c0,
+                       validate_local_path)
     for _field, _cap in (("speaker", 200), ("authorized_by", 200),
                          ("purpose", 1000), ("reference_sample", 4096)):
         _value = manifest[_field]
@@ -325,10 +326,16 @@ def validate_consent_manifest(manifest: object, *, sample: str | Path,
     for _field in ("speaker", "authorized_by", "purpose"):
         require_visible_text(manifest[_field], f"consent {_field}")
     # Validate before resolve(): resolving a UNC sample touches the
-    # network on Windows before any refusal.
+    # network on Windows before any refusal. The string checks
+    # alone miss a symlink/junction whose target is UNC, so walk
+    # the link chain as written (refuse_network_link) before the
+    # resolve() in _key below stats through it.
     validate_local_path(manifest["reference_sample"],
                         label="consent reference_sample")
     validate_local_path(sample, label="voice sample")
+    refuse_network_link(manifest["reference_sample"],
+                        label="consent reference_sample")
+    refuse_network_link(sample, label="voice sample")
     def _key(path: object) -> str:
         return unicodedata.normalize(
             "NFC", os.path.normcase(
@@ -707,6 +714,19 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     if sample.strip():
         _vlp_early(sample, label="voice sample")
     _vlp_early(output, label="voice output")
+    # A symlink/junction to UNC passes the string checks, and the
+    # exists()/resolve() calls below would stat through it and
+    # touch SMB on Windows: refuse the link chain as written
+    # first, for sample, output and the consent reference alike.
+    from .core import refuse_network_link
+    if sample.strip():
+        refuse_network_link(sample, label="voice sample")
+    refuse_network_link(output, label="voice output")
+    if isinstance(consent_manifest, dict):
+        _reference = consent_manifest.get("reference_sample")
+        if isinstance(_reference, str) and _reference.strip():
+            refuse_network_link(_reference,
+                                label="consent reference_sample")
     from .core import symlinked_components
     if symlinked_components(output):
         # The join runs ffmpeg -y on this path: following a link

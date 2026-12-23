@@ -342,7 +342,7 @@ class TrackingTests(unittest.TestCase):
             source_width=1920, source_height=1080, rotation=270)
         # Rotated width 1080: face right edge 950/1080 leaves no
         # room on the right, so the anchor sits left of the face
-        # (6.4.63: never clamped back onto the face).
+        # (6.4.64: never clamped back onto the face).
         self.assertLess(anchor["x"], 900 / 1080)
 
     @unittest.skipIf(os.name == "nt", "fifo is posix-only")

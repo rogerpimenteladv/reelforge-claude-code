@@ -94,7 +94,7 @@ class BrollCapTests(unittest.TestCase):
                    for name in ("e", "d", "c", "b", "a")]
         with mock.patch.object(broll, "MAX_POSTING", 2):
             plan = broll.plan_broll(
-                [Word("cidade", 4.0, 4.6)], catalog)
+                [Word("gancho", 0.0, 0.5), Word("cidade", 4.0, 4.6)], catalog)
         self.assertEqual(plan["slots"][0]["asset"], "a.mp4")
         self.assertEqual(plan["slots"][0]["alternatives"], ["b.mp4"])
 

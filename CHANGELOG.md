@@ -1,5 +1,32 @@
 # Changelog
 
+## 6.4.64
+
+- Audit loop, 9-front round over 6.4.63 (dashboard, publication,
+  CI and real render clean; main=release=PyPI=6.4.63, CI #113
+  green 18/18, Publish #64 green). Code: b-roll slots never
+  cover the hook even when the transcript starts at an offset
+  (hook window is relative to the first phrase, not t=3s);
+  preview/approval frame extraction clamps the seek to the
+  last frame's start (probe now exposes fps), so a time after
+  the last frame PTS but before the duration extracts that
+  frame instead of failing; the generated Blender script
+  removes stale canonical frame_<digits>.png from an earlier
+  longer render before rendering, after the same
+  symlink/FIFO/hardlink refusals. Security: the FBX embedded
+  texture scan is no longer ASCII-only -- traversal/UNC paths
+  with non-ASCII segments (UTF-8 and UTF-16LE/BE), webp/ktx2/
+  avif textures and drive-relative C:seg paths are refused;
+  voice consent/provider plan refuse symlink/junction-to-UNC
+  before any resolve()/exists() can touch SMB on Windows.
+  Plugin/installers: install.sh and render-example.sh start
+  with `set +x +v` so inherited SHELLOPTS=xtrace cannot print
+  secrets before redaction (hook command prefixed `set +x;`
+  too); the Mac one-liner pipes into
+  `env -u BASH_ENV -u ENV bash` so a startup file cannot run
+  before the installer. Docs: CLAUDE.md writer enumeration
+  includes `batch`. Guards tests/test_audit_6464.py; 1686 tests.
+
 ## 6.4.63
 
 - Audit loop, 9-front round (dashboard/docs/render clean;

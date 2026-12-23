@@ -72,6 +72,7 @@ anything.
   pre-approved in commands/skills. Every subcommand that writes a
   file (`plan`, `captions`, `title`, `studio`, `kinetic`,
   `motion`, `qa`, `retakes`, `cover`, `seo`, `export`, `render`,
+  `batch`,
   `broll`, `3d`, `approval`, `transcribe`, `extract-audio`,
   `preview`, `tracking`, `mix`, `cinema plan/player/render`,
   `voice consent/plan`, `init`, `analyze -o`, `prompts-export -o`,
@@ -104,7 +105,7 @@ First interaction: install first, then offer the companion ecosystem (`reelforge
   cinema-director, reelforge-qa). MCP server: `reelforge mcp`
   (9 tools, incl. cinema and ecosystem).
 - Install inside Claude Code Desktop: add this repo as a plugin
-  marketplace, or `pip install reelforge-claude-code==6.4.63` (pinned to match the
+  marketplace, or `pip install reelforge-claude-code==6.4.64` (pinned to match the
   plugin; an unpinned install risks CLI/plugin skew) for the CLI/MCP
   only (mind PATH for the `reelforge` script and PEP 668
   externally-managed Pythons — pipx/virtualenv/one-command installer;

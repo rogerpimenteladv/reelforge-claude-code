@@ -172,7 +172,8 @@ class MotionCliCalloutXYTests(unittest.TestCase):
 
 
 class BrollPruningTests(unittest.TestCase):
-    WORDS = [Word("alpha", 4.0, 4.5), Word("beta", 4.6, 5.1)]
+    WORDS = [Word("gancho", 0.0, 0.5), Word("alpha", 4.0, 4.5),
+             Word("beta", 4.6, 5.1)]
 
     def test_multi_token_best_survives_pruning_and_flags(self):
         catalog = [{"path": f"a{i:05d}.mp4", "tokens": ["alpha"],

@@ -631,18 +631,18 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.63"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.64"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
         # Fail closed: never silently install a different version
         # than the pinned one. Opt in with REELFORGE_ALLOW_LATEST=1.
         if ($env:REELFORGE_ALLOW_LATEST -eq "1") {
-            Write-Host "Pinned 6.4.63 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.64 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
             if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
         } else {
-            Write-Host "Pinned 6.4.63 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.64 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
         }
     }
     if ($transcribeOk) {
@@ -661,13 +661,13 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.63"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.64"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
             if ($env:REELFORGE_ALLOW_LATEST -eq "1") {
-                Write-Host "Pinned 6.4.63 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..." -ForegroundColor Yellow
+                Write-Host "Pinned 6.4.64 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..." -ForegroundColor Yellow
                 $pipResult = Invoke-PipInstall "reelforge-claude-code"
             } else {
-                Write-Host "Pinned 6.4.63 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
+                Write-Host "Pinned 6.4.64 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
             }
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -823,11 +823,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.63") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.63 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.63; rerun the installer once 6.4.63 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.64") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.64 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.64; rerun the installer once 6.4.64 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.63)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.64)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

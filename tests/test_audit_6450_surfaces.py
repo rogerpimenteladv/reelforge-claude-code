@@ -88,7 +88,7 @@ class PluginTests(unittest.TestCase):
     def test_hook_sanitizes_path_and_python_env(self):
         cmd = json.loads(read("hooks/hooks.json"))[
             "hooks"]["PostToolUse"][0]["hooks"][0]["command"]
-        # Builtin-only PATH cleaning (6.4.63): tr/grep/paste would
+        # Builtin-only PATH cleaning (6.4.64): tr/grep/paste would
         # resolve through the inherited PATH being cleaned.
         self.assertIn("for _e in $PATH", cmd)
         self.assertNotIn("grep", cmd.split("unset DYLD")[0])

@@ -161,7 +161,7 @@ class Consistency(unittest.TestCase):
             self.assertNotIn('```powershell',s,name)
             self.assertIsNone(re.search(r'\w\\\\\w',s),name)
         readme=(ROOT/'README.md').read_text(encoding='utf-8')
-        self.assertIn('install.sh | bash',readme)
+        self.assertIn('install.sh | env -u BASH_ENV -u ENV bash',readme)
         ptbr=(ROOT/'README.pt-BR.md').read_text(encoding='utf-8')
         self.assertIn('Python 3.11+ e FFmpeg via brew',ptbr)
         self.assertIn('Começo rápido (Mac)',ptbr)

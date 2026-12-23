@@ -484,8 +484,9 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
                mode: str = "pip") -> dict[str, Any]:
     """Propose B-roll slots on phrase boundaries, matched to the catalog.
 
-    Slots never cover the hook (first 3s) and keep gaps so the speaker's
-    face remains the anchor of the edit.
+    Slots never cover the hook (first 3s of the transcript, which may
+    start at an offset) and keep gaps so the speaker's face remains
+    the anchor of the edit.
     """
     if not isinstance(mode, str) or mode not in {"pip", "fullscreen", "split"}:
         raise ValueError("mode must be pip, fullscreen or split")
@@ -563,7 +564,10 @@ def plan_broll(words: list[Word], catalog: list[dict[str, Any]], *,
     match_cache: dict[frozenset, list[dict[str, Any]]] = {}
     scan_budget = 2_000_000  # total posting visits across all phrases
     search_truncated = pruned_tokens > 0
-    next_allowed = 3.0
+    # Hook protection is relative to the transcript start: an
+    # offset transcript (first phrase at t=100) still has its hook
+    # in its first 3s, not at absolute t<3.
+    next_allowed = (phrases[0][0].start + 3.0) if phrases else 3.0
     for phrase in phrases:
         start, end = phrase[0].start, phrase[-1].end
         if start < next_allowed:

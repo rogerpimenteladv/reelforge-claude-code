@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set +x +v
 # End-to-end smoke test: synthesize a clip, plan cuts, caption, render.
 # Uses the bundled example transcript and an FFmpeg-generated test video,
 # so it works on a fresh Mac with no camera footage. The output lands in

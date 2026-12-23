@@ -1,4 +1,4 @@
-"""Audit loop 6.4.63 guards: callout anchor off wide faces,
+"""Audit loop 6.4.64 guards: callout anchor off wide faces,
 analyze span clamp, studio scene overlap, MCP surrogate id,
 mtllib quoted traversal, ecosystem clone link refusal, Whisper
 revision pin + HF endpoint hygiene, installer PATH-before-uname,
