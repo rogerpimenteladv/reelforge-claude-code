@@ -1204,6 +1204,14 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         _hf_names = list(_hf_env) + [
             name for name in os.environ
             if name.startswith("HF_HUB_DISABLE_")]
+        if os.name == "nt":
+            # Windows env names are case-insensitive: HTTPS_PROXY
+            # and https_proxy are ONE variable, so saving both
+            # would restore-then-delete it. Keep first per name.
+            _seen_names = set()
+            _hf_names = [n for n in _hf_names
+                         if not (n.upper() in _seen_names
+                                 or _seen_names.add(n.upper()))]
         _saved_hf = {name: os.environ.pop(name, None)
                      for name in _hf_names}
         try:
