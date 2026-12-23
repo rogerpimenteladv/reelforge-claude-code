@@ -18,7 +18,8 @@
   prefix regex); secret redaction parity -- access/refresh
   token, passwd/pwd/apikey/aws_secret_access_key, Cookie/
   sessionid, Digest response, private_key, auth, credential,
-  single-quoted JSON, short URL path segments; PIP_USE_PEP517
+  single-quoted JSON, short URL path segments (sed chain
+  split in two stages: BSD sed rejected the combined chain); PIP_USE_PEP517
   (+3 harmless PIP_*), FFREPORT and CURL_HOME warn+clear;
   documented PowerShell invocations gain -NoProfile
   -NonInteractive and Mac invocations drop BASH_ENV/ENV;
@@ -34,7 +35,7 @@
   edges; prompt category is whole-word; scene seed reduced
   mod 2^31 with fixed duration format; pinned comment is a
   binary two-word question. Guards tests/test_audit_6462.py;
-  1660 tests.
+  1661 tests.
 
 ## 6.4.61
 

@@ -151,7 +151,7 @@ class InstallerRedactionTests(unittest.TestCase):
                      "POSIX shell semantics (install.sh is macOS-only)")
     def test_sed_redacts_four_secret_formats(self):
         exprs = re.findall(r"sed '(s#://[^']*)'", read("install.sh"))
-        self.assertEqual(len(exprs), 7)
+        self.assertEqual(len(exprs), 14)
         cases = {
             "https://host/tok_x/simple": "https://host/***/simple",
             "user:pass@host/path": "***@host/path",
@@ -161,9 +161,11 @@ class InstallerRedactionTests(unittest.TestCase):
             "https://pypi.org/simple": "https://pypi.org/simple",
         }
         for value, expected in cases.items():
-            out = subprocess.run(["sed", exprs[0]], input=value,
-                                 capture_output=True, text=True,
-                                 check=True).stdout
+            out = value
+            for expr in exprs[:2]:
+                out = subprocess.run(["sed", expr], input=out,
+                                     capture_output=True, text=True,
+                                     check=True).stdout
             self.assertEqual(out, expected, value)
 
     def test_powershell_redaction_patterns_present(self):

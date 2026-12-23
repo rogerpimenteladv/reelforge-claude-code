@@ -159,7 +159,7 @@ class InstallerTests(unittest.TestCase):
         text = read("install.sh")
         cmd = re.search(
             r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| "
-            r"tr \"'\" '\"' \| sed '[^']*')", text).group(1)
+            r"tr \"'\" '\"' \| sed '[^']*' \| sed '[^']*')", text).group(1)
         inp = ("access_token=AAA111 refresh_token: BBB222 "
                "'password': 'CCC333' passwd=DDD444 pwd=EEE555 "
                "apiKey=FFF666 aws_secret_access_key=GGG777 "
@@ -173,6 +173,13 @@ class InstallerTests(unittest.TestCase):
                        "III999", "JJJ000", "KKK111", "LLL222",
                        "abc123zzval"):
             self.assertNotIn(secret, out)
+
+    def test_sed_chains_bsd_sized(self):
+        # BSD sed (macOS) rejected the combined 3754-char chain
+        # (CI #110): each stage stays under 2500 chars.
+        for chain in re.findall(r"sed '([^']{200,})'",
+                                read("install.sh")):
+            self.assertLess(len(chain), 2500)
 
     def test_ps_redaction_breadth(self):
         for rel in ("install.ps1",
