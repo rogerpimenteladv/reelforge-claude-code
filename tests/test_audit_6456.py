@@ -128,7 +128,7 @@ class InstallerTests(unittest.TestCase):
         import re
         text = read("install.sh")
         cmd = re.search(
-            r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| tr \"'\" '\"' \| sed '[^']*')",
+            r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| tr \"'\" '\"' \| sed '[^']*' \| sed '[^']*')",
             text).group(1)
         inp = ("AUTHORIZATION: basic AAA111 token=BBB222 "
                "password: CCC333 client_secret=DDD444 "

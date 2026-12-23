@@ -41,7 +41,7 @@ class SedRedactionGlobalTest(unittest.TestCase):
     def test_both_redactions_use_g_flag(self):
         sh = read("install.sh")
         exprs = re.findall(r"sed '(s#://[^']*)'", sh)
-        self.assertEqual(len(exprs), 7, exprs)
+        self.assertEqual(len(exprs), 14, exprs)
         for expr in exprs:
             self.assertTrue(expr.endswith("#g"), expr)
 
@@ -50,11 +50,13 @@ class SedRedactionGlobalTest(unittest.TestCase):
                      "POSIX shell semantics (install.sh is macOS-only)")
     def test_second_credentialed_url_also_redacted(self):
         sh = read("install.sh")
-        expr = re.findall(r"sed '(s#://[^']*)'", sh)[0]
+        exprs = re.findall(r"sed '(s#://[^']*)'", sh)[:2]
         value = ("https://user:secret1@mirror.example "
                  "https://user2:secret2@other.example")
-        out = subprocess.run(["sed", expr], input=value, text=True,
-                             capture_output=True, check=True).stdout
+        out = value
+        for expr in exprs:
+            out = subprocess.run(["sed", expr], input=out, text=True,
+                                 capture_output=True, check=True).stdout
         self.assertNotIn("secret1", out)
         self.assertNotIn("secret2", out)
         self.assertEqual(out.count("://***@"), 2, out)
