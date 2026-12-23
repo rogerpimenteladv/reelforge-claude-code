@@ -5,6 +5,8 @@ never copied into this MIT repo; surpassing references and voice
 similarity are measured in the QA loop / by the user listening, never
 guaranteed; community/adoption cannot be decreed.
 
+- v6.4.66/dashboard v89 (2026-12-23): dashboard rebuilt — cinematic black/gold hero, chapter 00 step-by-step per AI (Claude plugin / Codex AGENTS.md+MCP / CLI) with copyable exact commands; all prior features preserved; 1744 tests.
+
 - v6.0.0 3 modes, ecosystem catalog (13 repos, licenses), Codex Desktop, 15/6/6.
 - v6.1.0 stale README counts/badge, dashboard v18 ecosystem section, MCP 9th tool.
 - v6.1.1 PyPI page exposed stale README status/tests, README.pt-BR v1, CLAUDE counts, dashboard cards, Windows-first wording. Dashboard v19.

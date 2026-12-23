@@ -67,7 +67,7 @@ class Audit6431Dashboard(unittest.TestCase):
                     '"Buscar prompts":"Search prompts"',
                     '"Buscar cenas":"Search scenes"']:
             self.assertIn(key, HTML)
-        self.assertIn('class="i18n">versão</span> <b>6.4.65</b>', HTML)
+        self.assertIn('class="i18n">versão</span> <b>6.4.66</b>', HTML)
         self.assertIn('Search: voice, motion, b-roll', HTML)
         self.assertIn('Search scenes: legal, 3d, loop', HTML)
         # pipeline detail translates and survives language toggle
@@ -90,7 +90,7 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn('Se work/transcript.json não existir, transcreva antes '
                       'com reelforge transcribe input/source.mp4', HTML)
         self.assertIn('reelforge-claude-code[transcribe]', HTML)
-        self.assertIn('a versão instalada é >= a versão 6.4.65 (a deste '
+        self.assertIn('a versão instalada é >= a versão 6.4.66 (a deste '
                       'dashboard', HTML)
         self.assertIn('placeholders \\"SEU TÍTULO\\" e subtítulo '
                       '\\"Sua promessa\\"', HTML)
@@ -184,9 +184,9 @@ class Audit6431Dashboard(unittest.TestCase):
         self.assertIn("tgt.scrollIntoView({behavior:rm?\"auto\":"
                       "\"smooth\"});tgt.focus({preventScroll:true});",
                       HTML)
-        self.assertEqual(HTML.count('<section id='), 16)
+        self.assertEqual(HTML.count('<section id='), 17)
         self.assertEqual(
-            HTML.count('tabindex="-1">'), 16)
+            HTML.count('tabindex="-1">'), 17)
 
     def test_slash_shortcut_guards(self):
         self.assertIn('else if(e.key==="/"&&!e.ctrlKey&&!e.metaKey'
@@ -262,8 +262,8 @@ class Audit6431Dashboard(unittest.TestCase):
                       ':"Falhou — copie manualmente"));return ok}', HTML)
 
     def test_version_untouched(self):
-        self.assertIn('<b>6.4.65</b>', HTML)  # bumped by orchestrator each round
-        self.assertIn('(repo 6.4.65)', HTML)
+        self.assertIn('<b>6.4.66</b>', HTML)  # bumped by orchestrator each round
+        self.assertIn('(repo 6.4.66)', HTML)
 
 
 if __name__ == "__main__":

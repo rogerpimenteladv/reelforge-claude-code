@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.4.66
+
+- Dashboard reconstruído (v89): hero cinematográfico preto/dourado
+  com partículas (reduced-motion respeitado), capítulo 00 de cara
+  com passo a passo por IA — Claude Code Desktop (plugin completo),
+  Codex Desktop (AGENTS.md + MCP, honesto) e Terminal/CLI — comandos
+  copiáveis exatos, números com evidência; todas as funcionalidades
+  anteriores preservadas (builder, demos, galerias, benchmark,
+  ecossistema/3 modos, fluxo, FAQ, EN/PT, acessibilidade, mobile).
+
 ## 6.4.65
 
 - Audit loop, 9-front rounds over 6.4.64 (09:03 + 10:03 -03;
