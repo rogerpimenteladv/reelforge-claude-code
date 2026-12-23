@@ -904,6 +904,17 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "requires_consent_manifest": True,
         "consent_verified": consent_verified,
     }
+    try:
+        _out_stat = Path(output).lstat()
+    except OSError:
+        _out_stat = None
+    if _out_stat is not None and _out_stat.st_nlink > 1:
+        # ffmpeg -y writes THROUGH the inode: a hardlinked output
+        # truncates the other name too (symlink checks miss it).
+        raise ValueError(
+            f"voice output is a hardlink (st_nlink="
+            f"{_out_stat.st_nlink}): {output}; remove it or choose "
+            "another output path")
     if commercial and provider == "f5":
         plan["warnings"].append(
             "commercial use requested but the F5TTS_v1_Base "
@@ -1086,6 +1097,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "[IO.FileAttributes]::ReparsePoint))) { throw "
         "'voice output is a symlink/junction; remove it before "
         "running the voice setup' }")
+    _win_checks.append(
+        f"if ((Test-Path -LiteralPath {_out_lit}) -and "
+        f"((Get-Item -LiteralPath {_out_lit} -Force).LinkType "
+        "-eq 'HardLink')) { throw "
+        "'voice output is a hardlink; remove it before "
+        "running the voice setup' }")
     windows_setup[0] = windows_setup[0] + "; " + "; ".join(_win_checks)
     # Delete stale chunks from earlier runs BEFORE synthesis: a
     # failed/skipped synthesis (or a provider with no executable
@@ -1117,6 +1134,13 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         "echo 'work, the output folder or the voice output is a "
         "symlink; remove it before running the voice setup' >&2; "
         "exit 1; fi",
+        # Hardlink: [ -L ] misses it and ffmpeg -y writes through
+        # the inode. find -links +1 is POSIX-portable (GNU+BSD).
+        f"if [ -f {shlex.quote(output)} ] && "
+        f"[ -n \"$(find {shlex.quote(output)} -maxdepth 0 "
+        "-links +1 2>/dev/null)\" ]; then "
+        "echo 'the voice output is a hardlink; remove it before "
+        "running the voice setup' >&2; exit 1; fi",
         "mkdir -p "
                    + " ".join(shlex.quote(d) for d in posix_dirs)]
     posix_setup.append(

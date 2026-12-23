@@ -131,15 +131,36 @@ def self_check(*, edl: dict[str, Any] | None = None,
         if not isinstance(captions_ass, str) \
                 or len(captions_ass) > 16_000_000:
             raise ValueError("captions_ass must be ASS text (cap 16MB)")
-        _playres = re.search(r"(?mi)^PlayResX:\s*(\d+(?:\.\d+)?)",
-                             captions_ass)
-        _playres_x = float(_playres.group(1)) if _playres else 1080.0
+        # Section-scoped parse: a forged PlayResX before
+        # [Script Info] (or a Style outside [V4+ Styles]) is not
+        # what libass renders, so it must not scale the verdict.
+        _section = ""
+        _playres_values = []
+        _style_sizes = []
+        _has_script_info = "[script info]" in captions_ass.lower()
+        _has_styles = "[v4+ styles]" in captions_ass.lower()
+        for _line in captions_ass.splitlines():
+            _stripped = _line.strip()
+            if _stripped.startswith("[") and _stripped.endswith("]"):
+                _section = _stripped.lower()
+                continue
+            if _section == "[script info]" or not _has_script_info:
+                _m = re.match(r"(?i)PlayResX:\s*(\d+(?:\.\d+)?)",
+                              _stripped)
+                if _m:
+                    _playres_values.append(float(_m.group(1)))
+            if _section == "[v4+ styles]" or not _has_styles:
+                _m = re.match(r"Style:[^,]*,[^,]*,(\d+(?:\.\d+)?),",
+                              _stripped)
+                if _m:
+                    _style_sizes.append(float(_m.group(1)))
+        _dup_playres = len(_playres_values) > 1
+        _playres_x = _playres_values[0] if _playres_values else 1080.0
         # A forged PlayResX (0.0000001) or a 400-digit fontsize
         # must not scale into an infinite/absurd "legible" pass.
-        _plausible = 16 <= _playres_x <= 16384
+        _plausible = 16 <= _playres_x <= 16384 and not _dup_playres
         _scale = 1080.0 / _playres_x if _plausible else 1.0
-        _raw_sizes = [float(m) for m in re.findall(
-            r"(?m)^Style:[^,]*,[^,]*,(\d+(?:\.\d+)?),", captions_ass)]
+        _raw_sizes = list(_style_sizes)
         # \fs only inside Dialogue events: a comment line
         # mentioning \fs12 is not a rendered caption size.
         for _line in captions_ass.splitlines():
@@ -228,8 +249,21 @@ def self_check(*, edl: dict[str, Any] | None = None,
     if edl is None:
         warnings.append(
             "no EDL provided: pause-cut ratio and dead segments were NOT checked")
+    if captions_ass is None:
+        warnings.append(
+            "no captions file provided: caption size was checked "
+            "from the parameter default, not measured in a generated "
+            "file (pass --captions); verdict cannot be 'ready' "
+            "without it")
+    if studio is None:
+        warnings.append(
+            "no studio plan provided: scene jobs, B-roll budget and "
+            "CTA were NOT checked (pass --studio); verdict cannot "
+            "be 'ready' without it")
     passed = sum(c["pass"] for c in checks)
-    ready = passed == len(checks) and analysis is not None and edl is not None
+    ready = (passed == len(checks) and analysis is not None
+             and edl is not None and captions_ass is not None
+             and studio is not None)
     return {"checks": checks, "passed": passed, "total": len(checks),
             "warnings": warnings,
             "verdict": "ready" if ready else "review"}
@@ -349,6 +383,11 @@ def _validated_source(edl: dict[str, Any]) -> str:
     from .core import _require_encodable, validate_local_path
     _require_encodable(raw, "EDL source")
     validate_local_path(raw, label="EDL source")
+    _base = raw.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    if raw.rstrip().endswith(("/", "\\")) or _base in ("", ".", ".."):
+        raise ValueError(
+            f"EDL source must name a media file, not a directory: "
+            f"{raw!r}")
     return raw
 
 
@@ -406,6 +445,14 @@ def export_cmx3600(edl: dict[str, Any], title: str = "ReelForge edit") -> str:
         _src_name = str(edl.get('source', 'source.mp4')).replace(
             "\\", "/").rstrip("/").rsplit("/", 1)[-1] or "source.mp4"
         lines.append(f"* FROM CLIP NAME: {clean(_src_name)}")
+        _zoom = float(segment.get("zoom", 1.0))
+        if _zoom != 1.0:
+            # CMX3600 has no transform: name the punch-in instead
+            # of silently exporting a plain cut as "the same edit".
+            lines.append(
+                f"* REELFORGE ZOOM: {_zoom:g}x punch-in on this "
+                "segment (apply scale in your editor; CMX3600 "
+                "cannot carry it)")
     return "\n".join(lines) + "\n"
 
 
@@ -438,12 +485,23 @@ def export_fcpxml(edl: dict[str, Any], *, width: int = 1080,
                 f"FCPXML segment {segment['start']}-{segment['end']}s "
                 f"quantizes to zero frames at {fps}fps; use a higher "
                 "fps or longer segments")
-        clips.append(
+        _zoom = float(segment.get("zoom", 1.0))
+        _clip_open = (
             f'          <asset-clip ref="r2" '
             f'offset="{cursor_frames}/{fps}s" '
             f'name="segment-{xml_escape(str(segment.get("index", "")), _QUOTE)}" '
             f'start="{start_frames}/{fps}s" '
-            f'duration="{duration_frames}/{fps}s"/>')
+            f'duration="{duration_frames}/{fps}s"')
+        if _zoom != 1.0:
+            # Carry the punch-in as an adjust-transform scale so
+            # the export is the same edit, not a plain cut.
+            clips.append(
+                _clip_open + ">\n"
+                f'            <adjust-transform '
+                f'scale="{_zoom:g} {_zoom:g}"/>\n'
+                "          </asset-clip>")
+        else:
+            clips.append(_clip_open + "/>")
         cursor_frames += duration_frames
         max_clip_end_frames = max(
             max_clip_end_frames, start_frames + duration_frames)

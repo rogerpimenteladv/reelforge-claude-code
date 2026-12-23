@@ -1,5 +1,41 @@
 # Changelog
 
+## 6.4.62
+
+- Audit loop, 9-front round (dashboard/docs/render clean;
+  journey clean except the 6.4.61 pin window). CI #109 for
+  6.4.61 went red on ubuntu/Python 3.14 only: deeply nested
+  JSON (20000 levels) parses without RecursionError there, so
+  a forged broll sidecar produced no sidecar_error -- explicit
+  iterative depth cap (64) now refuses it on every platform;
+  6.4.61 was never released, 6.4.62 supersedes it. Security:
+  MTL `norm`/PBR map statements and filenames with spaces are
+  validated whole (known options consumed, remainder checked);
+  FBX external-path scan streams the whole file instead of a
+  16MB prefix; voice join refuses a hardlinked output at plan
+  time and in both platform setups. Plugin/installers: QA
+  hook ReDoS guard (segment cap + reelforge token before the
+  prefix regex); secret redaction parity -- access/refresh
+  token, passwd/pwd/apikey/aws_secret_access_key, Cookie/
+  sessionid, Digest response, private_key, auth, credential,
+  single-quoted JSON, short URL path segments; PIP_USE_PEP517
+  (+3 harmless PIP_*), FFREPORT and CURL_HOME warn+clear;
+  documented PowerShell invocations gain -NoProfile
+  -NonInteractive and Mac invocations drop BASH_ENV/ENV;
+  doctor.md discloses HOMEBREW_ARTIFACT_DOMAIN/
+  HOMEBREW_PIP_INDEX_URL. Code: QA parses PlayResX/Style only
+  inside their ASS sections (duplicate PlayResX forged) and
+  'ready' now also requires a measured captions file and a
+  studio plan; 1-scene studio plans get a CTA; CMX/FCPXML
+  exports carry segment zoom and refuse directory sources;
+  ecosystem clones land in ../reelforge-companions/<repo>,
+  outside the MIT tree; retakes validates known-field types
+  and surrogate extras; motion counter/bar/kinetic/lower-third
+  edges; prompt category is whole-word; scene seed reduced
+  mod 2^31 with fixed duration format; pinned comment is a
+  binary two-word question. Guards tests/test_audit_6462.py;
+  1660 tests.
+
 ## 6.4.61
 
 - Audit loop, 9-front round (CI #101 green 15/15 and publication

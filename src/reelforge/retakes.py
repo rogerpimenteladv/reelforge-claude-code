@@ -339,8 +339,16 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
     def _json_finite(value, depth=0):
         if depth > 8:
             return False
-        if value is None or isinstance(value, (bool, str)):
-            return not isinstance(value, str) or len(value) <= 100_000
+        if value is None or isinstance(value, bool):
+            return True
+        if isinstance(value, str):
+            if len(value) > 100_000:
+                return False
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                return False
+            return True
         if isinstance(value, (int, float)):
             return _finite(value)
         if isinstance(value, list):
@@ -348,9 +356,17 @@ def apply_retakes_to_edl(edl: dict[str, Any], report: dict[str, Any]) -> dict[st
                 _json_finite(v, depth + 1) for v in value)
         if isinstance(value, dict):
             return len(value) <= 10_000 and all(
-                isinstance(k, str) and _json_finite(v, depth + 1)
+                isinstance(k, str) and len(k) <= 200
+                and _json_finite(k, depth + 1)
+                and _json_finite(v, depth + 1)
                 for k, v in value.items())
         return False
+    # Known fields keep their types: title={"x":1} or source=123
+    # used to ride through and break later unnamed.
+    for _field in ("title", "source"):
+        if _field in edl and not isinstance(edl[_field], str):
+            raise ValueError(
+                f"EDL {_field} must be a string: {edl[_field]!r}")
     for _key, _value in edl.items():
         if _key not in {"segments", "source_duration"} \
                 and not _json_finite(_value):

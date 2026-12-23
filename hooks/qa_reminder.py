@@ -287,8 +287,16 @@ def main() -> int:
         code = re.split(r"\s#", _flags(seg), maxsplit=1)[0]
         return bool(re.search(r"(?:^|\s)(?:--dry-run|--help|-h)(?:\s|=|$)",
                               code))
+    def _is_render(seg):
+        # ReDoS guard: the prefix grammar backtracks exponentially
+        # on repeated dangling options (sudo -u -u -u ...). A real
+        # render segment names reelforge and is short; anything
+        # else never reaches the regex.
+        if len(seg) > 8192 or "reelforge" not in seg.lower():
+            return False
+        return bool(RENDER.search(_mask_quoted(seg)))
     real = [seg for seg in segments
-            if RENDER.search(_mask_quoted(seg)) and not _suppressed(seg)]
+            if _is_render(seg) and not _suppressed(seg)]
     if not real:
         return 0
     cwd = str(data.get("cwd") or os.getcwd())

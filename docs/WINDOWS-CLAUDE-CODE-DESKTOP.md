@@ -20,7 +20,7 @@ on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first:
 
 ```powershell
-irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.61/install.ps1 | iex
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.62/install.ps1 | iex
 ```
 
 Then reopen PowerShell and Claude Code Desktop so both see the new
@@ -31,8 +31,8 @@ checks Git/Python/FFmpeg first and installs only with your explicit
 `-Install` flag:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1
-powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
 ```
 
 `-Install` uses winget to install whatever is missing (`Git.Git`,
@@ -62,7 +62,7 @@ Two ways in — pick one:
   commands are namespaced: `/reelforge-claude-code:doctor`,
   `/reelforge-claude-code:edit-video`, and so on. The plugin does not
   embed the CLI/MCP engine: if you did not run the one-command
-  installer above, also run `pip install reelforge-claude-code==6.4.61`
+  installer above, also run `pip install reelforge-claude-code==6.4.62`
   (pinned to match the plugin; an unpinned install risks CLI/plugin
   skew; with Python 3.11+ and FFmpeg on PATH) so the plugin commands and
   the MCP server have the `reelforge` binary to call, then reopen

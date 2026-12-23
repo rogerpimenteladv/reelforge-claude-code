@@ -206,7 +206,21 @@ class _ExternalRefError(ValueError):
 _MTL_MAP_KEYS = frozenset({
     "map_kd", "map_ka", "map_ks", "map_ke", "map_ns", "map_d",
     "map_bump", "bump", "disp", "refl", "decal",
+    # Blender's MTL importer also reads these file statements
+    # (PBR normal/roughness/metallic/emissive maps): "norm" does
+    # not start with map_ and escaped the check entirely.
+    "norm", "map_pr", "map_pm", "map_ps", "map_rma", "map_orm",
+    "map_aniso", "map_anisor", "map_clearcoat", "map_sheen",
 })
+# MTL texture options with their argument counts; anything else
+# before the filename is refused (fail-closed), so a filename
+# with spaces cannot hide traversal in an earlier token while
+# the last token looks clean.
+_MTL_OPTION_ARGS = {
+    "-blendu": 1, "-blendv": 1, "-boost": 1, "-mm": 2,
+    "-o": 3, "-s": 3, "-t": 3, "-texres": 1, "-clamp": 1,
+    "-bm": 1, "-imfchan": 1, "-type": 1, "-cc": 1,
+}
 
 
 def _check_external_ref(uri: str) -> str | None:
@@ -307,10 +321,18 @@ def _obj_mtl_refs(text: str, *, allow_mtllib: bool):
                 yield "mtllib", token
         elif key in _MTL_MAP_KEYS or key.startswith("map_"):
             tokens = value.split()
-            if tokens:
-                # Options (-s/-o/-t/-bm/-type ...) precede the
-                # filename, which is always the last token.
-                yield "map", tokens[-1]
+            # Consume only known options (with their arguments);
+            # the remainder is the filename, spaces included, and
+            # is validated whole. An unknown option token stays
+            # in the remainder and fails the external-ref check
+            # if it carries traversal/absolute/scheme characters.
+            index = 0
+            while index < len(tokens) \
+                    and tokens[index].lower() in _MTL_OPTION_ARGS:
+                index += 1 + _MTL_OPTION_ARGS[tokens[index].lower()]
+            remainder = " ".join(tokens[index:])
+            if remainder:
+                yield "map", remainder
 
 
 # FBX texture paths live in printable strings (binary node
@@ -423,12 +445,12 @@ def _validate_model_external_refs(model_path: str) -> None:
     through unchecked). A .glb's JSON chunk is parsed and its
     buffer/image URIs checked like a .gltf's; a malformed GLB
     header/chunk is refused (fail-closed). An .fbx embeds texture paths as
-    strings: the first 16MB are scanned (printable ASCII and
-    UTF-16 strings only) and absolute/UNC/traversal texture
-    paths refused. That FBX scan is a conservative heuristic,
-    not a full FBX parse: paths past 16MB, compressed or
-    obfuscated strings are not proven absent, and a clean scan
-    is not a guarantee the FBX references nothing external.
+    strings: the whole file is scanned in chunks (printable
+    ASCII and UTF-16 strings only) and absolute/UNC/traversal
+    texture paths refused. That FBX scan is a conservative
+    heuristic, not a full FBX parse: compressed or obfuscated
+    strings are not proven absent, and a clean scan is not a
+    guarantee the FBX references nothing external.
     A missing model is allowed (script generation); Blender
     reports it at import time."""
     if not model_path:
@@ -520,9 +542,23 @@ def _validate_model_external_refs(model_path: str) -> None:
                         _check_local_ref_file(
                             _candidate.parent, _map_rel, _map_value)
         elif _lower.endswith(".fbx"):
+            # Scan the WHOLE file in chunks with overlap: a 16MB
+            # prefix scan let padding push an absolute texture
+            # path past the cap (fail-open, same class as the OBJ
+            # prefix fix). Overlap covers a path split across
+            # chunk boundaries.
+            _found = False
+            _tail = b""
             with _p.open("rb") as _handle:
-                _data = _handle.read(16_000_000)
-            if _fbx_embedded_absolute_path(_data):
+                while True:
+                    _chunk = _handle.read(4_000_000)
+                    if not _chunk:
+                        break
+                    if _fbx_embedded_absolute_path(_tail + _chunk):
+                        _found = True
+                        break
+                    _tail = _chunk[-65536:]
+            if _found:
                 raise _ExternalRefError(
                     f"3d model references an external file "
                     f"outside its folder: {model_path!r} embeds "

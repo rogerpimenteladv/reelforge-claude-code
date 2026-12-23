@@ -58,39 +58,39 @@ def catalog(mode: int | None = None) -> list[dict]:
              "license": lic, "role": role, "modes": list(m),
              "pinned_commit": pin, "pinned_as_of": "2026-12-20",
              "install_commands": [
-                 f"git clone --no-checkout https://github.com/{r}.git",
-                 f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}}",
-                 f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}",
+                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}",
+                 f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
                  f"-c filter.lfs.smudge= -c filter.lfs.process= "
                  f"checkout {pin}",
-                 f"git -C {r.split('/')[1]} rev-parse HEAD"],
+                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"],
              # Windows PowerShell 5.1 has no && operator: the Windows
              # form chains with $LASTEXITCODE checks instead. Run the
              # three install_commands in order, stopping on any error,
              # on every platform; install_posix is the same sequence
              # joined for POSIX shells only.
              "install_windows": (
-                 f"git clone --no-checkout https://github.com/{r}.git; "
+                 f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'clone failed' }; "
-                 f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}}; "
+                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'pin verify failed' }; "
-                 f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
                  f"-c filter.lfs.smudge= -c filter.lfs.process= "
                  f"checkout {pin}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'checkout failed' }; "
-                 f"git -C {r.split('/')[1]} rev-parse HEAD"),
-             "install_posix": (f"git clone --no-checkout https://github.com/{r}.git && "
-                         f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}} && "
-                         f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
+             "install_posix": (f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
+                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}} && "
+                         f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
                          f"-c filter.lfs.smudge= -c filter.lfs.process= "
                          f"checkout {pin} && "
-                         f"git -C {r.split('/')[1]} rev-parse HEAD"),
-             "install": (f"git clone --no-checkout https://github.com/{r}.git && "
-                         f"git -C {r.split('/')[1]} rev-parse {pin}^{{commit}} && "
-                         f"git -C {r.split('/')[1]} -c core.hooksPath=/dev/null "
+                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
+             "install": (f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
+                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}} && "
+                         f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
                          f"-c filter.lfs.smudge= -c filter.lfs.process= "
                          f"checkout {pin} && "
-                         f"git -C {r.split('/')[1]} rev-parse HEAD"),
+                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
              "install_note": ("STOP on any error: if the clone "
                               "fails (e.g. the folder already exists), "
                               "do not run the later commands against "
@@ -101,7 +101,9 @@ def catalog(mode: int | None = None) -> list[dict]:
                               "check LICENSE at that commit before "
                               "executing anything from the companion; "
                               "a newer HEAD is a new consent decision. "
-                              "Clone uses --no-checkout so the moving "
+                              "Clone lands in ../reelforge-companions/<repo>, outside "
+                              "the current repository tree (never nested in "
+                              "the MIT tree). Clone uses --no-checkout so the moving "
                               "HEAD is never materialized; verify the "
                               "rev-parse output equals the pinned "
                               "commit before running anything."),

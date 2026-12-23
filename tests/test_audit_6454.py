@@ -157,7 +157,7 @@ class InstallerRedactionTests(unittest.TestCase):
             "user:pass@host/path": "***@host/path",
             "Bearer AAA111 Basic BBB222": "Bearer *** Basic ***",
             "https://user:p@ss@host/x?token=abc":
-                "https://***@host/x?***",
+                "https://***@host/***",
             "https://pypi.org/simple": "https://pypi.org/simple",
         }
         for value, expected in cases.items():
@@ -171,7 +171,7 @@ class InstallerRedactionTests(unittest.TestCase):
             text = read(rel)
             for pattern in (r"'(?i)\b(Bearer|Basic)\s+\S+', '$1 ***'",
                             r"'([^:/])/tok[^\s/]*', '$1/***'",
-                            r"'([^:/])/[^\s/]{16,}', '$1/***'",
+                            r"'([^:/])/[^\s/]{8,}', '$1/***'",
                             r"'[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', "
                             r"'***@$1'"):
                 # install.ps1 carries a third chain for the
@@ -225,9 +225,9 @@ class SurfaceTests(unittest.TestCase):
                     "docs/index.html", ".claude/commands/doctor.md",
                     ".claude/commands/tracking.md"):
             text = read(rel)
-            self.assertIn("6.4.61", text, rel)
+            self.assertIn("6.4.62", text, rel)
             self.assertNotIn("6.4.53", text, rel)
-        self.assertIn("dashboard v84", read("docs/index.html"))
+        self.assertIn("dashboard v85", read("docs/index.html"))
 
 
 if __name__ == "__main__":

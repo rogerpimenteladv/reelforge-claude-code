@@ -198,12 +198,14 @@ def lower_third_ass(name: str, role: str = "", *, start: float = 0.0, duration: 
     _anim = max(1, min(450, int(duration * 400)))
     _fade = max(1, min(250, int(duration * 200)))
     name_disp, name_fs = _fit_or_break(name.upper(), 64, text_avail)
-    if len(name_disp) > (2 if role else 5):
+    _max_lines = 2 if role else 5
+    if len(name_disp) > _max_lines:
         raise ValueError(
             f"lower-third name wraps to {len(name_disp)} lines on a "
-            f"{width}x{height} canvas (max 2 fit the 150px plate "
-            "without overlapping the role); shorten it or use a "
-            "wider canvas")
+            f"{width}x{height} canvas (max {_max_lines} fit the "
+            "150px plate"
+            + (" without overlapping the role" if role else "")
+            + "); shorten it or use a wider canvas")
     lines.append(_event(3, start, end, "Motion",
                         rf"{{\an7\move({x+40-slide},{y+18},{x+40},{y+18},0,{_anim})\fad({_fade},{_fade})\fs{name_fs}}}"
                         + "\\N".join(_esc(p) for p in name_disp)))
@@ -255,15 +257,19 @@ def counter_ass(label: str, target: float, *, start: float = 0.0, duration: floa
     cx, cy = width // 2, int(height * 0.30)
     # ASS centisecond floor: 31 steps in <0.3s stacked simultaneous
     # numbers at one position; adapt steps to the duration.
-    steps = max(1, min(30, int(duration * 100)))
+    # Below 2cs the centisecond floor stacks step 0 and the final
+    # hold at the same timestamp: one event with the final value.
+    steps = 0 if duration < 0.02 else max(1, min(30, int(duration * 100)))
     lines = [_header(width, height, "ReelForge counter")]
     for i in range(steps + 1):
-        t0 = start + duration * i / steps
-        t1 = start + duration * (i + 1) / steps if i < steps else start + duration + 1.2
-        progress = 1 - (1 - i / steps) ** 3  # ease-out cubic
+        t0 = start if steps == 0 else start + duration * i / steps
+        t1 = (start + duration * (i + 1) / steps if i < steps
+              else start + duration + 1.2)
+        progress = 1.0 if steps == 0 else 1 - (1 - i / steps) ** 3
         value = target * progress
         text = f"{prefix}{format_pt_br(value, decimals)}{suffix}"
-        scale = 100 + int(18 * math.sin(math.pi * i / steps))
+        scale = 100 if steps == 0 else 100 + int(
+            18 * math.sin(math.pi * i / steps))
         # Fixed Kinetic fs92 cut a long prefix/number/suffix off the
         # canvas; shrink per event (118% pop scale included).
         if _text_units(text) * 18 * 1.18 > width - 80:
@@ -357,6 +363,8 @@ def bar_chart_ass(title: str, items: list[tuple[str, float]], *, start: float = 
     for i, (label, value) in enumerate(items):
         y = top + i * row_h
         bar_w = int(chart_w * abs(value) / max_value)
+        if value != 0 and bar_w < 2:
+            bar_w = 2  # a positive value must not draw invisible
         delay = i * _step
         _anim_end = min(_dur_ms, delay + 650)
         if _anim_end <= delay:
@@ -598,7 +606,8 @@ def kinetic_typography_ass(words: Iterable[Word], *, width: int = 1080, height: 
                 fade_out = _event_ms - fade_in
             return rf"\fad({fade_in},{fade_out})"
 
-        end = max(word.end, word.start + 0.28)
+        end = min(max(word.end, word.start + 0.28),
+                  word.start + 1.5)
         if i + 1 < len(words):
             # Simultaneous starts included: two centre events up at
             # once overlap; clamp to the next start (0.01 floor).

@@ -41,7 +41,7 @@ on Windows 11); without it, install Git, Python 3.11+ and FFmpeg
 manually first:
 
 ```powershell
-irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.61/install.ps1 | iex
+irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.62/install.ps1 | iex
 ```
 
 Mac (checks Git — it may come with Apple's Command Line Tools — and
@@ -53,7 +53,7 @@ The installer uses `brew` but does not install Homebrew itself.
 Git may already come with Apple's Command Line Tools:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.61/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.62/install.sh | bash
 ```
 
 ### Already have Python 3.11+ and FFmpeg — pip
@@ -148,10 +148,10 @@ ReelForge lives inside Claude Code Desktop, not as a standalone Windows app.
    then `/plugin install reelforge-claude-code@reelforge`:
    15 slash commands, 6 skills, 6 agents and a QA hook.
 3. If Python/FFmpeg were already present, install the engine the
-   plugin drives with `pip install reelforge-claude-code==6.4.61`
+   plugin drives with `pip install reelforge-claude-code==6.4.62`
    (pinned to match the plugin; an unpinned install risks CLI/plugin
    skew; provides the `reelforge` CLI and the MCP server, 9 tools; add
-   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.61"` —
+   `[transcribe]` — `pip install "reelforge-claude-code[transcribe]==6.4.62"` —
    for local faster-whisper transcription). Make sure FFmpeg/FFprobe
    are on PATH (Windows: winget; Mac: brew), reopen Claude Code
    Desktop, and run `/reelforge-claude-code:doctor`
@@ -315,14 +315,14 @@ not like, you edit one number and re-render. That is the whole point:
 
 Clean machine (no Git yet)? `git clone` cannot be your first step:
 run the remote one-command installer first —
-`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.61/install.ps1 | iex`
+`irm https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.62/install.ps1 | iex`
 — then reopen PowerShell so it sees the new PATH, and only then clone:
 
 ```powershell
 git clone https://github.com/rogerpimenteladv/reelforge-claude-code.git
 cd reelforge-claude-code
 New-Item -ItemType Directory -Force input, work, output | Out-Null
-powershell -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\windows\Setup-ReelForge.ps1 -Install
 ```
 
 `Setup-ReelForge.ps1 -Install` installs the CLI into this clone's
@@ -353,14 +353,14 @@ Prefer the terminal? The same pipeline by hand:
 ```
 
 No footage handy? `scripts/windows/Render-Example.ps1` (Windows) or
-`bash scripts/macos/render-example.sh` (Mac; bash form because the snapshot-published file may lack the executable bit) synthesizes a test clip and runs
+`env -u BASH_ENV -u ENV bash scripts/macos/render-example.sh` (Mac; bash form because the snapshot-published file may lack the executable bit) synthesizes a test clip and runs
 the full pipeline on the bundled example transcript.
 
 ## Quick start (Mac)
 
 Clean machine (no Git yet)? `git clone` cannot be your first step:
 run the remote one-command installer first —
-`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.61/install.sh | bash`
+`curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/reelforge-claude-code/v6.4.62/install.sh | bash`
 — then reopen Terminal so it sees the new PATH, and only then clone:
 
 ```bash
@@ -429,7 +429,7 @@ tests/                Unit tests (PYTHONPATH=src python3 -m unittest discover -s
 
 ## Honest status
 
-ReelForge is at **v6.4.61**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1631 unit tests passing.
+ReelForge is at **v6.4.62**: 3-mode onboarding, companion ecosystem with consent, Claude Code + Codex Desktop (Windows and Mac), Claude Code plugin with 15 slash commands, 6 skills and 6 agents, MCP with 9 tools in both apps, 52 cinema templates, 24 styles, 868 counted prompts/scenes and an interactive dashboard — 1660 unit tests passing.
 The full stack — probe, transcribe,
 analyze, plan, captions, studio storyboard, kinetic/motion layers,
 B-roll compositing, voice-clone workflow, 3D scene generation, preview,

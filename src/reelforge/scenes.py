@@ -185,12 +185,15 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
     # Seed is interpolated into JS as a number: only 1-16 hex digits
     # (library seeds are 8). int(...,16) alone accepts "-1", "+1",
     # " 1 " and arbitrarily huge values that break the LCG/page.
+    # The LCG state is mod 2^31, so reduce in Python: a 16-hex
+    # seed interpolated raw loses integer precision in JS and the
+    # HUD showed a different seed than the page ran.
     if not isinstance(scene["seed"], str) \
             or not re.fullmatch(r"[0-9a-fA-F]{1,16}", scene["seed"]):
         raise ValueError(
             f"scene seed must be 1-16 hex digits: "
             f"{_short_repr(scene['seed'])}")
-    seed = int(scene["seed"], 16)
+    seed = int(scene["seed"], 16) % 2147483648
     duration = float(scene["duration"])
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
@@ -201,7 +204,7 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
 font-family:Arial,sans-serif}}#hud b{{color:#ffd700;font-size:30px}}
 #hud p{{color:#9fb0d0}}</style></head><body>
 <canvas id="c"></canvas>
-<div id="hud"><b>{title}</b><p>{palette} · {camera} · {duration}s · seed {seed:x}</p></div>
+<div id="hud"><b>{title}</b><p>{palette} · {camera} · {duration:.3f}s · seed {seed:x}</p></div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H;const DPR=Math.min(devicePixelRatio||1,2);
@@ -211,7 +214,7 @@ const rnd=()=>{{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}}
 const pts=Array.from({{length:140}},()=>({{x:rnd(),y:rnd(),r:1+rnd()*3,s:.2+rnd()}}));
 const t0=performance.now();let done=false;rs();addEventListener('resize',rs);
 function frame(now){{
-  const t=(now-t0)/1000,p=Math.min(t/{duration},1);
+  const t=(now-t0)/1000,p=Math.min(t/{duration:.6f},1);
   ctx.fillStyle='#05070d';ctx.fillRect(0,0,W,H);
   const cx=W/2,cy=H*0.42,R=Math.min(W,H)*(0.10+0.20*(1-Math.pow(1-p,3)));
   const g=ctx.createRadialGradient(cx,cy,0,cx,cy,R*2.2);

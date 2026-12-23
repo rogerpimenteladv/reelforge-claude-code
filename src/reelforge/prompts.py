@@ -11,6 +11,8 @@ never promise views.
 
 from __future__ import annotations
 
+import re
+
 import unicodedata
 
 from .core import _short_repr
@@ -159,8 +161,13 @@ def list_prompts(category: str | None = None) -> list[dict[str, str]]:
         raise ValueError(
             "prompt category has no searchable characters: "
             f"{category[:160]!r}")
+    # Whole-word(s) match, not raw substring: "a" used to return
+    # 80 prompts across categories while the CLI promises an
+    # exact category list. "retencao" still matches the word in
+    # "Hook e retenção".
+    _pattern = re.compile(r"(?<!\w)" + re.escape(needle) + r"(?!\w)")
     return [dict(p) for p in PROMPTS
-            if needle in _fold(p["category"])]
+            if _pattern.search(_fold(p["category"]))]
 
 
 # OS-neutral aliases for the two briefs whose legacy ids say "windows"

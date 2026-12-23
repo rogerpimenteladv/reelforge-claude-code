@@ -11,6 +11,8 @@
 param()
 
 $ErrorActionPreference = "Stop"
+# FFREPORT=file=<path> makes every ffmpeg run truncate that path.
+Remove-Item Env:FFREPORT -ErrorAction SilentlyContinue
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
 }

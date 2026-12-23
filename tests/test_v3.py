@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from reelforge.core import Word
+from reelforge.core import Word, to_ass
 from reelforge.distribute import cover_ass, seo_pack
 from reelforge.mcp_server import call_tool, handle
 from reelforge.qa import approval_sheet_html, export_cmx3600, export_fcpxml, self_check
@@ -32,7 +32,9 @@ class QaExportTests(unittest.TestCase):
                       "filler_words": {"um": 1}},
             studio={"scenes": [{"job": "hook", "text": "Você assinou."},
                                {"job": "explain", "text": "O contrato."},
-                               {"job": "cta", "text": "Salva e envia."}]})
+                               {"job": "cta", "text": "Salva e envia."}]},
+            captions_ass=to_ass([Word("Você", 0.0, 0.5),
+                                 Word("assinou.", 0.5, 1.0)]))
         self.assertEqual(report["verdict"], "ready")
 
     def test_timeline_exports(self):

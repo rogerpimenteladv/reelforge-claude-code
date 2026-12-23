@@ -340,6 +340,21 @@ def scan_catalog(folder: str | Path) -> list[dict[str, Any]]:
                     else "utf-8-sig"))
                 if not isinstance(meta, dict):
                     raise ValueError("sidecar is not a JSON object")
+                # Explicit depth cap, iterative: Python 3.14 on
+                # Ubuntu parses 20000-deep JSON without
+                # RecursionError (Windows raises), so relying on
+                # the parser made forged nesting platform-dependent.
+                _stack = [(meta, 0)]
+                while _stack:
+                    _node, _depth = _stack.pop()
+                    if _depth > 64:
+                        raise ValueError(
+                            "sidecar JSON nested too deep (cap 64)")
+                    if isinstance(_node, dict):
+                        _stack.extend((v, _depth + 1)
+                                      for v in _node.values())
+                    elif isinstance(_node, list):
+                        _stack.extend((v, _depth + 1) for v in _node)
                 json.dumps(meta).encode("utf-8")  # surrogates -> error
                 if not isinstance(meta.get("tags", []), list) \
                         or len(meta.get("tags", [])) > 1000 \

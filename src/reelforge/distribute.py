@@ -214,7 +214,9 @@ def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
             + (f"Para quem vive de {niche_clean}: " if niche_clean else "")
             + "salve para revisar e envie para quem precisa "
             f"ouvir isso hoje.\n\n" + " ".join(hashtags[:5])),
-        "pinned_comment": "Qual parte mais te surpreendeu? Comenta aqui.",
+        "pinned_comment": ("Você salva ou envia para quem precisa? "
+                           "Responde em duas palavras: salvo / "
+                           "enviei."),
         "chapters": chapters,
         "niche": niche_clean,
         "note": "Keyword in the first caption line; send/save CTA; no "

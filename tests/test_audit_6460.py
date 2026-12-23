@@ -118,7 +118,7 @@ class InstallerTests(unittest.TestCase):
             self.skipTest("no sh")
         text = read("install.sh")
         cmd = re.search(
-            r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| sed '[^']*')",
+            r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| tr \"'\" '\"' \| sed '[^']*')",
             text).group(1)
         inp = ('Authorization: BEARER abc123 TOKEN=def456 '
                'Bearer  ghi789 {"x-api-key": "jkl012"} '
