@@ -1,5 +1,21 @@
 # Changelog
 
+## 6.4.67
+
+- Audit loop, 9-front round over 6.4.66 (docs/plugin/render clean;
+  render 1080x1920, -13.96 LUFS). Dashboard v90: chapter-00 title
+  and copy buttons translated, copy feedback via copyTxt (no false
+  "Copiado"), pin only on the Claude route (Codex unpinned per
+  AGENTS.md; section 08 Claude card pinned), quick search includes
+  chapter 00, ARIA tabs + arrow keys, onboard example labeled.
+  Code: ecosystem git commands clear the full GIT_* surface the
+  installers clear. Security: HF/proxy/CA env cleared before the
+  faster_whisper import (hub reads env at import; XDG_CACHE_HOME
+  and tokens included, fail-closed if already imported); hook
+  reads $CLAUDE_PLUGIN_ROOT from the environment instead of textual
+  substitution inside double quotes. Guards tests/test_audit_6467.py;
+  1753 tests.
+
 ## 6.4.66
 
 - Dashboard reconstruído (v89): hero cinematográfico preto/dourado

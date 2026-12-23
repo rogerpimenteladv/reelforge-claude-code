@@ -96,16 +96,16 @@ class Security6465(unittest.TestCase):
         for row in catalog():
             for key in ("install_commands",):
                 for cmd in row[key][1:]:
-                    self.assertIn("unset GIT_EXEC_PATH", cmd)
+                    self.assertIn("GIT_EXEC_PATH", cmd)
                     self.assertIn("GIT_CONFIG_KEY_$_rf_i", cmd)
                     self.assertIn("GIT_TERMINAL_PROMPT=0 exec git", cmd)
             for key in ("install_posix", "install"):
-                self.assertIn("unset GIT_EXEC_PATH", row[key])
+                self.assertIn("GIT_EXEC_PATH", row[key])
                 self.assertIn("-c protocol.allow=never", row[key])
                 self.assertIn("-c protocol.https.allow=always", row[key])
                 self.assertIn("--template=", row[key])
             win = row["install_windows"]
-            self.assertIn("Remove-Item Env:GIT_EXEC_PATH", win)
+            self.assertIn("Env:GIT_EXEC_PATH", win)
             self.assertIn("GIT_CONFIG_KEY_$rf_i", win)
             self.assertIn("-c protocol.allow=never", win)
             self.assertNotIn("&&", win)

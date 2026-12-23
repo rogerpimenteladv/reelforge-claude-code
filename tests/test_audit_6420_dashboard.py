@@ -40,7 +40,7 @@ class Dashboard6420(unittest.TestCase):
         dest = DASH[DASH.index("const DEST="):DASH.index("];", DASH.index("const DEST="))]
         anchors = re.findall(r'"(#[a-z0-9]+)"', dest)
         self.assertEqual(len(anchors), len(set(anchors)), f"DEST duplicado: {anchors}")
-        self.assertEqual(anchors, ["#pipeline", "#simulator", "#builder",
+        self.assertEqual(anchors, ["#comecar", "#pipeline", "#simulator", "#builder",
                                    "#studio", "#demos", "#prompts",
                                    "#scenes", "#captions", "#benchmark",
                                    "#install", "#comparison", "#roadmap",

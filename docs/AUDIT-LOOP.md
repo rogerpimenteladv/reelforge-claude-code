@@ -5,6 +5,8 @@ never copied into this MIT repo; surpassing references and voice
 similarity are measured in the QA loop / by the user listening, never
 guaranteed; community/adoption cannot be decreed.
 
+- v6.4.67/dashboard v90 (2026-12-23): 9-front fan-out over 6.4.66 (docs/plugin/render clean, render -13.96 LUFS; publication/CI/journey: main 6.4.66 vs release/PyPI 6.4.63, CI #117 queued macOS capacity). Fixed dashboard chapter-00 i18n/copy-feedback/pin-parity/quick-search/ARIA-tabs/onboard-label, ecosystem GIT_* parity, HF env clear before faster_whisper import (+XDG_CACHE_HOME/tokens, fail-closed), hook env-var plugin root. Guards tests/test_audit_6467.py; 1753 tests.
+
 - v6.4.66/dashboard v89 (2026-12-23): dashboard rebuilt — cinematic black/gold hero, chapter 00 step-by-step per AI (Claude plugin / Codex AGENTS.md+MCP / CLI) with copyable exact commands; all prior features preserved; 1744 tests.
 
 - v6.0.0 3 modes, ecosystem catalog (13 repos, licenses), Codex Desktop, 15/6/6.

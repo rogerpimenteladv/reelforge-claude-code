@@ -1158,6 +1158,41 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         raise ValueError(
             "--model-revision must be a full 40-hex Hugging Face "
             f"commit hash: {_revision!r}")
+    # huggingface_hub reads its env at IMPORT time (faster_whisper
+    # imports it at module top), so clearing after the import is
+    # too late: clear the whole HF/proxy/CA surface BEFORE importing
+    # and fail closed if the hub is already loaded with inherited
+    # env. Restored exactly after model construction below.
+    if any(isinstance(getattr(sys.modules.get(_m), "__file__", None), str)
+           for _m in ("huggingface_hub", "faster_whisper")):
+        raise ToolMissing(
+            "huggingface_hub was already imported in this process "
+            "with inherited environment; run transcribe in a fresh "
+            "process so HF endpoint/cache overrides cannot redirect "
+            "the model download.")
+    _hf_env = ("HF_ENDPOINT", "HUGGINGFACE_HUB_ENDPOINT",
+               "HF_HUB_ENDPOINT", "HUGGINGFACE_ENDPOINT",
+               "HF_HOME", "HUGGINGFACE_HUB_CACHE",
+               "HF_HUB_CACHE", "HF_HUB_OFFLINE",
+               "HUGGINGFACE_HUB_OFFLINE",
+               "XDG_CACHE_HOME", "HF_TOKEN",
+               "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH",
+               "HF_XET_CACHE", "HF_ASSETS_CACHE",
+               "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+               "NO_PROXY", "http_proxy", "https_proxy",
+               "all_proxy", "no_proxy",
+               "SSL_CERT_FILE", "SSL_CERT_DIR",
+               "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
+    _hf_names = list(_hf_env) + [
+        name for name in os.environ
+        if name.startswith("HF_HUB_DISABLE_")]
+    if os.name == "nt":
+        _seen_names = set()
+        _hf_names = [n for n in _hf_names
+                     if not (n.upper() in _seen_names
+                             or _seen_names.add(n.upper()))]
+    _saved_hf = {name: os.environ.pop(name, None)
+                 for name in _hf_names}
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
@@ -1167,6 +1202,9 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
             venv_hint = ".venv/bin/python -m pip install 'faster-whisper>=1.0,<1.2'"
         else:
             venv_hint = ".venv/bin/python -m pip install 'faster-whisper>=1.0,<1.2'"
+        for _name, _value in _saved_hf.items():
+            if _value is not None:
+                os.environ[_name] = _value
         raise ToolMissing(
             "faster-whisper is not installed. Install the optional extra: "
             'pip install "reelforge-claude-code[transcribe]" '
@@ -1179,41 +1217,9 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         wav = Path(tmp) / "audio.wav"
         _run_media(extract_audio(args.source, wav), wav, "audio",
                    timeout=getattr(args, "render_timeout", None))
-        # Supply chain: the model name is allowlisted, but the
-        # download follows the Systran repo HEAD unless pinned
-        # (--model-revision, a full commit hash), and HF endpoint
-        # env vars would silently redirect the download to another
-        # host. Clear the endpoint overrides for construction so
-        # the model always comes from huggingface.co.
-        # Beyond the endpoint: inherited cache dirs would load a
-        # planted model from an attacker-chosen folder, offline/
-        # disable flags change what the hub client trusts, and
-        # proxy/CA variables reroute or re-root TLS for the
-        # download. Clear the whole surface for construction,
-        # restore exactly afterwards.
-        _hf_env = ("HF_ENDPOINT", "HUGGINGFACE_HUB_ENDPOINT",
-                   "HF_HUB_ENDPOINT", "HUGGINGFACE_ENDPOINT",
-                   "HF_HOME", "HUGGINGFACE_HUB_CACHE",
-                   "HF_HUB_CACHE", "HF_HUB_OFFLINE",
-                   "HUGGINGFACE_HUB_OFFLINE",
-                   "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-                   "NO_PROXY", "http_proxy", "https_proxy",
-                   "all_proxy", "no_proxy",
-                   "SSL_CERT_FILE", "SSL_CERT_DIR",
-                   "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
-        _hf_names = list(_hf_env) + [
-            name for name in os.environ
-            if name.startswith("HF_HUB_DISABLE_")]
-        if os.name == "nt":
-            # Windows env names are case-insensitive: HTTPS_PROXY
-            # and https_proxy are ONE variable, so saving both
-            # would restore-then-delete it. Keep first per name.
-            _seen_names = set()
-            _hf_names = [n for n in _hf_names
-                         if not (n.upper() in _seen_names
-                                 or _seen_names.add(n.upper()))]
-        _saved_hf = {name: os.environ.pop(name, None)
-                     for name in _hf_names}
+        # HF/proxy/CA env was cleared before the faster_whisper
+        # import above (hub reads env at import time); restore it
+        # exactly after construction.
         try:
             _model_kwargs = ({"revision": _revision}
                              if _revision else {})

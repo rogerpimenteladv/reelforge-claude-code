@@ -64,7 +64,13 @@ def catalog(mode: int | None = None) -> list[dict]:
     # git fall back to ~/.gitconfig and the system config, whose
     # url.insteadOf/core.sshCommand would redirect the consented
     # clone. They are pointed at the null device instead.
-    _git_vars = ("GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS "
+    _git_vars = ("GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF "
+                 "GIT_TRACE2_CONFIG_PARAMS GIT_PAGER PAGER "
+                 "GIT_OBJECT_DIRECTORY "
+                 "GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_INDEX_FILE "
+                 "GIT_COMMON_DIR GIT_CONFIG_NOSYSTEM "
+                 "GIT_SSL_NO_VERIFY GIT_ALLOW_PROTOCOL "
+                 "GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS "
                  "GIT_CONFIG_COUNT "
                  "GIT_CONFIG_PARAMETERS GIT_PROXY_COMMAND GIT_DIR "
                  "GIT_WORK_TREE GIT_TEMPLATE_DIR GIT_SSL_CAINFO "

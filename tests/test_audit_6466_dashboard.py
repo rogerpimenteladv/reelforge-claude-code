@@ -1,4 +1,4 @@
-"""Guards v6.4.66: dashboard reconstruído, passo a passo por IA de cara."""
+"""Guards v6.4.67: dashboard reconstruído, passo a passo por IA de cara."""
 import pathlib, unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HTML = (ROOT / "docs/index.html").read_text(encoding="utf-8")
@@ -10,7 +10,7 @@ class DashboardRebuildTests(unittest.TestCase):
                   "/plugin marketplace add rogerpimenteladv/reelforge-claude-code",
                   "/plugin install reelforge-claude-code@reelforge",
                   "/reelforge-claude-code:doctor", "AGENTS.md + MCP",
-                  "pip install reelforge-claude-code==6.4.66", "dashboard v89"]:
+                  "pip install reelforge-claude-code==6.4.67", "dashboard v90"]:
             self.assertIn(s, HTML)
     def test_features_preserved(self):
         for s in ['id="builder"', 'id="demos"', 'id="prompts"', 'id="scenes"',
