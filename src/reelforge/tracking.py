@@ -845,10 +845,24 @@ def callout_anchor(detection: dict[str, float], *, source_width: int,
             f"{detection['w']:g}x{detection['h']:g}) does not "
             f"intersect the {source_width}x{source_height} frame; "
             "the detection does not match this source")
-    x = (detection["x"] + detection["w"]) / source_width
+    # Beside the face, never over it: a wide close-up face (right
+    # edge past 0.86) clamped the old right-side anchor back ONTO
+    # the face. Prefer the right side, fall back to the left, and
+    # when neither side fits (face spans the frame) anchor below
+    # the chin instead of over the eyes/mouth.
+    left = detection["x"] / source_width
+    right = (detection["x"] + detection["w"]) / source_width
     y = (detection["y"] + detection["h"] * 0.4) / source_height
-    return {"x": round(min(max(x + 0.06, 0.08), 0.92), 3),
-            "y": round(min(max(y, 0.14), 0.80), 3)}
+    y = min(max(y, 0.14), 0.80)
+    if right + 0.06 <= 0.92:
+        x = max(right + 0.06, 0.08)
+    elif left - 0.06 >= 0.08:
+        x = min(left - 0.06, 0.92)
+    else:
+        bottom = (detection["y"] + detection["h"]) / source_height
+        x = min(max((left + right) / 2, 0.08), 0.92)
+        y = min(max(bottom + 0.06, 0.14), 0.92)
+    return {"x": round(x, 3), "y": round(y, 3)}
 
 
 def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> dict[str, Any]:

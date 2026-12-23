@@ -153,7 +153,7 @@ class NineFront6452(unittest.TestCase):
         for row in catalog():
             self.assertNotIn("&&", row["install_windows"])
             self.assertIn("LASTEXITCODE", row["install_windows"])
-            self.assertEqual(len(row["install_commands"]), 4)
+            self.assertEqual(len(row["install_commands"]), 5)
             self.assertIn(row["pinned_commit"],
                           " ".join(row["install_commands"]))
 

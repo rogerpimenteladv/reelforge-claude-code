@@ -58,6 +58,12 @@ def catalog(mode: int | None = None) -> list[dict]:
              "license": lic, "role": role, "modes": list(m),
              "pinned_commit": pin, "pinned_as_of": "2026-12-20",
              "install_commands": [
+                 # A pre-planted symlink/junction at the parent or
+                 # destination makes the clone SUCCEED into the
+                 # link target, outside the consented folder: refuse
+                 # links before cloning (POSIX form; install_windows
+                 # carries the PowerShell equivalent).
+                 f"test ! -L ../reelforge-companions && test ! -L ../reelforge-companions/{r.split('/')[1]}",
                  f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}",
                  f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}",
                  f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
@@ -70,6 +76,8 @@ def catalog(mode: int | None = None) -> list[dict]:
              # on every platform; install_posix is the same sequence
              # joined for POSIX shells only.
              "install_windows": (
+                 "if ((Test-Path ../reelforge-companions) -and (Get-Item ../reelforge-companions -Force).LinkType) { throw 'reelforge-companions is a link; refusing to clone through it' }; "
+                 f"if ((Test-Path ../reelforge-companions/{r.split('/')[1]}) -and (Get-Item ../reelforge-companions/{r.split('/')[1]} -Force).LinkType) {{ throw 'clone destination is a link; refusing to clone through it' }}; "
                  f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'clone failed' }; "
                  f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}; "
@@ -79,13 +87,15 @@ def catalog(mode: int | None = None) -> list[dict]:
                  f"checkout {pin}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'checkout failed' }; "
                  f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
-             "install_posix": (f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
+             "install_posix": (f"test ! -L ../reelforge-companions && test ! -L ../reelforge-companions/{r.split('/')[1]} && "
+                         f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
                          f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}} && "
                          f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
                          f"-c filter.lfs.smudge= -c filter.lfs.process= "
                          f"checkout {pin} && "
                          f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
-             "install": (f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
+             "install": (f"test ! -L ../reelforge-companions && test ! -L ../reelforge-companions/{r.split('/')[1]} && "
+                         f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
                          f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}} && "
                          f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
                          f"-c filter.lfs.smudge= -c filter.lfs.process= "
@@ -97,7 +107,10 @@ def catalog(mode: int | None = None) -> list[dict]:
                               "whatever is already there -- a planted "
                               "folder with a post-checkout hook would "
                               "execute on checkout. Consent covers the "
-                              "pinned commit only: "
+                              "pinned commit only; the first command refuses a "
+                              "symlink/junction at ../reelforge-companions or "
+                              "the destination, so the clone cannot be "
+                              "redirected through a planted link: "
                               "check LICENSE at that commit before "
                               "executing anything from the companion; "
                               "a newer HEAD is a new consent decision. "

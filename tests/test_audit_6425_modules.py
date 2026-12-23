@@ -340,7 +340,10 @@ class TrackingTests(unittest.TestCase):
         anchor = tracking.callout_anchor(
             {"t": 0, "x": 900, "y": 10, "w": 50, "h": 50},
             source_width=1920, source_height=1080, rotation=270)
-        self.assertGreater(anchor["x"], 0.9)
+        # Rotated width 1080: face right edge 950/1080 leaves no
+        # room on the right, so the anchor sits left of the face
+        # (6.4.63: never clamped back onto the face).
+        self.assertLess(anchor["x"], 900 / 1080)
 
     @unittest.skipIf(os.name == "nt", "fifo is posix-only")
     def test_fifo_detections_refused_without_blocking(self):

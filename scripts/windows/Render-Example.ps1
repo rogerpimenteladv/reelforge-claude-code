@@ -6,13 +6,14 @@
   Uses the bundled example transcript and an FFmpeg-generated test video,
   so it works on a fresh Windows machine with no camera footage. The
   output lands in output\example-final.mp4.
+
+.EXAMPLE
+  powershell -NoProfile -NonInteractive -File scripts\windows\Render-Example.ps1
 #>
 [CmdletBinding()]
 param()
 
 $ErrorActionPreference = "Stop"
-# FFREPORT=file=<path> makes every ffmpeg run truncate that path.
-Remove-Item Env:FFREPORT -ErrorAction SilentlyContinue
 function Assert-LastExit($step) {
     if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE); see the output above." }
 }
@@ -50,7 +51,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "pyproject.toml")) -or
 # set PYTHONSAFEPATH=1 for the reelforge entry point. Saved values
 # are restored in the finally below (dot-source safe).
 $__rfPrevEnv = @{}
-foreach ($__rfName in @("Path", "PYTHONHOME", "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+foreach ($__rfName in @("Path", "FFREPORT", "PYTHONHOME", "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
     $__rfPrevEnv[$__rfName] = if (Test-Path "Env:$__rfName") {
         (Get-Item "Env:$__rfName").Value
     } else { $null }
@@ -64,6 +65,10 @@ foreach ($__rfName in @("PYTHONHOME", "PYTHONPATH", "PYTHONINSPECT", "PYTHONVERB
     Remove-Item "Env:$__rfName" -ErrorAction SilentlyContinue
 }
 $env:PYTHONSAFEPATH = "1"
+# FFREPORT=file=<path> makes every ffmpeg run truncate that path;
+# removed for this run only, restored in the finally below
+# (dot-source safe, like the rest of the saved environment).
+Remove-Item Env:FFREPORT -ErrorAction SilentlyContinue
 Push-Location -LiteralPath $RepoRoot
 try {
     $reelforge = if (Test-Path -LiteralPath ".venv\Scripts\reelforge.exe") {
@@ -190,7 +195,7 @@ try {
 
     Write-Host "`nExample render ready: output\example-final.mp4"
 } finally {
-    foreach ($__rfName in @("Path", "PYTHONHOME", "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+    foreach ($__rfName in @("Path", "FFREPORT", "PYTHONHOME", "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
         if ($null -eq $__rfPrevEnv[$__rfName]) {
             Remove-Item "Env:$__rfName" -ErrorAction SilentlyContinue
         } else {

@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.62): if they differ, say so plainly — commands may call
+version (6.4.63): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.62` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.63` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet the installer fails closed and
 installs nothing — it only falls back to the
@@ -48,10 +48,13 @@ the packages it installs (Python/FFmpeg/Git), not only add the
 named package; on Mac the installer also warns about (values
 redacted) the Homebrew variables `HOMEBREW_GIT_PATH`,
 `HOMEBREW_CURL_PATH`, `HOMEBREW_CURLRC`, `CURL_HOME` (curl reads
-`$CURL_HOME/.curlrc`) and `FFREPORT` (`file=<path>` makes every
-ffmpeg probe truncate that path) and clears them for the
-install only (they would choose the git/curl binaries and curl
-config brew runs), and warns about but keeps `HOMEBREW_API_DOMAIN`,
+`$CURL_HOME/.curlrc`), `FFREPORT` (`file=<path>` makes every
+ffmpeg probe truncate that path), `RUBYOPT`/`RUBYLIB` (brew is
+Ruby: they would inject code into it) and
+`GIT_TRACE`/`GIT_TRACE_PACKET`/`GIT_TRACE_CURL` (they would write
+trace files and leak headers from the git brew runs) and clears
+them for the install only (they would choose the git/curl
+binaries and curl config brew runs), and warns about but keeps `HOMEBREW_API_DOMAIN`,
 `HOMEBREW_BOTTLE_DOMAIN`, `HOMEBREW_ARTIFACT_DOMAIN`,
 `HOMEBREW_PIP_INDEX_URL`, `HOMEBREW_BREW_GIT_REMOTE` and
 `HOMEBREW_CORE_GIT_REMOTE`, which can redirect brew downloads and
@@ -155,7 +158,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.62'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.63'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -163,7 +166,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.62 — if it differs, warn about the
+  matches this plugin's 6.4.63 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
@@ -192,7 +195,12 @@ prompt is not a substitute for explaining this scope first.
   that expose only the Bash tool the
   PowerShell alternative simply never fires.
 - The MCP server (`.mcp.json` / `.codex/config.toml`) calls plain
-  `reelforge` from the app's PATH. A GUI/launchd-launched app may not
+  `reelforge` from the app's PATH. In a project folder you did not
+  create, a planted `reelforge.exe`/`reelforge.bat` (Windows) or
+  `reelforge` script on a relative PATH entry could be resolved
+  instead of the installed one and run when the project opens:
+  in untrusted folders, disable the plugin/project MCP server and
+  keep only the absolute-path registration below. A GUI/launchd-launched app may not
   inherit your shell PATH (login-shell profile on Mac): if it does not
   start, register the absolute path the installer printed, e.g.
   `codex mcp add reelforge -- /absolute/path/reelforge mcp` (Codex) or

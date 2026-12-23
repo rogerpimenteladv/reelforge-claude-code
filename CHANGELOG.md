@@ -1,5 +1,45 @@
 # Changelog
 
+## 6.4.63
+
+- Audit loop, 9-front round (dashboard/docs/render clean;
+  journey clean except the unpublished 6.4.62 pin). CI #112
+  for 6.4.62 closed red only from two macOS jobs cancelled
+  without a runner (16 success, 0 step failures); 6.4.62 was
+  never released, 6.4.63 supersedes it. Security: ecosystem
+  clone commands refuse a pre-planted symlink/junction at
+  ../reelforge-companions or the destination (POSIX test -L,
+  PowerShell LinkType) so the clone cannot be redirected
+  through a link; quoted mtllib names with spaces are
+  validated whole and actually read for texture refs;
+  transcribe gains --model-revision (full 40-hex HF commit
+  pin) and clears HF endpoint env overrides so the Whisper
+  model always downloads from huggingface.co; doctor/Codex
+  config disclose the planted-reelforge-binary risk of
+  plain-name MCP resolution in untrusted folders.
+  Plugin/installers: install.sh cleans PATH with builtins
+  BEFORE the uname check (a planted ./uname ran first) and
+  neutralizes inherited CDPATH/IFS/nounset; the QA hook
+  cleans PATH with a builtin loop instead of tr/grep/paste
+  resolved through the inherited PATH; redaction parity --
+  keyword alphanumeric suffixes (secretKey=, passwordHash=,
+  secrets=, token2=), credentials/cookies plurals, bare
+  session=, whole Cookie header, quoted multi-word values,
+  tab converted to space instead of deleted (Bearer<TAB>
+  secret); env denylist adds RUBYOPT/RUBYLIB and
+  GIT_TRACE/GIT_TRACE_PACKET/GIT_TRACE_CURL (brew side) and
+  OPENSSL_CONF/OPENSSL_MODULES/SSLKEYLOGFILE/
+  PYTHON_KEYRING_BACKEND (pip side, all copies + doctor);
+  Render-Example.ps1 saves/restores FFREPORT like the rest
+  of its environment and documents -NoProfile
+  -NonInteractive. Code: callout anchor stays off wide
+  close-up faces (left/below fallbacks); analyze
+  estimated_edited_duration is clamped to the transcript
+  span and sub-ms spans refuse at any offset; studio scenes
+  no longer overlap on long overlapping words; MCP refuses
+  lone-surrogate string ids instead of echoing them.
+  Guards tests/test_audit_6463.py; 1676 tests.
+
 ## 6.4.62
 
 - Audit loop, 9-front round (dashboard/docs/render clean;

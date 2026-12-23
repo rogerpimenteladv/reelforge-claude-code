@@ -131,10 +131,10 @@ class InstallerTests(unittest.TestCase):
 
     def test_sh_header_redaction_behavior(self):
         sh = read("install.sh")
-        chain = re.search(r"sed '([^']{200,})'", sh)
-        self.assertIsNotNone(chain)
+        chains = re.findall(r"sed '([^']{200,})'", sh)[:3]
+        self.assertEqual(len(chains), 3)
         out = subprocess.run(
-            ["sed", chain.group(1)],
+            ["sh", "-c", " | ".join(f"sed '{c}'" for c in chains)],
             input="Authorization: token MARKERVALUE99\n"
                   "x-api-key: MARKERVALUE99\n",
             capture_output=True, text=True, timeout=30).stdout

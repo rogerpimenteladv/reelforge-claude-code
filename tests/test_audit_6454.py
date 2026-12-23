@@ -227,9 +227,9 @@ class SurfaceTests(unittest.TestCase):
                     "docs/index.html", ".claude/commands/doctor.md",
                     ".claude/commands/tracking.md"):
             text = read(rel)
-            self.assertIn("6.4.62", text, rel)
+            self.assertIn("6.4.63", text, rel)
             self.assertNotIn("6.4.53", text, rel)
-        self.assertIn("dashboard v85", read("docs/index.html"))
+        self.assertIn("dashboard v86", read("docs/index.html"))
 
 
 if __name__ == "__main__":

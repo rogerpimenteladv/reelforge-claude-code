@@ -120,10 +120,16 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
     scenes = []
     for i, phrase in enumerate(phrases):
         text = " ".join(w.text for w in phrase)
+        end = max(w.end for w in phrase)
+        if i + 1 < len(phrases):
+            # A long overlapping word (Whisper emits them) made this
+            # scene end after the next scene starts: the storyboard
+            # is a sequential timeline, so clamp to the next start.
+            end = min(end, phrases[i + 1][0].start)
         scenes.append({
             "index": i,
             "start": round(phrase[0].start, 3),
-            "end": round(max(w.end for w in phrase), 3),
+            "end": round(max(end, phrase[0].start), 3),
             "text": text,
             **_phrase_job(text, i, phrase[0].start),
         })

@@ -1134,6 +1134,12 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
             "the chosen model downloads once on first use)")
     if not str(args.language).strip() or len(str(args.language)) > 35:
         raise ValueError(f"invalid language code: {args.language!r}")
+    _revision = getattr(args, "model_revision", None)
+    if _revision is not None and not re.fullmatch(
+            r"[0-9a-f]{40}", str(_revision)):
+        raise ValueError(
+            "--model-revision must be a full 40-hex Hugging Face "
+            f"commit hash: {_revision!r}")
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
@@ -1155,7 +1161,26 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         wav = Path(tmp) / "audio.wav"
         _run_media(extract_audio(args.source, wav), wav, "audio",
                    timeout=getattr(args, "render_timeout", None))
-        model = WhisperModel(args.model, device="cpu", compute_type="int8")
+        # Supply chain: the model name is allowlisted, but the
+        # download follows the Systran repo HEAD unless pinned
+        # (--model-revision, a full commit hash), and HF endpoint
+        # env vars would silently redirect the download to another
+        # host. Clear the endpoint overrides for construction so
+        # the model always comes from huggingface.co.
+        _hf_env = ("HF_ENDPOINT", "HUGGINGFACE_HUB_ENDPOINT",
+                   "HF_HUB_ENDPOINT", "HUGGINGFACE_ENDPOINT")
+        _saved_hf = {name: os.environ.pop(name, None)
+                     for name in _hf_env}
+        try:
+            _model_kwargs = ({"revision": _revision}
+                             if _revision else {})
+            model = WhisperModel(
+                args.model, device="cpu", compute_type="int8",
+                **_model_kwargs)
+        finally:
+            for _name, _value in _saved_hf.items():
+                if _value is not None:
+                    os.environ[_name] = _value
         segments, info = model.transcribe(
             str(wav), language=args.language, word_timestamps=True
         )
@@ -2382,6 +2407,10 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("source")
     transcribe.add_argument("-o", "--output", default="work/transcript.json")
     transcribe.add_argument("--model", default="small")
+    transcribe.add_argument(
+        "--model-revision", default=None,
+        help="pin the Hugging Face model download to this full "
+             "40-hex commit hash (default: the Systran repo HEAD)")
     transcribe.add_argument("--language", default="pt")
     _add_render_timeout(transcribe)
     transcribe.set_defaults(func=cmd_transcribe)

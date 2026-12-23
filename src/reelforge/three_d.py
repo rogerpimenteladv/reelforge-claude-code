@@ -317,8 +317,19 @@ def _obj_mtl_refs(text: str, *, allow_mtllib: bool):
         key, value = parts[0].lower(), parts[1].strip()
         if allow_mtllib and key == "mtllib":
             # mtllib may name several libraries, space-separated.
+            # A quoted name with a space (mtllib "../my lib.mtl")
+            # split into tokens with no exact ".." component, so
+            # traversal passed and the quoted candidate never
+            # existed to be read for texture refs. Validate the
+            # whole remainder as one reference too (fail-closed:
+            # a space in a legit multi-library line makes the
+            # remainder a non-existent path, which the caller
+            # only refuses when it carries traversal/absolute/
+            # scheme characters -- see _check_external_ref).
+            if '"' in value or "'" in value:
+                yield "mtllib", value.strip("\"'")
             for token in value.split():
-                yield "mtllib", token
+                yield "mtllib", token.strip("\"'")
         elif key in _MTL_MAP_KEYS or key.startswith("map_"):
             tokens = value.split()
             # Consume only known options (with their arguments);

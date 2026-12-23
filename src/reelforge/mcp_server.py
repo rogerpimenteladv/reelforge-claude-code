@@ -216,6 +216,18 @@ def handle(request: Any) -> dict[str, Any] | list | None:
         return {"jsonrpc": "2.0", "id": None,
                 "error": {"code": -32600,
                           "message": "invalid request: id must be string, integer or null"}}
+    if isinstance(req_id, str):
+        try:
+            req_id.encode("utf-8")
+        except UnicodeEncodeError:
+            # A lone surrogate id ("\ud800") is not a valid Unicode
+            # scalar: echoing it made strict MCP clients (Go/Rust)
+            # reject the whole response line.
+            return {"jsonrpc": "2.0", "id": None,
+                    "error": {"code": -32600,
+                              "message": "invalid request: id string "
+                                         "must be valid Unicode "
+                                         "(no lone surrogates)"}}
     if not isinstance(method, str) or not method:
         return {"jsonrpc": "2.0", "id": req_id,
                 "error": {"code": -32600,

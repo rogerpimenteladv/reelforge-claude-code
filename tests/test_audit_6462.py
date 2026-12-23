@@ -158,8 +158,9 @@ class InstallerTests(unittest.TestCase):
     def test_sh_redaction_breadth(self):
         text = read("install.sh")
         cmd = re.search(
-            r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| "
-            r"tr \"'\" '\"' \| sed '[^']*' \| sed '[^']*')", text).group(1)
+            r"printf '%s' \"\$pip_val\" \| (tr '[^']*' ' ' \| "
+            r"tr -d '[^']*' \| tr \"'\" '\"' \| sed '[^']*' \| "
+            r"sed '[^']*' \| sed '[^']*')", text).group(1)
         inp = ("access_token=AAA111 refresh_token: BBB222 "
                "'password': 'CCC333' passwd=DDD444 pwd=EEE555 "
                "apiKey=FFF666 aws_secret_access_key=GGG777 "
@@ -186,7 +187,7 @@ class InstallerTests(unittest.TestCase):
                     "scripts/windows/Setup-ReelForge.ps1"):
             text = read(rel)
             self.assertIn("passwd", text, rel)
-            self.assertIn("sessionid", text, rel)
+            self.assertIn("session(?:id)?", text, rel)
             self.assertIn(r"[\w-]*?(?:token|password|passwd|secret)",
                           text, rel)
 

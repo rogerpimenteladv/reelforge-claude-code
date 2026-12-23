@@ -122,13 +122,13 @@ class InstallerTests(unittest.TestCase):
                             text.index("(authorization|"), rel)
             self.assertIn(r"[\w-]*?(?:token|password|passwd|secret)[\w-]*",
                           text, rel)
-            self.assertIn(r"[\x00-\x1f\x7f]", text, rel)
+            self.assertIn(r"[\x00-\x08\x0b-\x1f\x7f]", text, rel)
 
     def test_install_sh_redaction_actually_masks(self):
         import re
         text = read("install.sh")
         cmd = re.search(
-            r"printf '%s' \"\$pip_val\" \| (tr -d '[^']*' \| tr \"'\" '\"' \| sed '[^']*' \| sed '[^']*')",
+            r"printf '%s' \"\$pip_val\" \| (tr '[^']*' ' ' \| tr -d '[^']*' \| tr \"'\" '\"' \| sed '[^']*' \| sed '[^']*' \| sed '[^']*')",
             text).group(1)
         inp = ("AUTHORIZATION: basic AAA111 token=BBB222 "
                "password: CCC333 client_secret=DDD444 "

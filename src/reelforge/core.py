@@ -2383,6 +2383,15 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         raise ValueError(
             "transcript has no positive duration (word timings are all "
             "0-0); re-transcribe with real word timestamps")
+    if duration < 0.001:
+        # Same 1ms floor plan_keep_segments enforces on the absolute
+        # duration: a sub-ms span at t=100 slipped past it (absolute
+        # end is large) and reported an edited duration hundreds of
+        # times the span from min_segment expansion.
+        raise ValueError(
+            f"transcript span {duration}s is too small (below the "
+            "0.001s / 1ms timeline resolution); re-transcribe with "
+            "real word timestamps")
     max_gap = finite_float(max_gap, field="max_gap")
     if not 0 <= max_gap <= 3600:
         raise ValueError("max_gap must be finite and within 0-3600")
@@ -2451,8 +2460,14 @@ def analyze_transcript(words: list[Word], *, max_gap: float = 0.45) -> dict[str,
         "pauses_over_threshold": len(pauses),
         "longest_pauses": sorted(pauses, key=lambda p: -p["duration"])[:5],
         "filler_words": fillers,
+        # Clamp to the transcript span [base, end]: padding before
+        # the first word (an excerpt starting at t=100) counted
+        # edited time outside the span, so the estimate exceeded
+        # the reported duration.
         "estimated_edited_duration": round(
-            sum(segment.duration for segment in segments), 3
+            sum(max(0.0, min(segment.end, end)
+                    - max(segment.start, base))
+                for segment in segments), 3
         ),
     }
 
