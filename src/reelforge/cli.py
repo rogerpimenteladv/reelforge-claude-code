@@ -488,7 +488,13 @@ def _load_json(path, label: str, expect: type = dict):
     """
     text = read_bounded_text(path, label=label)
     try:
-        data = json.loads(text)
+        # parse_constant: NaN/Infinity are not JSON; accepting them
+        # deferred the failure to dump_json with no file named.
+        def _reject_constant(constant):
+            raise ValueError(
+                f"invalid JSON constant {constant} in {label} "
+                f"{path}; fix the file and retry")
+        data = json.loads(text, parse_constant=_reject_constant)
     except json.JSONDecodeError as error:
         raise ValueError(
             f"invalid JSON in {label} {path}: {error.msg} "
@@ -496,6 +502,13 @@ def _load_json(path, label: str, expect: type = dict):
             "and retry") from error
     except RecursionError as error:
         raise ValueError(f"{label} JSON is nested too deeply: {path}") from error
+    except ValueError as error:
+        # e.g. an integer past Python's int<->str digit cap.
+        if label in str(error):
+            raise
+        raise ValueError(
+            f"invalid JSON in {label} {path}: {error}; "
+            "fix the file and retry") from error
     if not isinstance(data, expect):
         kind = "object" if expect is dict else "array"
         raise ValueError(
@@ -555,8 +568,10 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         import threading as _threading
         _cap = 4 * 1024 * 1024
         try:
+            from .ffmpeg_tools import sanitized_tool_env
             proc = subprocess.Popen(
                 [tool_path, *argv], stdin=subprocess.DEVNULL,
+                env=sanitized_tool_env(),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError:
             return 1, ""
@@ -1170,10 +1185,27 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         # env vars would silently redirect the download to another
         # host. Clear the endpoint overrides for construction so
         # the model always comes from huggingface.co.
+        # Beyond the endpoint: inherited cache dirs would load a
+        # planted model from an attacker-chosen folder, offline/
+        # disable flags change what the hub client trusts, and
+        # proxy/CA variables reroute or re-root TLS for the
+        # download. Clear the whole surface for construction,
+        # restore exactly afterwards.
         _hf_env = ("HF_ENDPOINT", "HUGGINGFACE_HUB_ENDPOINT",
-                   "HF_HUB_ENDPOINT", "HUGGINGFACE_ENDPOINT")
+                   "HF_HUB_ENDPOINT", "HUGGINGFACE_ENDPOINT",
+                   "HF_HOME", "HUGGINGFACE_HUB_CACHE",
+                   "HF_HUB_CACHE", "HF_HUB_OFFLINE",
+                   "HUGGINGFACE_HUB_OFFLINE",
+                   "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                   "NO_PROXY", "http_proxy", "https_proxy",
+                   "all_proxy", "no_proxy",
+                   "SSL_CERT_FILE", "SSL_CERT_DIR",
+                   "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
+        _hf_names = list(_hf_env) + [
+            name for name in os.environ
+            if name.startswith("HF_HUB_DISABLE_")]
         _saved_hf = {name: os.environ.pop(name, None)
-                     for name in _hf_env}
+                     for name in _hf_names}
         try:
             _model_kwargs = ({"revision": _revision}
                              if _revision else {})
@@ -1182,7 +1214,9 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
                 **_model_kwargs)
         finally:
             for _name, _value in _saved_hf.items():
-                if _value is not None:
+                if _value is None:
+                    os.environ.pop(_name, None)
+                else:
                     os.environ[_name] = _value
         segments, info = model.transcribe(
             str(wav), language=args.language, word_timestamps=True

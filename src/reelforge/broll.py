@@ -464,11 +464,16 @@ def match_assets(text: str, catalog: Iterable[dict[str, Any]], *, limit: int = 3
             # Whitelist: forged extra fields (giant blobs) must not
             # ride verbatim into matches/plans; scan emits exactly
             # these keys (+ optional sidecar_error).
-            scored.append({
-                **{key: asset[key] for key in
-                   ("path", "kind", "title", "tags", "license",
-                    "source", "credit", "tokens", "sidecar_error")
-                   if key in asset},
+            _row = {key: asset[key] for key in
+                    ("path", "kind", "title", "tags", "license",
+                     "source", "credit", "tokens", "sidecar_error")
+                    if key in asset}
+            # API callers may pass set/tuple; result must stay JSON.
+            if "tokens" in _row:
+                _row["tokens"] = sorted(str(t) for t in _row["tokens"])
+            if "tags" in _row:
+                _row["tags"] = [str(t) for t in _row["tags"]]
+            scored.append({**_row,
                 "score": len(overlap), "matched": sorted(overlap)})
             if len(scored) > max(limit * 4, 1024):
                 # Top-k pruning: never materialize a scored copy of
@@ -671,6 +676,8 @@ def build_broll_command(base: str | Path, plan: dict[str, Any], output: str | Pa
     from .core import require_distinct_output, validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="b-roll output")
+    from .ffmpeg_tools import _refuse_symlink_output
+    _refuse_symlink_output(output, "b-roll output")
     # -y would truncate the base/asset before FFmpeg reads it.
     require_distinct_output(
         [("b-roll base", base)], output, output_label="b-roll output")

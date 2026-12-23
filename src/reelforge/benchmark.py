@@ -139,7 +139,8 @@ def benchmark_markdown() -> str:
         stars = (("~" if row.get("stars_approx") else "")
                  + f"{row['stars']:,}") \
             if isinstance(row["stars"], int) else "n/a"
-        library = row["prompt_library"] if row["prompt_library"] else "n/a"
+        library = (row["prompt_library"]
+                   if row["prompt_library"] is not None else "n/a")
         lines.append(
             f"| {row['project']} | {row['checklist_score']} "
             f"({row['checklist_percent']}%) | {library} | {stars} |")

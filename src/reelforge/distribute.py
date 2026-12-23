@@ -6,7 +6,8 @@ import re
 from collections import Counter
 from typing import Any
 
-from .core import (_collect_words, _escape_ass, _fit_fs, _text_units,
+from .core import (_collect_words, _escape_ass, _fit_fs, _short_repr,
+                   _text_units,
                    _wrap_ass_lines, has_visible_text,
                    require_visible_text, strip_c0)
 
@@ -20,11 +21,11 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
     """Scene-in-action cover typography as ASS (burn over any frame)."""
     require_visible_text(title, "cover title")
     if not isinstance(subtitle, str):
-        raise ValueError(f"cover subtitle must be a string: {subtitle!r}")
+        raise ValueError(f"cover subtitle must be a string: {_short_repr(subtitle)}")
     if len(title) > 200 or len(subtitle) > 200:
         raise ValueError("cover title/subtitle too long (cap 200 chars)")
     if not isinstance(accent, str) or not re.fullmatch(r"&H[0-9A-Fa-f]{8}", accent):
-        raise ValueError(f"cover accent must be an ASS colour &HXXXXXXXX: {accent!r}")
+        raise ValueError(f"cover accent must be an ASS colour &HXXXXXXXX: {_short_repr(accent)}")
     from .core import _check_canvas
     _check_canvas(width, height)
     try:
@@ -39,9 +40,13 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         raise ValueError(
             f"cover height {height}px is too short for cover "
             "typography (min 480); use a portrait/square canvas")
+    # Scale by height CONTINUOUSLY: the old height<1080 gate made
+    # a square 1080x1080 cover jump back to the full 118px title
+    # (66px at 1079 tall), and a 4-line title then invaded the
+    # subtitle zone. 1920 tall keeps 118/52 exactly.
     _hscale = min(1.0, height / 1920)
-    _title_fs = max(24, round(118 * _hscale)) if height < 1080 else 118
-    _sub_fs = max(16, round(52 * _hscale)) if height < 1080 else 52
+    _title_fs = max(24, round(118 * _hscale))
+    _sub_fs = max(16, round(52 * _hscale))
     _margin_v = max(20, round(150 * _hscale))
     _sub_margin_v = max(16, round(190 * _hscale))
     words = title.upper().split()
@@ -76,7 +81,7 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         if _text_units(line) * 18 > width - 120:
             raise ValueError(
                 f"cover title line too wide for the {width}px "
-                f"canvas even at fs18: {line!r}; shorten it or "
+                f"canvas even at fs18: {_short_repr(line)}; shorten it or "
                 "use a wider canvas")
     # Even a legal 14-char line models 14*0.62*118 = 1024px > 960px:
     # shrink each line with its own \fs tag to stay on canvas.
@@ -86,12 +91,26 @@ def cover_ass(title: str, subtitle: str = "", *, width: int = 1080,
         + _escape_ass(line) for line in lines[:4])
     # Invisible-only (or empty) subtitle: omit the Sub event
     # instead of emitting an empty Dialogue.
+    _sub_body = (
+        _wrap_ass_lines(subtitle, max_chars=34, max_lines=3,
+                        label="cover subtitle", base_fs=_sub_fs,
+                        avail_px=width - 140)
+        if has_visible_text(subtitle) else "")
     sub_event = (
         "Dialogue: 0,0:00:00.00,0:00:10.00,Sub,,0,0,0,,"
-        + _wrap_ass_lines(subtitle, max_chars=34, max_lines=3,
-                          label="cover subtitle", base_fs=_sub_fs,
-                          avail_px=width - 140) + "\n"
-        if has_visible_text(subtitle) else "")
+        + _sub_body + "\n" if _sub_body else "")
+    # Geometry guard (line height ~1.2x fontsize): the top-anchored
+    # title block must end above where the bottom-anchored
+    # subtitle block starts, on every canvas -- not just portrait.
+    _title_bottom = _margin_v + len(lines) * _title_fs * 1.2
+    _sub_lines = _sub_body.count("\\N") + 1 if _sub_body else 0
+    _sub_top = height - _sub_margin_v - _sub_lines * _sub_fs * 1.2
+    if _title_bottom > (_sub_top if _sub_lines else height):
+        raise ValueError(
+            f"cover title ({len(lines)} lines at {_title_fs}px) "
+            f"invades the subtitle zone on a {width}x{height} "
+            "canvas; shorten the title/subtitle or use a taller "
+            "canvas")
     return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -131,7 +150,7 @@ def _sanitize_text(text: str, *, cap: int) -> str:
 
 def seo_pack(words: list[Any], *, niche: str = "") -> dict[str, Any]:
     if not isinstance(niche, str):
-        raise ValueError(f"seo niche must be a string: {niche!r}")
+        raise ValueError(f"seo niche must be a string: {_short_repr(niche)}")
     if len(niche) > 200:
         raise ValueError(
             f"seo niche too long: {len(niche)} chars (cap 200)")

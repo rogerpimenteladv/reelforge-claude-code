@@ -328,7 +328,7 @@ EXTRA_PROMPTS: list[dict[str, str]] = [
         "category": "Studio e storyboard",
         "title": "QA checklist do studio",
         "goal": "Nada sai sem conferir",
-        "prompt": "Rode o QA do plano (reelforge qa --edl work/edl.json --analysis work/analysis.json --studio work/studio.json): ele confere o plano, não o MP4. Para o vídeo final, some probe + preview com zonas seguras e reporte aprovado/reprovado item a item com evidência."
+        "prompt": "Rode o QA do plano (reelforge qa --edl work/edl.json --analysis work/analysis.json --studio work/studio.json --captions work/captions.ass, se o ASS já tiver sido gerado): ele confere o plano, não o MP4. Para o vídeo final, some probe + preview com zonas seguras e reporte aprovado/reprovado item a item com evidência."
     },
     {
         "id": "ia-prompt-video",

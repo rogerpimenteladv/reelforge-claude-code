@@ -46,7 +46,7 @@ class TestAudit6449Plugin(unittest.TestCase):
                      "HOMEBREW_CORE_GIT_REMOTE"):
             self.assertIn(name, text)
         self.assertLess(
-            text.index("unset HOMEBREW_GIT_PATH"),
+            text.index("unset HOMEBREW_PREFIX"),
             text.index("\nfind_brew\n"))
 
     def test_doctor_disclosure_complete(self):

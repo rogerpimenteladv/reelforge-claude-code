@@ -720,6 +720,8 @@ def build_tracked_render_command(source: str | Path, output: str | Path,
     from .core import require_distinct_output, validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="tracking output")
+    from .ffmpeg_tools import _refuse_symlink_output
+    _refuse_symlink_output(output, "tracking output")
     # -y would truncate the source before FFmpeg reads it.
     require_distinct_output(
         [("tracking source", source)], output,
@@ -947,9 +949,22 @@ def detect_faces_opencv(source: str | Path, *, every_seconds: float = 0.5) -> di
         "protocol_whitelist;file|format_whitelist;"
         "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpg,"
         "mpegts,mpegvideo,asf,wmv")
+    # Inherited OPENCV_VIDEOIO_PRIORITY_* can steer backend
+    # selection (e.g. prefer a GStreamer/FFmpeg variant that does
+    # not honour the capture options above): clear every such
+    # variable for the open, restore after. And pin the backend
+    # explicitly -- VideoCapture(path) alone lets OpenCV pick
+    # any backend, bypassing the FFmpeg whitelist entirely.
+    _prev_priority = {name: _os.environ.pop(name)
+                      for name in list(_os.environ)
+                      if name.startswith("OPENCV_VIDEOIO_PRIORITY_")}
     try:
-        capture = cv2.VideoCapture(str(source))
+        _backend = getattr(cv2, "CAP_FFMPEG", None)
+        capture = (cv2.VideoCapture(str(source), _backend)
+                   if _backend is not None
+                   else cv2.VideoCapture(str(source)))
     finally:
+        _os.environ.update(_prev_priority)
         if _prev_capture_options is None:
             _os.environ.pop("OPENCV_FFMPEG_CAPTURE_OPTIONS", None)
         else:

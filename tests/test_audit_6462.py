@@ -151,7 +151,7 @@ class InstallerTests(unittest.TestCase):
             self.assertNotIn("powershell -ExecutionPolicy",
                              read(rel), rel)
         self.assertIn("env -u BASH_ENV -u ENV bash", read("README.md"))
-        self.assertIn("env -u BASH_ENV -u ENV sh",
+        self.assertIn("env -u BASH_ENV -u ENV -u PS4 -u SHELLOPTS sh",
                       read(".claude/commands/doctor.md"))
 
     @unittest.skipUnless(shutil.which("sh"), "no sh")

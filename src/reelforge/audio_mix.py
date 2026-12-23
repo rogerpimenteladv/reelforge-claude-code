@@ -9,10 +9,13 @@ FFmpeg so a project needs no sample pack to start.
 from __future__ import annotations
 
 import math
+import os
 import re
 import shutil
 from pathlib import Path
 from typing import Any
+
+from .core import _short_repr
 
 
 def _finite(value) -> bool:
@@ -20,6 +23,15 @@ def _finite(value) -> bool:
         return math.isfinite(value)
     except (TypeError, OverflowError):
         return False
+
+def _cue_path(sfx_dir: str | Path, kind: str) -> str:
+    # Backslash is a separator only on Windows: on POSIX a legal
+    # directory named a\b must stay a\b (the CLI synthesizes the
+    # cue there), not fold to a/b -- a different file, and the
+    # distinct-output guard would miss truncating the real cue.
+    text = str(Path(sfx_dir) / f"{kind}.wav")
+    return text.replace("\\", "/") if os.name == "nt" else text
+
 
 def _safe(path: str | Path) -> str:
     from .core import validate_local_path
@@ -30,7 +42,7 @@ def _safe(path: str | Path) -> str:
 def _number(name: str, value: Any, low: float, high: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
             or not _finite(value) or not low <= value <= high:
-        raise ValueError(f"{name} must be a number within {low}-{high}: {value!r}")
+        raise ValueError(f"{name} must be a number within {low}-{high}: {_short_repr(value)}")
     return float(value)
 
 
@@ -49,7 +61,7 @@ SFX_RECIPES = {
 
 def synth_sfx_command(kind: str, output: str | Path) -> list[str]:
     if not isinstance(kind, str) or kind not in SFX_RECIPES:
-        raise ValueError(f"unknown sfx {kind!r}; choose from {sorted(SFX_RECIPES)}")
+        raise ValueError(f"unknown sfx {_short_repr(kind)}; choose from {sorted(SFX_RECIPES)}")
     from .core import validate_output_extension
     validate_output_extension(output, {".wav", ".mp3", ".m4a", ".ogg", ".flac"},
                               label="sfx output")
@@ -84,18 +96,18 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
     cues = []
     for scene in plan.get("scenes", []):
         if not isinstance(scene, dict) or "start" not in scene or "index" not in scene:
-            raise ValueError(f"studio scene lacks start/index: {scene!r}")
+            raise ValueError(f"studio scene lacks start/index: {_short_repr(scene)}")
         _number("scene start", scene["start"], 0, 7 * 24 * 3600)
         if isinstance(scene["index"], bool) \
                 or not isinstance(scene["index"], int) \
                 or not 0 <= scene["index"] < 10_000:
             raise ValueError(
                 "studio scene index must be an integer in "
-                f"[0, 10000): {scene['index']!r}")
+                f"[0, 10000): {_short_repr(scene['index'])}")
         if "sfx" in scene and scene["sfx"] is not None \
                 and not isinstance(scene["sfx"], str):
             raise ValueError(
-                f"studio scene sfx must be a string: {scene['sfx']!r}")
+                f"studio scene sfx must be a string: {_short_repr(scene['sfx'])}")
         if isinstance(scene.get("sfx"), str) and len(scene["sfx"]) > 200:
             # Copied verbatim into the cue label: a forged 1 MiB
             # sfx rode into the cue sheet unbounded.
@@ -103,7 +115,12 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
                 "studio scene sfx too long "
                 f"({len(scene['sfx'])} chars, cap 200)")
         from .core import strip_c0
-        label = strip_c0(str(scene.get("sfx") or "")).lower()
+        # A lone surrogate (JSON "\ud800") is not UTF-8 encodable:
+        # it rode into the cue label and only failed at dump time,
+        # far from the scene that carried it. Drop surrogates here.
+        _sfx = "".join(c for c in str(scene.get("sfx") or "")
+                       if not 0xD800 <= ord(c) <= 0xDFFF)
+        label = strip_c0(_sfx).lower()
         _seen_kinds = set()
         for needle, kind in mapping:
             # Whole-token match: "popular" is not a pop and
@@ -116,7 +133,7 @@ def cue_sheet_from_studio(plan: dict[str, Any]) -> list[dict[str, Any]]:
                 _seen_kinds.add(kind)
                 cues.append({"at": scene["start"], "kind": kind,
                              "scene": scene["index"],
-                             "label": strip_c0(scene["sfx"])})
+                             "label": strip_c0(_sfx)})
     if len(cues) > 512:
         # build_mix_command caps at 512; generating more here broke
         # the chain with no warning at generation time.
@@ -137,7 +154,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
                       duration: float | None = None) -> list[str]:
     """FFmpeg command: voice + ducked music + placed SFX, loudnormed."""
     if not isinstance(has_audio, bool):
-        raise ValueError(f"has_audio must be a boolean: {has_audio!r}")
+        raise ValueError(f"has_audio must be a boolean: {_short_repr(has_audio)}")
     if music is not None and (not isinstance(music, (str, Path))
                               or not str(music).strip()
                               or str(music) == "."):
@@ -145,7 +162,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         # and entered the command as a directory input.
         raise ValueError(
             "music must be a path or None (an empty/falsy value "
-            f"would silently omit music); pass None to omit: {music!r}")
+            f"would silently omit music); pass None to omit: {_short_repr(music)}")
     from .core import validate_output_extension
     validate_output_extension(output, {".mp4", ".mov", ".m4v"},
                               label="mix output")
@@ -159,18 +176,18 @@ def build_mix_command(video: str | Path, output: str | Path, *,
     if duration is not None:
         duration = _number("duration", duration, 0.001, 7 * 24 * 3600)
     if cues is not None and not isinstance(cues, list):
-        raise ValueError(f"cues must be a list: {cues!r}")
+        raise ValueError(f"cues must be a list: {_short_repr(cues)}")
     if cues is not None and len(cues) > 512:
         raise ValueError(f"too many SFX cues: {len(cues)} (cap 512)")
     for cue in cues or []:
         if not isinstance(cue, dict):
-            raise ValueError(f"SFX cue is not an object: {cue!r}")
+            raise ValueError(f"SFX cue is not an object: {_short_repr(cue)}")
         if "kind" in cue and cue.get("kind") is not None and (
                 not isinstance(cue.get("kind"), str)
                 or cue.get("kind") not in SFX_RECIPES):
             raise ValueError(
                 f"SFX cue kind must be a known kind even with a path: "
-                f"{cue!r}; choose from {sorted(SFX_RECIPES)}")
+                f"{_short_repr(cue)}; choose from {sorted(SFX_RECIPES)}")
         if "path" in cue and cue["path"] is not None and (
                 not isinstance(cue["path"], (str, Path))
                 or not str(cue["path"]).strip()
@@ -181,11 +198,11 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             raise ValueError(
                 "SFX cue path must be a path or None (an empty/falsy "
                 "value would silently fall back to the kind file); "
-                f"omit it to use the kind: {cue!r}")
+                f"omit it to use the kind: {_short_repr(cue)}")
         if not cue.get("path") and (not isinstance(cue.get("kind"), str)
                 or cue.get("kind") not in SFX_RECIPES):
             raise ValueError(
-                f"SFX cue needs a known kind or a path: {cue!r}; "
+                f"SFX cue needs a known kind or a path: {_short_repr(cue)}; "
                 f"choose from {sorted(SFX_RECIPES)}")
         if cue.get("path"):
             _safe(cue["path"])  # reject URL/protocol/UNC cue paths early
@@ -221,7 +238,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         elif cue.get("kind") in SFX_RECIPES:
             _inputs.append(
                 ("SFX cue file",
-                 str(Path(sfx_dir) / f"{cue['kind']}.wav").replace("\\", "/")))
+                 _cue_path(sfx_dir, cue["kind"])))
     require_distinct_output(_inputs, output, output_label="mix output")
     from .ffmpeg_tools import safe_tool
     ffmpeg = safe_tool("ffmpeg")
@@ -237,7 +254,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         inputs += 1
     cue_indexes: list[tuple[int, dict[str, Any]]] = []
     for cue in cues or []:
-        path = cue.get("path") or str(Path(sfx_dir) / f"{cue['kind']}.wav").replace("\\", "/")
+        path = cue.get("path") or _cue_path(sfx_dir, cue["kind"])
         command += [*local_input_args(), "-i", _safe(path)]
         cue_indexes.append((inputs, cue))
         inputs += 1
@@ -248,7 +265,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         # otherwise end the whole mix when the voice track ends,
         # cutting music/SFX that should play over the remaining
         # picture (the post-amix apad only added silence).
-        voice_chain = "[0:a:0]aresample=48000"
+        voice_chain = "[0:a:0]aresample=48000,aformat=channel_layouts=stereo"
         if duration is not None:
             voice_chain += (f",apad,atrim=0:{duration:.3f},"
                             "asetpts=PTS-STARTPTS")
@@ -264,7 +281,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         mix_labels = []
     if music_index is not None:
         parts.append(
-            f"[{music_index}:a]aresample=48000,volume={music_volume}[musicraw]")
+            f"[{music_index}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music_volume}[musicraw]")
         if has_audio:
             parts.append(
                 f"[musicraw][key]sidechaincompress=threshold={duck_threshold}:"
@@ -277,7 +294,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         at, gain = float(cue["at"]), float(cue.get("gain", 0.8))
         delay_ms = int(round(at * 1000))
         parts.append(
-            f"[{index}:a]aresample=48000,volume={gain},"
+            f"[{index}:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain},"
             f"adelay=delays={delay_ms}:all=1[sfx{index}]")
         mix_labels.append(f"[sfx{index}]")
     if not mix_labels:
@@ -286,7 +303,7 @@ def build_mix_command(video: str | Path, output: str | Path, *,
             "or studio SFX cues were given")
     # loudnorm pads/upsamples to 192 kHz: resample back and trim to the
     # video duration so the mix never outlives the picture.
-    loud = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
+    loud = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo"
     if duration is not None:
         # apad first: voice/music ending before the picture must
         # still produce audio matched to the video duration.
@@ -331,15 +348,18 @@ def build_mix_command(video: str | Path, output: str | Path, *,
         _refuse_existing_non_regular(music, label="mix music")
     for _cue in cues or []:
         if isinstance(_cue, dict):
-            _cue_path = _cue.get("path") or (
-                str(Path(sfx_dir) / f"{_cue['kind']}.wav").replace("\\", "/")
+            # NOT _cue_path: assigning that name here made Python
+            # treat the module helper as a local throughout
+            # build_mix_command (UnboundLocalError on every cue).
+            _cue_file = _cue.get("path") or (
+                _cue_path(sfx_dir, _cue["kind"])
                 if _cue.get("kind") in SFX_RECIPES else None)
-            if _cue_path:
-                _refuse_existing_non_regular(_cue_path,
+            if _cue_file:
+                _refuse_existing_non_regular(_cue_file,
                                              label="mix sfx cue")
     safe_output = _safe(output)
     command += [*filter_complex_args(graph), "-map", "0:v:0", "-map", "[aout]",
                 "-map_metadata", "-1", "-map_chapters", "-1",
-                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2",
                 "-movflags", "+faststart", safe_output]
     return check_command_length(command, label="mix command")

@@ -459,6 +459,49 @@ def _fbx_utf16_anchored_runs(data: bytes) -> list[bytes]:
     return runs
 
 
+
+# Deep/long traversal forms the capped regex tail cannot see:
+# more than 8 segments, or a segment over 128 chars, escaped
+# _FBX_TEXTURE_TAIL entirely. This scan is anchored on the
+# dangerous prefix and walks segment by segment (deterministic:
+# segment chars exclude separators), with visited segment starts
+# memoized so repeated "../" runs stay linear, and it only
+# refuses when the walk actually lands on a texture filename.
+_FBX_DEEP_ANCHOR_RE = re.compile(
+    rb"(?<![A-Za-z0-9.])\.\.[\\/]"
+    rb"|(?<![A-Za-z0-9])[A-Za-z]:(?![\\/])"
+    rb"|(?<![A-Za-z0-9_-])/(?:etc|private|tmp|var|opt|usr|root)/"
+    rb"|(?<![A-Za-z0-9_-])~/",
+    re.IGNORECASE)
+_FBX_SEGMENT_RUN_RE = re.compile(rb"[A-Za-z0-9._~ \-\x80-\xff]+")
+
+
+def _fbx_deep_texture_path(run: bytes) -> bool:
+    visited: set[int] = set()
+    for anchor in _FBX_DEEP_ANCHOR_RE.finditer(run):
+        pos = anchor.end()
+        starts = []
+        while pos not in visited:
+            starts.append(pos)
+            segment = _FBX_SEGMENT_RUN_RE.match(run, pos)
+            if segment is None:
+                break
+            name = segment.group().strip().lower()
+            if any(name.endswith(ext) and len(name) > len(ext)
+                   for ext in _FBX_TEXTURE_EXTS):
+                return True
+            pos = segment.end()
+            # One separator, or the doubled ASCII-FBX spelling.
+            if run[pos:pos + 2] == b"\\\\":
+                pos += 2
+            elif run[pos:pos + 1] in (b"/", b"\\"):
+                pos += 1
+            else:
+                break
+        visited.update(starts)
+    return False
+
+
 def _fbx_embedded_absolute_path(data: bytes) -> bool:
     # UTF-8/ASCII runs: valid multi-byte sequences stay in the run
     # so a non-ASCII segment does not split the path into harmless
@@ -491,7 +534,8 @@ def _fbx_embedded_absolute_path(data: bytes) -> bool:
             return True
         lowered = run.lower()
         if any(ext in lowered for ext in _FBX_TEXTURE_EXTS) \
-                and _FBX_TEXTURE_PATH_RE.search(run):
+                and (_FBX_TEXTURE_PATH_RE.search(run)
+                     or _fbx_deep_texture_path(run)):
             return True
     return False
 

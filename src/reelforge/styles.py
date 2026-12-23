@@ -7,6 +7,8 @@ level and SFX density. Original names and recipes.
 
 from __future__ import annotations
 
+from .core import _short_repr
+
 GRADES = {
     "none": "",
     "cinematic-gold": "eq=contrast=1.08:saturation=1.12:gamma=0.98,colorbalance=rs=.06:gs=.02:bs=-.06",
@@ -56,7 +58,7 @@ STYLES = {
 def get_style(slug: str) -> dict:
     if not isinstance(slug, str) or slug not in STYLES:
         raise ValueError(
-            f"unknown style {str(slug)[:80]!r}; "
+            f"unknown style {_short_repr(slug)}; "
             "run `reelforge styles list`")
     # Copy: callers mutating the result must not corrupt the registry.
     return dict(STYLES[slug])

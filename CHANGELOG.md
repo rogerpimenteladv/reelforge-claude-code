@@ -1,5 +1,30 @@
 # Changelog
 
+## 6.4.65
+
+- Audit loop, 9-front rounds over 6.4.64 (09:03 + 10:03 -03;
+  docs clean, dashboard prompts regenerated, render pipeline
+  clean at 1080x1920/-13.8 LUFS/QA 11/11; CI #114 red only from
+  5 macOS jobs cancelled without a runner, release/PyPI still
+  6.4.63). Code: audio_mix cue-path shadowing repaired (mix was
+  broken), MCP oversized-line drain deadline enforced, QA ASS
+  Format:/PlayResY parsing, FBX deep/long traversal scan, studio
+  single-phrase hook kept, motion progress-ring span, square
+  cover geometry, distinct-output checked before symlink refusal.
+  Security: OpenCV tracking pinned to CAP_FFMPEG (no GStreamer
+  pipeline injection via filename), ecosystem git config
+  /dev/null + fsmonitor/pager off, transcribe HF cache/proxy/CA
+  env cleared, voice POSIX mkdir/find option injection.
+  Render: stereo forced in render+mix (mono no longer collapses
+  stereo music), progress bar inside the safe zone, cinema
+  template descriptions honest, silent-render warning.
+  Plugin/installers: Machine PATH shadow skips UNC/relative,
+  scripts dir drive-letter only, HOMEBREW_*/build/GIT_* denylist
+  parity across installers, redaction newline+bidi+cap, PATHEXT
+  from registry, profile non-regular refused, hook env denylist,
+  PE header-only read, Render-Example push inside try.
+  Guards tests/test_audit_6465*.py; 1741 tests.
+
 ## 6.4.64
 
 - Audit loop, 9-front round over 6.4.63 (dashboard, publication,

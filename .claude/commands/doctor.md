@@ -5,7 +5,7 @@ description: Check that Python, FFmpeg and FFprobe are ready on this machine (Wi
 
 Run `reelforge doctor` and explain the result in plain language.
 Compare the `reelforge` version it reports with this plugin's
-version (6.4.64): if they differ, say so plainly — commands may call
+version (6.4.65): if they differ, say so plainly — commands may call
 flags the installed CLI does not have — and offer the installer
 below to align them (never silently proceed on a skew).
 
@@ -13,7 +13,7 @@ Before running either installer below, disclose its full scope to
 the user and only run it after the user approves that scope: the
 installer may install Git, Python 3.12 and FFmpeg via winget
 (Windows) or Homebrew (Mac), install the pinned pip package
-`reelforge-claude-code[transcribe]==6.4.64` (falling back to the
+`reelforge-claude-code[transcribe]==6.4.65` (falling back to the
 core package with a warning if the extra cannot install; if the
 pin is not on the pip index yet the installer fails closed and
 installs nothing — it only falls back to the
@@ -46,7 +46,11 @@ every fish session, not just shells that read `config.fish`;
 on Mac `brew install` may also upgrade outdated dependencies of
 the packages it installs (Python/FFmpeg/Git), not only add the
 named package; on Mac the installer also warns about (values
-redacted) the Homebrew variables `HOMEBREW_GIT_PATH`,
+redacted) the Homebrew variables `HOMEBREW_PREFIX`, `HOMEBREW_CELLAR`, `HOMEBREW_REPOSITORY`,
+`HOMEBREW_TEMP`, `HOMEBREW_CACHE`, `HOMEBREW_LOGS`,
+`HOMEBREW_EDITOR`, `HOMEBREW_BROWSER`,
+`HOMEBREW_FORCE_BREWED_GIT`, `HOMEBREW_FORCE_BREWED_CURL`,
+`HOMEBREW_NO_AUTO_UPDATE`, `HOMEBREW_GIT_PATH`,
 `HOMEBREW_CURL_PATH`, `HOMEBREW_CURLRC`, `CURL_HOME` (curl reads
 `$CURL_HOME/.curlrc`), `FFREPORT` (`file=<path>` makes every
 ffmpeg probe truncate that path), `RUBYOPT`/`RUBYLIB` (brew is
@@ -64,7 +68,13 @@ redacted) and clears for the install only the `GIT_*` variables
 `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`,
 `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
 `GIT_CONFIG_PARAMETERS`, `GIT_PROXY_COMMAND`, `GIT_DIR`,
-`GIT_WORK_TREE`, `GIT_TEMPLATE_DIR` and `GIT_SSL_CAINFO` (they would redirect the git brew runs or inject
+`GIT_WORK_TREE`, `GIT_TEMPLATE_DIR`, `GIT_SSL_CAINFO`, `GIT_TRACE2`/
+`GIT_TRACE2_EVENT`/`GIT_TRACE2_PERF`/`GIT_TRACE2_CONFIG_PARAMS`,
+`GIT_PAGER`/`PAGER`, `GIT_OBJECT_DIRECTORY`,
+`GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_INDEX_FILE`,
+`GIT_COMMON_DIR`, `GIT_CONFIG_NOSYSTEM`, `GIT_SSL_NO_VERIFY`
+and `GIT_ALLOW_PROTOCOL` (Windows installers clear the same
+`GIT_*` list) (they would redirect the git brew runs or inject
 git config such as `core.sshCommand`), and the library-injection
 variables `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`,
 `DYLD_FALLBACK_LIBRARY_PATH`, `DYLD_FRAMEWORK_PATH`,
@@ -109,7 +119,13 @@ the first four kill every Python at startup; `PYTHONWARNINGS=error`
 turns pip/dependency warnings into install errors), `PY_PYTHON`,
 `PY_PYTHON3`, `PYTHONPYCACHEPREFIX`, `PYTHONDEVMODE`,
 `PYTHONBREAKPOINT`, `PYTHONLEGACYWINDOWSFSENCODING`,
-`PYTHONLEGACYWINDOWSSTDIO` and `PYTHONCOERCECLOCALE`, set `PYTHONSAFEPATH=1` (the env form
+`PYTHONLEGACYWINDOWSSTDIO` and `PYTHONCOERCECLOCALE`, and the
+build/temp variables `CC`, `CFLAGS`, `LDFLAGS`, `ARCHFLAGS`,
+`CL`, `LINK`, `INCLUDE`, `LIB`, `TMPDIR`, `TEMP`, `TMP`,
+`CXX`, `CPPFLAGS`, `AR`, `LD`, `RANLIB`, `STRIP`, `RUSTC`,
+`RUSTC_WRAPPER`, `RUSTFLAGS`, `SDKROOT`, `DEVELOPER_DIR` and
+`MACOSX_DEPLOYMENT_TARGET`
+(they would steer any sdist build pip falls back to), set `PYTHONSAFEPATH=1` (the env form
 of `python -P`, so a module in the current directory cannot
 hijack probes/pip) for their own Python invocations, and warn
 about but keep any custom pip index/proxy/CA (`PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`, `PIP_FIND_LINKS`,
@@ -133,9 +149,11 @@ prompt is not a substitute for explaining this scope first.
   install it first — Windows: `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File
   '${CLAUDE_PLUGIN_ROOT}/install.ps1'` (the installer at the plugin
   root, never an editable install inside the plugin cache);
-  Mac: `env -u BASH_ENV -u ENV sh '${CLAUDE_PLUGIN_ROOT}/install.sh'`
+  Mac: `env -u BASH_ENV -u ENV -u PS4 -u SHELLOPTS sh '${CLAUDE_PLUGIN_ROOT}/install.sh'`
   (via `sh`, with `BASH_ENV`/`ENV` dropped so a startup file cannot
-  run before the installer; so it does
+  run before the installer, and `PS4`/`SHELLOPTS` dropped so an
+  inherited xtrace prompt cannot execute before the installer's
+  own `set +x`; so it does
   not depend on the exec bit). Quote the substituted plugin-root
   path in SINGLE quotes (same rule as `python_executable` below:
   double quotes would expand `$`/backticks in the path; escape an
@@ -158,7 +176,7 @@ prompt is not a substitute for explaining this scope first.
   as `python_executable` — never assume `py -3.12`/`python3.12` is
   that interpreter (a supported 3.11, .venv or framework install
   would silently get the extra in the wrong environment):
-  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.64'`
+  `'<python_executable>' -P -m pip install 'reelforge-claude-code[transcribe]==6.4.65'`
   (single-quote the interpreter path exactly like that: a `$` or
   backtick in the path expands inside double quotes in both
   PowerShell and POSIX shells, and an apostrophe in the path is
@@ -166,7 +184,7 @@ prompt is not a substitute for explaining this scope first.
   `\'` in fish; `-P` is safe-path, so a module in the current
   directory cannot hijack pip; afterwards re-run
   `reelforge doctor` and confirm the reported version still
-  matches this plugin's 6.4.64 — if it differs, warn about the
+  matches this plugin's 6.4.65 — if it differs, warn about the
   CLI/plugin skew instead of proceeding silently),
   adding `--user` on Windows only for a non-venv user install and
   `--break-system-packages` on Mac only for Homebrew Python
@@ -208,7 +226,9 @@ prompt is not a substitute for explaining this scope first.
   (Claude Code; `--scope user` = global, but inside a repo clone the
   project `.mcp.json` (plain `reelforge`) still shadows this global
   absolute-path registration — open your own project, or fix PATH so
-  plain `reelforge` resolves). Note the plugin also ships its own
+  plain `reelforge` resolves). Inherited `PYTHONPATH`/`PYTHONHOME` from the app environment
+can still inject modules into that MCP server process (only
+`PYTHONSAFEPATH=1` is pinned). Note the plugin also ships its own
   `.mcp.json` server (plain `reelforge`): dedup is by command, not
   name, so the plugin server and this absolute-path registration can
   BOTH connect (9 tools twice; the plugin one may fail in a GUI app

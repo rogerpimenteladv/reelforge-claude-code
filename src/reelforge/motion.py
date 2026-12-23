@@ -645,9 +645,16 @@ def progress_ring_ass(*, duration: float, width: int = 1080, height: int = 1920)
     # Centre above the bottom-22% zone INCLUDING the 13px radius:
     # at the 240px floor, 0.75h+13 crossed into the zone.
     y = min(int(height * 0.75), int(height * 0.78) - 13)
+    # ASS times are centiseconds: a sub-centisecond duration
+    # (0.004s) made _event push every end to start+0.01, leaking
+    # past the video end. Floor the span to whole centiseconds
+    # (one tick minimum -- the format cannot express less) and
+    # compress the starts inside it, ending exactly on the tick.
+    _span_cs = max(1, int(duration * 100))
+    _end = _span_cs / 100
     for i in range(total):
         x = int(width * (0.14 + 0.72 * i / (total - 1)))
-        start = duration * i / total
+        start = min(_span_cs * i // total, _span_cs - 1) / 100
         dot = (r"{\an5\p1\c" + GOLD + r"\bord0\shad0" rf"\pos({x},{y})}}" + _circle_path(13))
-        lines.append(_event(2, start, duration, "Motion", dot))
+        lines.append(_event(2, start, _end, "Motion", dot))
     return "\n".join(lines) + "\n"

@@ -118,7 +118,7 @@ class InstallerShellStateTests(unittest.TestCase):
             self.assertEqual(lines[1], "set +x +v", rel)
         hooks = json.loads(read("hooks/hooks.json"))
         command = hooks["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
-        self.assertTrue(command.startswith("set +x;"), command[:40])
+        self.assertTrue(command.startswith("set +x +u;"), command[:40])
 
     def test_mac_one_liner_drops_bash_env(self):
         for rel in ("README.md", "README.pt-BR.md", "docs/index.html"):

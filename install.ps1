@@ -47,9 +47,12 @@ $__reelforgeInstaller = {
                 # so a planted python.exe/git.exe there would run
                 # before validation (parity with install.sh).
                 # %VAR% is expanded only for this check; the original
-                # entry is kept. Fully qualified = drive or UNC.
+                # entry is kept. Fully qualified = drive-letter only:
+                # a UNC entry would execute a network binary
+                # (SMB/NTLM) in the probes below, so it is dropped
+                # like a relative entry.
                 $expanded = [System.Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"'))
-                if ($e -and $expanded -match '^([A-Za-z]:[\\/]|\\\\)' -and -not $seen.ContainsKey($e.ToLower())) {
+                if ($e -and $expanded -match '^[A-Za-z]:[\\/]' -and -not $seen.ContainsKey($e.ToLower())) {
                     $seen[$e.ToLower()] = $true; $parts += $entry.Trim()
                 }
             }
@@ -77,7 +80,7 @@ $__reelforgeInstaller = {
         # module in the cwd cannot hijack probes/pip/reelforge)
         # and restored to its saved value afterwards.
         $saved = @{}
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PIP_USE_PEP517", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_COLOR", "PIP_NO_PYTHON_VERSION_WARNING", "FFREPORT", "OPENSSL_CONF", "OPENSSL_MODULES", "SSLKEYLOGFILE", "PYTHON_KEYRING_BACKEND", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PIP_USE_PEP517", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_COLOR", "PIP_NO_PYTHON_VERSION_WARNING", "FFREPORT", "OPENSSL_CONF", "OPENSSL_MODULES", "SSLKEYLOGFILE", "PYTHON_KEYRING_BACKEND", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "CC", "CFLAGS", "LDFLAGS", "ARCHFLAGS", "CL", "LINK", "INCLUDE", "LIB", "TMPDIR", "TEMP", "TMP", "CXX", "CPPFLAGS", "AR", "LD", "RANLIB", "STRIP", "RUSTC", "RUSTC_WRAPPER", "RUSTFLAGS", "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF", "GIT_TRACE2_CONFIG_PARAMS", "GIT_PAGER", "PAGER", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_NOSYSTEM", "GIT_SSL_NO_VERIFY", "GIT_ALLOW_PROTOCOL", "GIT_EXEC_PATH", "GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_PARAMETERS", "GIT_PROXY_COMMAND", "GIT_DIR", "GIT_WORK_TREE", "GIT_TEMPLATE_DIR", "GIT_SSL_CAINFO")) {
             if (Test-Path "Env:$name") {
                 $saved[$name] = (Get-Item "Env:$name").Value
                 Remove-Item "Env:$name"
@@ -90,7 +93,7 @@ $__reelforgeInstaller = {
     }
     function Restore-InstallerPipEnv($saved) {
         if (-not $saved) { return }
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PIP_USE_PEP517", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_COLOR", "PIP_NO_PYTHON_VERSION_WARNING", "FFREPORT", "OPENSSL_CONF", "OPENSSL_MODULES", "SSLKEYLOGFILE", "PYTHON_KEYRING_BACKEND", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PIP_USE_PEP517", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_COLOR", "PIP_NO_PYTHON_VERSION_WARNING", "FFREPORT", "OPENSSL_CONF", "OPENSSL_MODULES", "SSLKEYLOGFILE", "PYTHON_KEYRING_BACKEND", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE", "PYTHONSAFEPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "CC", "CFLAGS", "LDFLAGS", "ARCHFLAGS", "CL", "LINK", "INCLUDE", "LIB", "TMPDIR", "TEMP", "TMP", "CXX", "CPPFLAGS", "AR", "LD", "RANLIB", "STRIP", "RUSTC", "RUSTC_WRAPPER", "RUSTFLAGS", "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF", "GIT_TRACE2_CONFIG_PARAMS", "GIT_PAGER", "PAGER", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_NOSYSTEM", "GIT_SSL_NO_VERIFY", "GIT_ALLOW_PROTOCOL", "GIT_EXEC_PATH", "GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_PARAMETERS", "GIT_PROXY_COMMAND", "GIT_DIR", "GIT_WORK_TREE", "GIT_TEMPLATE_DIR", "GIT_SSL_CAINFO")) {
             if ($null -eq $saved[$name]) {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
             } else {
@@ -103,11 +106,12 @@ $__reelforgeInstaller = {
         # from (a private mirror, or a stale/dead one): warn with the
         # effective value -- credentials in the URL redacted -- but do not
         # block: a deliberate corporate mirror is legitimate.
-        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PIP_USE_PEP517", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_COLOR", "PIP_NO_PYTHON_VERSION_WARNING", "FFREPORT", "OPENSSL_CONF", "OPENSSL_MODULES", "SSLKEYLOGFILE", "PYTHON_KEYRING_BACKEND", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
+        foreach ($name in @("PIP_NO_DEPS", "PIP_REQUIRE_VIRTUALENV", "PIP_USER", "PIP_TARGET", "PIP_PREFIX", "PIP_ROOT", "PYTHONNOUSERSITE", "PYTHONHOME", "PYTHONPATH", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "PIP_CONSTRAINT", "PIP_BUILD_CONSTRAINT", "PIP_REQUIRE_HASHES", "PIP_ONLY_BINARY", "PIP_NO_BINARY", "PIP_PREFER_BINARY", "PIP_NO_BUILD_ISOLATION", "PIP_EXISTS_ACTION", "PIP_NO_COMPILE", "PIP_NO_INDEX", "PIP_LOG", "PIP_REQUIREMENT", "PIP_EDITABLE", "PIP_CONFIG_SETTINGS", "PIP_SRC", "PIP_REPORT", "PIP_DRY_RUN", "PIP_PRE", "PIP_PYTHON", "PIP_PLATFORM", "PIP_ABI", "PIP_IMPLEMENTATION", "PIP_PYTHON_VERSION", "PIP_IGNORE_REQUIRES_PYTHON", "PIP_FORCE_REINSTALL", "PIP_IGNORE_INSTALLED", "PIP_UPGRADE", "PIP_UPGRADE_STRATEGY", "PIP_BREAK_SYSTEM_PACKAGES", "PIP_GLOBAL_OPTION", "PIP_INSTALL_OPTION", "PIP_KEYRING_PROVIDER", "PIP_VERBOSE", "PIP_QUIET", "PIP_TIMEOUT", "PIP_RETRIES", "PIP_NO_CACHE_DIR", "PIP_ROOT_USER_ACTION", "PIP_USE_FEATURE", "PIP_USE_DEPRECATED", "PIP_CHECK_BUILD_DEPENDENCIES", "PIP_HASH", "PIP_NO_INPUT", "PIP_ISOLATED", "PIP_NO_CLEAN", "PIP_COMPILE", "PIP_NO_WARN_CONFLICTS", "PIP_NO_WARN_SCRIPT_LOCATION", "PIP_PROGRESS_BAR", "PIP_DEBUG", "PIP_USE_PEP517", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_COLOR", "PIP_NO_PYTHON_VERSION_WARNING", "FFREPORT", "OPENSSL_CONF", "OPENSSL_MODULES", "SSLKEYLOGFILE", "PYTHON_KEYRING_BACKEND", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "PYTHONUSERBASE", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR", "CC", "CFLAGS", "LDFLAGS", "ARCHFLAGS", "CL", "LINK", "INCLUDE", "LIB", "TMPDIR", "TEMP", "TMP", "CXX", "CPPFLAGS", "AR", "LD", "RANLIB", "STRIP", "RUSTC", "RUSTC_WRAPPER", "RUSTFLAGS", "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF", "GIT_TRACE2_CONFIG_PARAMS", "GIT_PAGER", "PAGER", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_NOSYSTEM", "GIT_SSL_NO_VERIFY", "GIT_ALLOW_PROTOCOL", "GIT_EXEC_PATH", "GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_PARAMETERS", "GIT_PROXY_COMMAND", "GIT_DIR", "GIT_WORK_TREE", "GIT_TEMPLATE_DIR", "GIT_SSL_CAINFO")) {
             if (Test-Path "Env:$name") {
                 $value = (Get-Item "Env:$name").Value
                 if ($value) {
-                    $shown = ($value -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')
+                    $shown = ($value -replace "`t", ' ' -replace "[`r`n]", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]', '' -replace '[`r`n]', ' ' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')
+                    if ($shown.Length -gt 500) { $shown = $shown.Substring(0, 500) + "..." }
                     Write-Host "WARNING: $name is set in your environment: $shown" -ForegroundColor Yellow
                     if ($name -in @("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_TRUSTED_HOST", "PIP_PROXY", "PIP_CERT", "PIP_CLIENT_CERT", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CACHE_DIR")) {
                         Write-Host "pip will use that index/config/proxy instead of plain PyPI for this install; if the install fails or installs an unexpected build, unset it and rerun." -ForegroundColor Yellow
@@ -136,7 +140,7 @@ $__reelforgeInstaller = {
             $cfg = @(& $pythonExe -m pip config list 2>$null | ForEach-Object { "$_" })
             if ($LASTEXITCODE -eq 0 -and $cfg.Count -gt 0) {
                 Write-Host "WARNING: pip config file settings are in effect for ${pythonExe}:" -ForegroundColor Yellow
-                foreach ($line in $cfg) { Write-Host ("  " + (($line -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')) -ForegroundColor Yellow }
+                foreach ($line in $cfg) { Write-Host ("  " + (($line -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]', '' -replace '[`r`n]', ' ' -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1')) -ForegroundColor Yellow }
                 Write-Host "If the install fails or installs an unexpected build, check that pip config (pip config list) and rerun." -ForegroundColor Yellow
             } else { $cfg = @() }
         } catch { $cfg = @() } finally { $ErrorActionPreference = $prev }
@@ -261,10 +265,18 @@ $__reelforgeInstaller = {
         # 0x14c x86): an x64 ffmpeg on ARM64 Windows runs emulated
         # and nothing else in this installer would ever say so.
         try {
-            $bytes = [System.IO.File]::ReadAllBytes($path)
-            if ($bytes.Length -lt 512 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { return $null }
-            $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
-            if ($pe -lt 0 -or $pe + 6 -gt $bytes.Length) { return $null }
+            # Header only: never read a whole (possibly planted) binary.
+            $fs = [System.IO.File]::OpenRead($path)
+            try {
+                $head = New-Object byte[] 512
+                if ($fs.Read($head, 0, 512) -lt 512 -or $head[0] -ne 0x4D -or $head[1] -ne 0x5A) { return $null }
+                $pe = [System.BitConverter]::ToInt32($head, 0x3C)
+                if ($pe -lt 0 -or $pe + 6 -gt 1048576) { return $null }
+                $bytes = New-Object byte[] 6
+                [void]$fs.Seek($pe, [System.IO.SeekOrigin]::Begin)
+                if ($fs.Read($bytes, 0, 6) -lt 6) { return $null }
+                $pe = 0
+            } finally { $fs.Dispose() }
             switch ([System.BitConverter]::ToUInt16($bytes, $pe + 4)) {
                 0x8664 { return "amd64" }
                 0xAA64 { return "arm64" }
@@ -431,7 +443,9 @@ $__reelforgeInstaller = {
         # presence of the session tool's directory somewhere in the
         # persisted PATH is not enough: an earlier persisted entry
         # with a broken/stale copy shadows it in every new process.
-        $exts = @($env:PATHEXT -split ";" | Where-Object { $_ })
+        $pathextRaw = [System.Environment]::GetEnvironmentVariable("PATHEXT", "Machine")
+        if (-not $pathextRaw) { $pathextRaw = [System.Environment]::GetEnvironmentVariable("PATHEXT", "User") }
+        $exts = @($pathextRaw -split ";" | Where-Object { $_ })
         if ($exts.Count -eq 0) { $exts = @(".EXE", ".CMD", ".BAT") }
         if ($exts -notcontains ".PS1") { $exts += ".PS1" }
         foreach ($chunk in @([System.Environment]::GetEnvironmentVariable("Path", "Machine"),
@@ -442,7 +456,7 @@ $__reelforgeInstaller = {
                 # A relative persisted entry would resolve against
                 # THIS installer cwd, not a new process cwd: skip it
                 # instead of reporting a false persisted/shadow hit.
-                if ($e -notmatch '^([A-Za-z]:[\\/]|\\\\)') { continue }
+                if ($e -notmatch '^[A-Za-z]:[\\/]') { continue }
                 foreach ($ext in $exts) {
                     $candidate = Join-Path $e ($name + $ext.ToLower())
                     if (Test-Path -LiteralPath $candidate) { return $candidate }
@@ -600,7 +614,7 @@ $__reelforgeInstaller = {
             $upCode = $LASTEXITCODE
         } catch { $upLines = @("$($_.Exception.Message)"); $upCode = 1 }
         finally { $ErrorActionPreference = $prevUp }
-        foreach ($line in $upLines) { Write-Host ($line -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') }
+        foreach ($line in $upLines) { Write-Host ($line -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]', '' -replace '[`r`n]', ' ' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') }
         if ($upCode -ne 0) { throw "pip upgrade failed (exit $upCode). Fix the error above and rerun the installer." }
     }
     # Pin to this plugin's version so CLI and plugin cannot skew. The
@@ -621,7 +635,7 @@ $__reelforgeInstaller = {
         } catch {
             $lines = @("$($_.Exception.Message)"); $code = 1
         } finally { $ErrorActionPreference = $prev }
-        foreach ($line in $lines) { Write-Host ($line -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') }
+        foreach ($line in $lines) { Write-Host ($line -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]', '' -replace '[`r`n]', ' ' -replace '://\S*@([^\s/]*)', '://***@$1' -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') }
         return [pscustomobject]@{ ExitCode = $code; Output = ($lines -join "`n") }
     }
     function Test-PipVersionMissing($result) {
@@ -631,18 +645,18 @@ $__reelforgeInstaller = {
                 $result.Output -match "Could not find a version that satisfies the requirement reelforge-claude-code[^\n]*==")
     }
     $transcribeOk = $false
-    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.64"
+    $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]==6.4.65"
     if ($pipResult.ExitCode -eq 0) {
         $transcribeOk = $true
     } elseif (Test-PipVersionMissing $pipResult) {
         # Fail closed: never silently install a different version
         # than the pinned one. Opt in with REELFORGE_ALLOW_LATEST=1.
         if ($env:REELFORGE_ALLOW_LATEST -eq "1") {
-            Write-Host "Pinned 6.4.64 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.65 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest [transcribe]..." -ForegroundColor Yellow
             $pipResult = Invoke-PipInstall "reelforge-claude-code[transcribe]"
             if ($pipResult.ExitCode -eq 0) { $transcribeOk = $true }
         } else {
-            Write-Host "Pinned 6.4.64 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
+            Write-Host "Pinned 6.4.65 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
         }
     }
     if ($transcribeOk) {
@@ -661,13 +675,13 @@ $__reelforgeInstaller = {
         Write-Host "Installing the core package instead: editing/rendering works, but transcription" -ForegroundColor Yellow
         Write-Host "(faster-whisper) will be UNAVAILABLE until the extra is installed on Python 3.11-3.12." -ForegroundColor Yellow
         $incomplete += "Transcription extra ([transcribe]/faster-whisper) not installed on Python $pyVersion; core package only."
-        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.64"
+        $pipResult = Invoke-PipInstall "reelforge-claude-code==6.4.65"
         if ($pipResult.ExitCode -ne 0 -and (Test-PipVersionMissing $pipResult)) {
             if ($env:REELFORGE_ALLOW_LATEST -eq "1") {
-                Write-Host "Pinned 6.4.64 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..." -ForegroundColor Yellow
+                Write-Host "Pinned 6.4.65 not on the index yet; REELFORGE_ALLOW_LATEST=1 set, trying latest core package..." -ForegroundColor Yellow
                 $pipResult = Invoke-PipInstall "reelforge-claude-code"
             } else {
-                Write-Host "Pinned 6.4.64 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
+                Write-Host "Pinned 6.4.65 is not on the index yet; NOT falling back to latest (set REELFORGE_ALLOW_LATEST=1 to accept a different version)." -ForegroundColor Yellow
             }
         }
         if ($pipResult.ExitCode -ne 0) {
@@ -682,6 +696,13 @@ $__reelforgeInstaller = {
     # pip --user puts reelforge.exe in the user Scripts folder, which is often
     # NOT on PATH: add it persistently (user scope) and to this session.
     $scriptsPathPersistable = $true
+    foreach ($__rfDirVar in @("APPDATA", "LOCALAPPDATA", "USERPROFILE")) {
+        $__rfSessionDir = [System.Environment]::GetEnvironmentVariable($__rfDirVar)
+        $__rfPersistedDir = [System.Environment]::GetEnvironmentVariable($__rfDirVar, "User")
+        if ($__rfSessionDir -and $__rfPersistedDir -and $__rfSessionDir.TrimEnd("\").ToLower() -ne $__rfPersistedDir.TrimEnd("\").ToLower()) {
+            Write-Host "WARNING: $__rfDirVar in this session differs from the persisted user value; the install may land somewhere new processes do not look." -ForegroundColor Yellow
+        }
+    }
     if ($isVenv) {
         # Installed into the venv (no --user): its Scripts dir is where
         # reelforge.exe is, and it must NOT be persisted to the user PATH
@@ -697,9 +718,9 @@ $__reelforgeInstaller = {
         # persisting any of those writes a broken PATH. Refuse to
         # persist, report INCOMPLETE with the manual instruction, and
         # never declare success for plain 'reelforge'.
-        if ($scripts -match '[;\r\n]' -or $scripts -match '%[^%\r\n;]+%') {
+        if ($scripts -match '[;\r\n]' -or $scripts -match '%[^%\r\n;]+%' -or $scripts -notmatch '^[A-Za-z]:[\\/]') {
             $scriptsPathPersistable = $false
-            Write-Host "WARNING: the scripts dir '$scripts' contains ';', a newline or a literal %VAR%, so it cannot be persisted as a user PATH entry; PATH was NOT persisted." -ForegroundColor Yellow
+            Write-Host "WARNING: the scripts dir '$scripts' contains ';', a newline or a literal %VAR%, or is not a drive-letter path (UNC/relative), so it cannot be persisted as a user PATH entry; PATH was NOT persisted." -ForegroundColor Yellow
             $incomplete += "PATH was not persisted: the scripts dir '$scripts' contains ';', a newline or a literal %VAR%, which breaks PATH entries (the ExpandString registry value would expand %VAR%). Manually reinstall Python/ReelForge under a path without ';', newline or %VAR% (or always invoke the absolute path '$scripts\reelforge.exe'); plain 'reelforge' will not resolve in new terminals/apps until then."
         }
         if ($scriptsPathPersistable) {
@@ -769,13 +790,16 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
         # over the user reelforge.exe in every new process too. PowerShell
         # also resolves .ps1 scripts regardless of PATHEXT, so always
         # check .PS1 even when PATHEXT does not list it.
-        $pathExts = @($env:PATHEXT -split ";" | Where-Object { $_ })
+        $pathextRaw = [System.Environment]::GetEnvironmentVariable("PATHEXT", "Machine")
+        if (-not $pathextRaw) { $pathextRaw = [System.Environment]::GetEnvironmentVariable("PATHEXT", "User") }
+        $pathExts = @($pathextRaw -split ";" | Where-Object { $_ })
         if ($pathExts.Count -eq 0) { $pathExts = @(".EXE", ".CMD", ".BAT") }
         if ($pathExts -notcontains ".PS1") { $pathExts += ".PS1" }
         foreach ($entry in @($machinePath -split ";" | Where-Object { $_ })) {
             $cleanEntry = $entry.Trim().Trim('"')
+            $expandedEntry = [Environment]::ExpandEnvironmentVariables($cleanEntry)
+            if ($expandedEntry -notmatch '^[A-Za-z]:[\\/]') { continue }
             foreach ($ext in $pathExts) {
-                $expandedEntry = [Environment]::ExpandEnvironmentVariables($cleanEntry)
                 $candidate = Join-Path $expandedEntry ("reelforge" + $ext.ToLower())
                 if ((Test-Path -LiteralPath $candidate) -and ((& $norm $expandedEntry) -ne (& $norm $scripts))) {
                     Write-Host "WARNING: $candidate (Machine PATH) shadows the just-installed reelforge in every new terminal/app." -ForegroundColor Yellow
@@ -788,7 +812,7 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     # The venv Scripts dir gets the same separator check for the
     # session PATH below (it is never persisted, but prepending a
     # ';'-containing dir would corrupt this session's PATH too).
-    if ($isVenv -and ($scripts -match '[;\r\n]' -or $scripts -match '%[^%\r\n;]+%')) {
+    if ($isVenv -and ($scripts -match '[;\r\n]' -or $scripts -match '%[^%\r\n;]+%' -or $scripts -notmatch '^[A-Za-z]:[\\/]')) {
         $scriptsPathPersistable = $false
     }
     $normSeg = { param($e) $e.Trim().TrimEnd("\").ToLower() }
@@ -805,7 +829,7 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $pipConfigHint = ""
     $pipRedirectLines = @($pipConfigLines | Where-Object { "$_" -match '(^|\.)(target|prefix|root)\s*=' })
     if ($pipRedirectLines.Count -gt 0) {
-        $pipRedirectShown = @($pipRedirectLines | ForEach-Object { (("$_" -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f]', '' -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') })
+        $pipRedirectShown = @($pipRedirectLines | ForEach-Object { (("$_" -replace "`t", ' ' -replace '[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]', '' -replace '[`r`n]', ' ' -replace '://\S*@([^\s/]*)', '://***@$1') -replace '([?#])\S*', '$1***' -replace '(?i)\b(Bearer|Basic)\s+\S+', '$1 ***' -replace '(?i)(cookies?\s*:\s*).*', '$1***' -replace '(?i)((?:[\w-]*?(?:token|password|passwd|secret)[\w-]*)\s*[:=]\s*")[^"]*"', '$1***"' -replace '(?i)([\w-]*?(?:token|password|passwd|secret)[\w-]*|pwd|apikey|private[_-]?key|auth|credentials?|cookies?|session(?:id)?|response)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '(?i)(authorization|x-api-key|api[-_]key)(["'']?\s*[:=]\s*["'']?|\s+)\S+', '$1$2***' -replace '([^:/])/tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]*[_-]tok[^\s/]*', '$1/***' -replace '([^:/])/[^\s/]{8,}', '$1/***' -replace '[^\s/:][^\s:]*:[^\s@/][^\s@]*@([^\s/]*)', '***@$1') })
         $pipConfigHint = " Likely cause: your pip config sets target/prefix/root ($($pipRedirectShown -join '; ')), so pip installed ReelForge into that location instead of $scripts. Remove/adjust that target/prefix/root in your pip config (pip config list) and rerun the installer."
     } elseif ($pipConfigLines.Count -gt 0) {
         $pipConfigHint = " Note: pip config settings were reported above; check them for a target/prefix/root entry (pip config list), which would make pip install into that location instead of $scripts, before blaming PATH shadowing."
@@ -823,11 +847,11 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     $installedVersion = (& $expectedExe --version)
     Assert-LastExit "reelforge --version"
     $installedVersion = "$installedVersion".Trim()
-    if ($installedVersion -ne "6.4.64") {
-        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.64 (CLI/plugin skew)." -ForegroundColor Yellow
-        $incomplete += "CLI version $installedVersion != plugin pin 6.4.64; rerun the installer once 6.4.64 is on PyPI so CLI and plugin match."
+    if ($installedVersion -ne "6.4.65") {
+        Write-Host "WARNING: reelforge --version reports $installedVersion, not the plugin pin 6.4.65 (CLI/plugin skew)." -ForegroundColor Yellow
+        $incomplete += "CLI version $installedVersion != plugin pin 6.4.65; rerun the installer once 6.4.65 is on PyPI so CLI and plugin match."
     } else {
-        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.64)." -ForegroundColor Green
+        Write-Host "Verified: $expectedExe (reelforge --version = 6.4.65)." -ForegroundColor Green
     }
     # Capture the doctor exit instead of throwing on it: the plugin/MCP
     # instructions below and the INCOMPLETE summary must still print.

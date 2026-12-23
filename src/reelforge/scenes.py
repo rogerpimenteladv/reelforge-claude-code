@@ -18,6 +18,8 @@ import hashlib
 import json
 from typing import Any
 
+from .core import _short_repr
+
 CATEGORIES = [
     ("motion-graphics", "Motion graphics", "animated brand/kinetic piece"),
     ("explainer", "Explainer", "teach one idea visually"),
@@ -115,7 +117,7 @@ def search_scenes(term: str) -> list[dict[str, Any]]:
     if not isinstance(term, str) or not term.strip():
         raise ValueError(
             f"scene search term must be a non-empty string: "
-            f"{str(term)[:160]!r}")
+            f"{_short_repr(term)}")
     if len(term) > 200:
         raise ValueError(
             f"scene search term too long: {len(term)} chars (cap 200)")
@@ -125,7 +127,7 @@ def search_scenes(term: str) -> list[dict[str, Any]]:
         # anything is True: it returned the whole library.
         raise ValueError(
             "scene search term has no searchable characters: "
-            f"{term[:160]!r}")
+            f"{_short_repr(term)}")
     return [s for s in scene_library()
             if needle in _fold("\n".join(
                 (s["id"], s["title"], s["category"],
@@ -134,11 +136,11 @@ def search_scenes(term: str) -> list[dict[str, Any]]:
 
 def get_scene(scene_id: str) -> dict[str, Any]:
     if not isinstance(scene_id, str):
-        raise ValueError(f"scene id must be a string: {str(scene_id)[:160]!r}")
+        raise ValueError(f"scene id must be a string: {_short_repr(scene_id)}")
     for scene in scene_library():
         if scene["id"] == scene_id:
             return scene
-    raise ValueError(f"unknown scene {str(scene_id)[:160]!r}; run `reelforge scenes list`")
+    raise ValueError(f"unknown scene {_short_repr(scene_id)}; run `reelforge scenes list`")
 
 
 def library_stats() -> dict[str, Any]:
@@ -155,18 +157,17 @@ def library_stats() -> dict[str, Any]:
 
 def scene_preview_html(scene: dict[str, Any]) -> str:
     """Executable canvas preview for any library scene (seeded, original)."""
-    from .core import _short_repr
     if not isinstance(scene, dict):
         raise ValueError(
             f"scene must be an object: {_short_repr(scene)}")
     for key in ("title", "palette", "camera", "seed", "duration"):
         if key not in scene:
             raise ValueError(
-                f"scene lacks {key!r}: {_short_repr(scene)}")
+                f"scene lacks {_short_repr(key)}: {_short_repr(scene)}")
     if isinstance(scene["duration"], bool) \
             or not isinstance(scene["duration"], (int, float)) \
             or not 0 < scene["duration"] <= 3600:
-        raise ValueError(f"scene duration invalid: {scene['duration']!r}")
+        raise ValueError(f"scene duration invalid: {_short_repr(scene['duration'])}")
     for key, cap in (("title", 200), ("palette", 100), ("camera", 100)):
         if not isinstance(scene[key], str) or len(scene[key]) > cap:
             raise ValueError(
@@ -194,7 +195,9 @@ def scene_preview_html(scene: dict[str, Any]) -> str:
             f"scene seed must be 1-16 hex digits: "
             f"{_short_repr(scene['seed'])}")
     seed = int(scene["seed"], 16) % 2147483648
-    duration = float(scene["duration"])
+    # Floor at 1ms: a sub-microsecond duration formatted as
+    # 0.000000 in the JS (t/0.000000 -> p=1 instantly, HUD 0.000s).
+    duration = max(float(scene["duration"]), 0.001)
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">

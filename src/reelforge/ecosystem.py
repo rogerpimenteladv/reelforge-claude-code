@@ -52,6 +52,47 @@ def catalog(mode: int | None = None) -> list[dict]:
         from .core import _short_repr
         raise ValueError(
             f"mode must be 1, 2, 3 or None: {_short_repr(mode)}")
+    # Inherited GIT_* environment redirects the consented clone
+    # before any pin check (GIT_CONFIG_COUNT injects
+    # url.insteadOf/protocol.ext.allow -> command execution,
+    # GIT_TEMPLATE_DIR plants hooks/config, GIT_DIR/GIT_WORK_TREE
+    # move the checkout): clear the same variables install.sh
+    # clears, inside EVERY git command (each may run in its own
+    # shell, so a one-time unset would not persist). POSIX wraps
+    # in a subshell + exec so && chains keep stop-on-error.
+    # GIT_CONFIG_GLOBAL/SYSTEM are NOT unset below: unset lets
+    # git fall back to ~/.gitconfig and the system config, whose
+    # url.insteadOf/core.sshCommand would redirect the consented
+    # clone. They are pointed at the null device instead.
+    _git_vars = ("GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS "
+                 "GIT_CONFIG_COUNT "
+                 "GIT_CONFIG_PARAMETERS GIT_PROXY_COMMAND GIT_DIR "
+                 "GIT_WORK_TREE GIT_TEMPLATE_DIR GIT_SSL_CAINFO "
+                 "GIT_TRACE GIT_TRACE_PACKET GIT_TRACE_CURL")
+    _posix_git = ("(unset " + _git_vars + "; "
+                  "for _rf_i in " + " ".join(str(i) for i in range(64))
+                  + "; do unset GIT_CONFIG_KEY_$_rf_i "
+                  "GIT_CONFIG_VALUE_$_rf_i; done; "
+                  "GIT_CONFIG_GLOBAL=/dev/null "
+                  "GIT_CONFIG_SYSTEM=/dev/null "
+                  "GIT_TERMINAL_PROMPT=0 exec git ")
+    _win_git = ("Remove-Item "
+                + ",".join("Env:" + v for v in _git_vars.split())
+                + " -ErrorAction SilentlyContinue; "
+                "foreach ($rf_i in 0..63) { Remove-Item "
+                "\"Env:GIT_CONFIG_KEY_$rf_i\","
+                "\"Env:GIT_CONFIG_VALUE_$rf_i\" "
+                "-ErrorAction SilentlyContinue }; "
+                "$env:GIT_CONFIG_GLOBAL='NUL'; "
+                "$env:GIT_CONFIG_SYSTEM='NUL'; "
+                "$env:GIT_TERMINAL_PROMPT='0'; git ")
+    # core.fsmonitor/core.pager: a planted repo config must not
+    # turn clone/checkout into command execution.
+    _clone_flags = ("-c protocol.allow=never "
+                    "-c protocol.https.allow=always "
+                    "-c credential.helper= -c core.hooksPath=/dev/null "
+                    "-c core.fsmonitor=false -c core.pager=cat "
+                    "clone --no-checkout --template= ")
     rows = [{"name": n, "repo": r, "url": f"https://github.com/{r}",
              "stars": s, "stars_as_of": "2026-12-18",
              "consent_required_before_install": True,
@@ -64,12 +105,13 @@ def catalog(mode: int | None = None) -> list[dict]:
                  # links before cloning (POSIX form; install_windows
                  # carries the PowerShell equivalent).
                  f"test ! -L ../reelforge-companions && test ! -L ../reelforge-companions/{r.split('/')[1]}",
-                 f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}",
-                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}",
-                 f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"{_posix_git}{_clone_flags}https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]})",
+                 f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}})",
+                 f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"-c core.fsmonitor=false -c core.pager=cat "
                  f"-c filter.lfs.smudge= -c filter.lfs.process= "
-                 f"checkout {pin}",
-                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"],
+                 f"checkout {pin})",
+                 f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD)"],
              # Windows PowerShell 5.1 has no && operator: the Windows
              # form chains with $LASTEXITCODE checks instead. Run the
              # three install_commands in order, stopping on any error,
@@ -78,29 +120,32 @@ def catalog(mode: int | None = None) -> list[dict]:
              "install_windows": (
                  "if ((Test-Path ../reelforge-companions) -and (Get-Item ../reelforge-companions -Force).LinkType) { throw 'reelforge-companions is a link; refusing to clone through it' }; "
                  f"if ((Test-Path ../reelforge-companions/{r.split('/')[1]}) -and (Get-Item ../reelforge-companions/{r.split('/')[1]} -Force).LinkType) {{ throw 'clone destination is a link; refusing to clone through it' }}; "
-                 f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}; "
+                 f"{_win_git}{_clone_flags}https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'clone failed' }; "
-                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}; "
+                 f"{_win_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'pin verify failed' }; "
-                 f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"{_win_git}-C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
+                 f"-c core.fsmonitor=false -c core.pager=cat "
                  f"-c filter.lfs.smudge= -c filter.lfs.process= "
                  f"checkout {pin}; "
                  "if ($LASTEXITCODE -ne 0) { throw 'checkout failed' }; "
-                 f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
+                 f"{_win_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
              "install_posix": (f"test ! -L ../reelforge-companions && test ! -L ../reelforge-companions/{r.split('/')[1]} && "
-                         f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
-                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}} && "
-                         f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
-                         f"-c filter.lfs.smudge= -c filter.lfs.process= "
-                         f"checkout {pin} && "
-                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
+                         f"{_posix_git}{_clone_flags}https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}) && "
+                         f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}) && "
+                         f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
+                         f"-c core.fsmonitor=false -c core.pager=cat "
+                 f"-c filter.lfs.smudge= -c filter.lfs.process= "
+                         f"checkout {pin}) && "
+                         f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD)"),
              "install": (f"test ! -L ../reelforge-companions && test ! -L ../reelforge-companions/{r.split('/')[1]} && "
-                         f"git clone --no-checkout https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]} && "
-                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}} && "
-                         f"git -C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
-                         f"-c filter.lfs.smudge= -c filter.lfs.process= "
-                         f"checkout {pin} && "
-                         f"git -C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD"),
+                         f"{_posix_git}{_clone_flags}https://github.com/{r}.git ../reelforge-companions/{r.split('/')[1]}) && "
+                         f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse {pin}^{{commit}}) && "
+                         f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} -c core.hooksPath=/dev/null "
+                         f"-c core.fsmonitor=false -c core.pager=cat "
+                 f"-c filter.lfs.smudge= -c filter.lfs.process= "
+                         f"checkout {pin}) && "
+                         f"{_posix_git}-C ../reelforge-companions/{r.split('/')[1]} rev-parse HEAD)"),
              "install_note": ("STOP on any error: if the clone "
                               "fails (e.g. the folder already exists), "
                               "do not run the later commands against "
@@ -117,7 +162,7 @@ def catalog(mode: int | None = None) -> list[dict]:
                               "Clone lands in ../reelforge-companions/<repo>, outside "
                               "the current repository tree (never nested in "
                               "the MIT tree). Clone uses --no-checkout so the moving "
-                              "HEAD is never materialized; verify the "
+                              "HEAD is never materialized; every git command clears ""inherited GIT_* environment (config/ssh/template ""redirects) and the clone is https-only with no ""template/hooks/credential helper; verify the "
                               "rev-parse output equals the pinned "
                               "commit before running anything."),
              "warning": ("AGPL/unclear license: run as external tool only, "

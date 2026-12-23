@@ -2,15 +2,19 @@
 
 Techniques distilled from studying premium product films (gradient morphs,
 prompt-to-product reveals, dot-matrix transitions, dashboard flythroughs,
-editorial collage, color morphs, phone scenes, logo resolves) implemented
-as an original scene DSL with easing, camera moves and two render paths:
+editorial collage, color morphs, phone scenes, logo resolves) named as an
+original scene DSL with easing/camera plan metadata and two render paths:
 a self-contained HTML5 canvas player and an FFmpeg filtergraph render.
+Both paths deliver an animated gradient + kinetic title per scene; the
+template names/descriptions do not promise morphs or drawn marks.
 No third-party footage, text or assets are used.
 """
 from __future__ import annotations
 import html, json, math, re, shutil, sys
 from pathlib import Path
 from dataclasses import dataclass, asdict
+
+from .core import _short_repr
 
 
 def _finite(value) -> bool:
@@ -33,7 +37,7 @@ class Scene:
     template: str; title: str; duration: float; easing: str; camera: str; palette: list
 
 TEMPLATES = {
- "morph-blob-hero": ("Gradient blob morphs into the headline; letterforms resolve around it.", "ease-in-out-quart", "push-in", ["#ff9d5c","#ffd9a0","#b8c7ff"]),
+ "morph-blob-hero": ("Animated gradient hero with the headline title over it (render: gradient + kinetic title, no blob morph).", "ease-in-out-quart", "push-in", ["#ff9d5c","#ffd9a0","#b8c7ff"]),
  "prompt-to-product": ("A prompt types itself, submits, and the product UI assembles card by card.", "ease-out-expo", "dolly", ["#f6f2ea","#111111","#ff7a3c"]),
  "dot-matrix-reveal": ("A dot grid ripples and resolves into a map/image silhouette.", "ease-out-cubic", "static", ["#e8e8e8","#1f9d8a","#ff7a3c"]),
  "dashboard-flythrough": ("Camera flies across a live dashboard; counters tick, charts draw.", "ease-in-out-quart", "pan-right", ["#171019","#ffe14d","#ff5ca8"]),
@@ -44,7 +48,7 @@ TEMPLATES = {
  "orbit-cards": ("Feature cards orbit a center product shot with parallax depth.", "ease-in-out-quart", "orbit", ["#0b1020","#ffd700","#00e5ff"]),
  "data-counters": ("Big numbers count up with bars, rings and sparklines in sync.", "ease-out-expo", "static", ["#0b1020","#ffd700","#7ee787"]),
  "split-compare": ("Before/after wipe with labels locked to the seam.", "ease-in-out-quart", "static", ["#101831","#ff6b6b","#7ee787"]),
- "logo-resolve": ("Mark draws itself, wordmark letters stagger in, tagline fades.", "back-out", "static", ["#f6f2ea","#111111","#ff7a3c"]),
+ "logo-resolve": ("Title card on an animated gradient (render: gradient + kinetic title, no drawn mark, letter stagger or tagline).", "back-out", "static", ["#f6f2ea","#111111","#ff7a3c"]),
  "kinetic-manifesto": ("One word per beat over object hero shots; test-pattern glitch cut; final word lands huge.", "ease-out-expo", "push-in", ["#0a0a0a","#ffffff","#ffd700"]),
  "chat-to-calendar": ("Chat bubbles type, answer, shrink into a calendar card; logo orb watches above a planet horizon.", "spring", "static", ["#3d00c9","#ffffff","#b388ff"]),
  "glass-orb-logo": ("Glass orb with rotating mark drifts through starfield, guiding every scene change.", "ease-in-out-quart", "dolly", ["#3d00c9","#b388ff","#ffffff"]),
@@ -132,7 +136,7 @@ def build_plan(title: str, templates: list[str] | None = None, seconds_each: flo
     if templates is not None and (not isinstance(templates, list)
             or not templates
             or not all(isinstance(t, str) and t.strip() for t in templates)):
-        raise ValueError(f"templates must be a list of template names: {templates!r}")
+        raise ValueError(f"templates must be a list of template names: {_short_repr(templates)}")
     names = templates or list(TEMPLATES)
     if len(names) > len(TEMPLATES):
         raise ValueError(
@@ -238,18 +242,18 @@ def ffmpeg_filtergraph(plan: dict) -> str:
     expected_start = 0.0
     for i, s in enumerate(plan["scenes"]):
         if not isinstance(s, dict):
-            raise ValueError(f"cinema scene #{i} is not an object: {s!r}")
+            raise ValueError(f"cinema scene #{i} is not an object: {_short_repr(s)}")
         palette = s.get("palette")
         if not isinstance(palette, (list, tuple)) or len(palette) != 3 or not all(
                 isinstance(c, str) and _re.fullmatch(r"#[0-9a-fA-F]{6}", c)
                 for c in palette):
             raise ValueError(
-                f"cinema scene #{i} palette must be 3 #rrggbb colours: {palette!r}")
+                f"cinema scene #{i} palette must be 3 #rrggbb colours: {_short_repr(palette)}")
         duration = s.get("duration")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) \
                 or not _finite(duration) or not 0.5 < duration <= 120:
             raise ValueError(
-                f"cinema scene #{i} duration must be within (0.5, 120]: {duration!r}")
+                f"cinema scene #{i} duration must be within (0.5, 120]: {_short_repr(duration)}")
         # Same validation build_plan/html_player enforce: a forged
         # plan must not push an unbounded, controls-only or
         # surrogate title into drawtext (text='' / encode crash).
@@ -263,7 +267,7 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                     or not isinstance(start, (int, float)) \
                     or not _finite(start):
                 raise ValueError(
-                    f"cinema scene #{i} start must be finite: {start!r}")
+                    f"cinema scene #{i} start must be finite: {_short_repr(start)}")
             if abs(float(start) - expected_start) > 0.05:
                 raise ValueError(
                     f"cinema scene #{i} starts at {float(start):.3f}s "
@@ -318,7 +322,7 @@ def ffmpeg_filtergraph(plan: dict) -> str:
                 or not _finite(total) \
                 or abs(float(total) - computed_end) > 0.05:
             raise ValueError(
-                f"cinema plan duration {total!r} disagrees with its "
+                f"cinema plan duration {_short_repr(total)} disagrees with its "
                 f"scenes (last scene ends at {computed_end:.3f}s); "
                 "regenerate the plan")
     if len(parts) == 1:
@@ -378,14 +382,14 @@ def _validate_player_plan(plan: dict) -> dict:
             or not _finite(total) or not 0 < total <= max_total:
         raise ValueError(
             f"cinema plan duration must be finite within (0, {max_total}]: "
-            f"{total!r}")
+            f"{_short_repr(total)}")
     scenes = []
     previous_start = 0.0
     expected_start = 0.0
     computed_end = 0.0
     for i, scene in enumerate(plan["scenes"]):
         if not isinstance(scene, dict):
-            raise ValueError(f"cinema scene #{i} is not an object: {scene!r}")
+            raise ValueError(f"cinema scene #{i} is not an object: {_short_repr(scene)}")
         scene_title = _require_title(
             scene.get("title"), f"cinema scene #{i} title")
         # The template name is painted by the player too: same
@@ -397,14 +401,14 @@ def _validate_player_plan(plan: dict) -> dict:
         if isinstance(start, bool) or not isinstance(start, (int, float)) \
                 or not _finite(start) or not 0 <= start <= max_total:
             raise ValueError(
-                f"cinema scene #{i} start must be finite and >= 0: {start!r}")
+                f"cinema scene #{i} start must be finite and >= 0: {_short_repr(start)}")
         if isinstance(duration, bool) \
                 or not isinstance(duration, (int, float)) \
                 or not _finite(duration) \
                 or not 0.5 < duration <= 120:
             raise ValueError(
                 f"cinema scene #{i} duration must be within (0.5, 120]: "
-                f"{duration!r}")
+                f"{_short_repr(duration)}")
         palette = scene.get("palette")
         if not isinstance(palette, (list, tuple)) or len(palette) != 3 \
                 or not all(isinstance(c, str)
@@ -412,7 +416,7 @@ def _validate_player_plan(plan: dict) -> dict:
                            for c in palette):
             raise ValueError(
                 f"cinema scene #{i} palette must be 3 #rrggbb colours: "
-                f"{palette!r}")
+                f"{_short_repr(palette)}")
         if start < previous_start:
             raise ValueError("cinema scenes must be in chronological order")
         if i == 0 and float(start) > 0.05:

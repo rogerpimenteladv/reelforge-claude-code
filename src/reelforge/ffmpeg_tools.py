@@ -60,10 +60,44 @@ _PROBE_ENTRIES = (
 # scale=w=0 refuse the whole render. Guard to square pixels and keep
 # an even width of at least 2.
 _SAR_SCALE = "scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)':h=ih"
+# Final audio is always stereo. A mono voice track used to stay mono
+# through the render, and the later mix then negotiated the whole
+# graph down to mono, collapsing stereo music to one channel.
+# aformat forces format negotiation to insert the conversion:
+# mono is duplicated to L/R, stereo passes through untouched
+# (pan=stereo|c0=c0|c1=c0 would destroy a real stereo image), and
+# wider layouts downmix. Mix chains must apply the same filter to
+# every input (voice/music/SFX) before amix/sidechain.
+STEREO_AUDIO_FILTER = "aformat=channel_layouts=stereo"
+# Bottom platform-UI zone (Reels/TikTok/Shorts caption + actions):
+# preview_command paints it from 78% of the height down, so burned
+# overlays such as the progress bar must end at or above this line.
+SAFE_ZONE_BOTTOM_FRACTION = 0.78
 
 
 class ToolMissing(RuntimeError):
     pass
+
+
+def sanitized_tool_env() -> dict[str, str]:
+    """Environment for ffmpeg/ffprobe subprocesses.
+
+    A planted FFREPORT makes FFmpeg truncate/overwrite an arbitrary
+    file with its log (installers already strip it; the Python CLI
+    path must too — doctor is pre-approved in allowed-tools).
+    FONTCONFIG_FILE/PATH can redirect font cache writes."""
+    env = dict(os.environ)
+    for key in ("FFREPORT", "FONTCONFIG_FILE", "FONTCONFIG_PATH"):
+        env.pop(key, None)
+    return env
+
+
+def _refuse_symlink_output(output: object, label: str) -> None:
+    from .core import symlinked_components
+    if symlinked_components(output):
+        raise ValueError(
+            f"{label} is a symlink (or under one): {output}; "
+            "pass a real file path (not the link)")
 
 
 def require_tool(name: str) -> str:
@@ -84,13 +118,22 @@ def require_tool(name: str) -> str:
     # A relative or cwd result (Windows PATH search) would execute
     # a planted ffmpeg.exe in a shared project folder.
     _resolved = Path(path)
+    _cwd = Path.cwd().resolve()
+    _parent = _resolved.resolve().parent
+    # Refuse a tool planted anywhere under the project tree, except
+    # the legitimate case cwd == the tool's own directory listed as
+    # an absolute PATH entry (cd /usr/bin; ffmpeg is system-wide).
+    _path_dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep)]
+    _cwd_is_path_dir = any(
+        d and Path(d).is_absolute() and Path(d).resolve() == _cwd
+        for d in _path_dirs)
+    _under_cwd = _parent == _cwd or _cwd in _parent.parents
     if not (_resolved.is_absolute() or path.startswith("/")) or \
-            _resolved.resolve().parent == Path.cwd().resolve():
+            (_under_cwd and not (_parent == _cwd and _cwd_is_path_dir)):
         raise ToolMissing(
             f"{name} resolved to {path!r} inside the current "
             "folder; refusing to run a tool from the project "
-            f"directory. {hint if False else ''}Install FFmpeg "
-            "system-wide and put it on PATH.")
+            "directory. Install FFmpeg system-wide and put it on PATH.")
     return path
 
 
@@ -189,7 +232,7 @@ def _run_ffprobe_capped(argv: list[str], *, path: object,
     safe_path = strip_c0(str(path))
     try:
         proc = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL,
+            argv, stdin=subprocess.DEVNULL, env=sanitized_tool_env(),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as error:
         raise RuntimeError(
@@ -471,7 +514,7 @@ def probe(path: str | Path) -> dict[str, Any]:
             ratio = None
             if isinstance(value, (int, float)) \
                     and not isinstance(value, bool):
-                ratio = float(value)
+                ratio = finite_float(value, field=f"video.{field}")
             elif isinstance(value, str):
                 parts = value.strip().split("/")
                 if len(parts) == 2 and all(
@@ -867,8 +910,12 @@ def build_filter_graph(
         # dim drawbox track. The old drawbox w='iw*min(t/ED,1)'
         # never grew on builds that evaluate drawbox geometry
         # once (its t= option is thickness, not time).
+        # The bar sits at the bottom edge of the safe zone, not at
+        # ih-10: the last 22% of a vertical canvas is covered by
+        # the platform UI, so a bar there was invisible in-app.
+        progress_y = int(height * SAFE_ZONE_BOTTOM_FRACTION) - 10
         video_chain += (
-            ",drawbox=x=0:y=ih-10:w=iw:h=10:"
+            f",drawbox=x=0:y={progress_y}:w=iw:h=10:"
             "color=0xFFD700@0.25:t=fill[vbase]"
         )
         parts.append(video_chain)
@@ -877,7 +924,7 @@ def build_filter_graph(
             f":d={edited_duration:.3f},format=yuva420p[pbar]")
         parts.append(
             "[vbase][pbar]overlay="
-            f"x='-W+W*min(t/{edited_duration:.3f},1)':y=H-10[vout]")
+            f"x='-W+W*min(t/{edited_duration:.3f},1)':y={progress_y}[vout]")
     else:
         video_chain += "[vout]"
         parts.append(video_chain)
@@ -901,7 +948,10 @@ def build_filter_graph(
             # the output), atrim cuts loudnorm/overlong audio.
             audio_chain += (f",apad,atrim=0:{final_duration:.6f},"
                             "asetpts=PTS-STARTPTS")
-        audio_chain += "[aout]"
+        # Stereo out, always (see STEREO_AUDIO_FILTER): a mono
+        # source must not produce a mono render that later forces
+        # the music mix down to mono with it.
+        audio_chain += f",{STEREO_AUDIO_FILTER}[aout]"
         parts.append(audio_chain)
     return ";".join(parts)
 
@@ -932,7 +982,6 @@ def build_render_command(
         if isinstance(_overlay, (str, Path)) and str(_overlay).strip():
             _refuse_existing_non_regular(_overlay, label="overlay file")
     validate_output_extension(output, VIDEO_EXTENSIONS, label="render output")
-    _refuse_existing_non_regular(output, label="render output")
     # -y would truncate the source/captions/overlay before FFmpeg
     # reads them; the CLI guards its paths, the builder must too.
     require_distinct_output(
@@ -940,6 +989,8 @@ def build_render_command(
         + [("overlay file", overlay)
            for overlay in _overlay_list(overlay_ass)],
         output, output_label="render output")
+    _refuse_symlink_output(output, "render output")
+    _refuse_existing_non_regular(output, label="render output")
     if isinstance(crf, bool) or not isinstance(crf, int) or not 0 <= crf <= 51:
         raise ValueError(f"crf must be an integer 0-51: {crf!r}")
     ffmpeg = safe_tool("ffmpeg")
@@ -973,7 +1024,11 @@ def build_render_command(
         "[vout]",
     ]
     if has_audio:
-        command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+        # -ac 2 is the encoder-side guard for the graph's stereo
+        # aformat: the published file is 2-channel even if a future
+        # graph change drops the filter.
+        command += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k",
+                    "-ac", "2"]
     command += [
         "-c:v",
         "libx264",
@@ -991,7 +1046,16 @@ def build_render_command(
         "-1",
         safe_output,
     ]
-    return check_command_length(command, label="render command")
+    command = check_command_length(command, label="render command")
+    if not has_audio:
+        # Same warning the cinema render prints: a source with no
+        # audio track renders a silent file, and that must never
+        # be discovered only after publishing. Stderr, so dry-run
+        # command output on stdout stays paste-clean.
+        print("warning: render source has no audio track (silent "
+              "output); add voice/music with `reelforge mix render`",
+              file=sys.stderr)
+    return command
 
 
 def _with_nostdin(command: list[str]) -> list[str]:
@@ -1232,6 +1296,7 @@ def run_render(command: list[str], output: str | Path | None = None,
         cmd = materialize_filter_scripts(_with_nostdin(command))
         try:
             subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL,
+                           env=sanitized_tool_env(),
                            timeout=timeout)
         finally:
             cleanup_filter_scripts(cmd)
@@ -1242,6 +1307,7 @@ def run_render(command: list[str], output: str | Path | None = None,
             _retarget_output(command, target, tmp))
         try:
             subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL,
+                           env=sanitized_tool_env(),
                            timeout=timeout)
         finally:
             cleanup_filter_scripts(cmd)
@@ -1252,10 +1318,11 @@ def extract_audio(source: str | Path, output: str | Path) -> list[str]:
     validate_local_path(source, label="extract-audio source")
     _refuse_existing_non_regular(source, label="extract-audio source")
     validate_output_extension(output, {".wav"}, label="extract-audio output")
-    _refuse_existing_non_regular(output, label="extract-audio output")
     require_distinct_output(
         [("extract-audio source", source)], output,
         output_label="extract-audio output")
+    _refuse_symlink_output(output, "extract-audio output")
+    _refuse_existing_non_regular(output, label="extract-audio output")
     ffmpeg = safe_tool("ffmpeg")
     command = [
         ffmpeg,
@@ -1289,12 +1356,19 @@ def clamp_to_last_frame(at_seconds: float, duration: float | None,
     extract nothing, on both input and output seek. Unknown
     duration/fps leaves the seek unchanged.
     """
+    if any(isinstance(v, bool) for v in (at_seconds, duration, fps)):
+        raise ValueError(
+            f"clamp_to_last_frame values must be numbers (not bool): "
+            f"{at_seconds!r}, {duration!r}, {fps!r}")
     try:
-        at = float(at_seconds)
-        total = float(duration) if duration is not None else 0.0
-        rate = float(fps) if fps is not None else 0.0
+        at = finite_float(at_seconds, field="preview time")
+        total = finite_float(duration, field="duration") \
+            if duration is not None else 0.0
+        rate = finite_float(fps, field="fps") if fps is not None else 0.0
     except (TypeError, ValueError, OverflowError):
-        return at_seconds
+        raise ValueError(
+            f"clamp_to_last_frame values must be finite numbers: "
+            f"{at_seconds!r}, {duration!r}, {fps!r}") from None
     if not (math.isfinite(at) and math.isfinite(total)
             and math.isfinite(rate)) or total <= 0 or rate <= 0:
         return at
@@ -1325,10 +1399,11 @@ def preview_command(
     _refuse_existing_non_regular(source, label="preview source")
     validate_output_extension(output, {".png", ".jpg", ".jpeg", ".webp"},
                               label="preview output")
-    _refuse_existing_non_regular(output, label="preview output")
     require_distinct_output(
         [("preview source", source)], output,
         output_label="preview output")
+    _refuse_symlink_output(output, "preview output")
+    _refuse_existing_non_regular(output, label="preview output")
     if isinstance(at_seconds, bool) \
             or not isinstance(at_seconds, (int, float)):
         raise ValueError(f"preview time must be finite and >= 0: {at_seconds!r}")
@@ -1381,9 +1456,11 @@ def preview_command(
         command += [
             "-vf",
             "drawbox=x=0:y=0:w=iw:h=ih*0.12:color=red@0.35:t=fill,"
-            "drawbox=x=0:y=ih*0.78:w=iw:h=ih*0.22:color=red@0.35:t=fill,"
+            f"drawbox=x=0:y=ih*{SAFE_ZONE_BOTTOM_FRACTION:.2f}:w=iw:"
+            f"h=ih*{1 - SAFE_ZONE_BOTTOM_FRACTION:.2f}:color=red@0.35:t=fill,"
             "drawbox=x=0:y=ih*0.12:w=iw:h=4:color=yellow@0.9:t=fill,"
-            "drawbox=x=0:y=ih*0.78:w=iw:h=4:color=yellow@0.9:t=fill",
+            f"drawbox=x=0:y=ih*{SAFE_ZONE_BOTTOM_FRACTION:.2f}:w=iw:h=4:"
+            "color=yellow@0.9:t=fill",
         ]
     # A preview frame must not carry the source's EXIF/GPS/title.
     command += ["-map_metadata", "-1", "-map_chapters", "-1",

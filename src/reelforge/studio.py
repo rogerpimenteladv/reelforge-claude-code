@@ -10,8 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .core import (PRESETS, Word, _collect_words, analyze_transcript,
-                   group_words)
+from .core import (PRESETS, Word, _collect_words, _short_repr,
+                   analyze_transcript, group_words)
 
 # Brazilian grouping first: "R$ 1.234,56" / "1.234.567" must match
 # whole -- a single [.,] group truncated the counter card to
@@ -100,12 +100,12 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
     if not isinstance(title, str) or len(title) > 200:
         raise ValueError(
             f"studio title must be a string up to 200 chars: "
-            f"{str(title)[:80]!r}")
+            f"{_short_repr(title)}")
     from .core import _require_encodable, strip_c0
     _require_encodable(title, "studio title")
     title = strip_c0(title)
     if not isinstance(preset, str) or preset not in PRESETS:
-        raise ValueError(f"unknown preset {preset!r}; choose from {sorted(PRESETS)}")
+        raise ValueError(f"unknown preset {_short_repr(preset)}; choose from {sorted(PRESETS)}")
     words = _collect_words(words)
     if not words:
         raise ValueError("studio plan needs a non-empty transcript")
@@ -136,10 +136,19 @@ def studio_plan(words: list[Word], *, title: str = "", preset: str = "reels") ->
     if scenes and not any(s["job"] == "cta" for s in scenes):
         # The plan must pass its own QA: without a CTA phrase in
         # the transcript the last scene becomes the send/save CTA.
-        scenes[-1] = {**scenes[-1], "job": "cta",
-                      "visual": "lower-third + progress dots",
-                      "sfx": "soft pop",
-                      "music": "resolve / loop point"}
+        # A one-phrase transcript's only scene is the hook:
+        # overwriting it left a plan with a CTA and NO hook, so
+        # append the CTA scene after the hook instead.
+        _cta = {"job": "cta",
+                "visual": "lower-third + progress dots",
+                "sfx": "soft pop",
+                "music": "resolve / loop point"}
+        if len(scenes) == 1:
+            scenes.append({**scenes[0], "index": 1,
+                           "start": scenes[0]["end"],
+                           "end": scenes[0]["end"], **_cta})
+        else:
+            scenes[-1] = {**scenes[-1], **_cta}
     analysis = analyze_transcript(words)
     return {
         "version": 1,

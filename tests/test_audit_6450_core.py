@@ -87,7 +87,7 @@ class ProgressBarTests(unittest.TestCase):  # 3
         graph = ffmpeg_tools.build_filter_graph(
             progress_bar=True, edited_duration=12.0)
         self.assertIn("color=c=0xFFD700", graph)
-        self.assertIn("overlay=x='-W+W*min(t/12.000,1)':y=H-10",
+        self.assertIn("overlay=x='-W+W*min(t/12.000,1)':y=1487",
                       graph)
         self.assertNotIn("w='iw*min(t/", graph)
 

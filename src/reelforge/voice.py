@@ -910,7 +910,7 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     from .core import strip_c0
     plan: dict[str, Any] = {
         "provider": provider, **info, "sample": sample, "language": language,
-        "output": output.replace("\\", "/"), "chunks": chunks,
+        "output": output.replace("\\", "/") if os.name == "nt" else output, "chunks": chunks,
         # Every chunk's destination, index-aligned with chunks: the
         # join concatenates exactly these files, so each synthesis
         # step (command, converter or API response) must write its
@@ -1149,6 +1149,12 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         ["[ -L work ]", "[ -L work/voice-list.txt ]"]
         + [f"[ -L {shlex.quote(d)} ]" for d in _posix_ancestors]
         + [f"[ -L {shlex.quote(output)} ]"])
+    # A path starting with '-' is an OPTION to mkdir/find, not a
+    # path: mkdir gets '--' and find gets a './' prefix then.
+    _find_output = ("./" + output if output.startswith("-")
+                    else output)
+    _mkdir = ("mkdir -p -- " if any(
+        d.startswith("-") for d in posix_dirs) else "mkdir -p ")
     posix_setup = [
         f"if {_posix_link_checks}; then "
         "echo 'work, the output folder or the voice output is a "
@@ -1157,12 +1163,11 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
         # Hardlink: [ -L ] misses it and ffmpeg -y writes through
         # the inode. find -links +1 is POSIX-portable (GNU+BSD).
         f"if [ -f {shlex.quote(output)} ] && "
-        f"[ -n \"$(find {shlex.quote(output)} -maxdepth 0 "
+        f"[ -n \"$(find {shlex.quote(_find_output)} -maxdepth 0 "
         "-links +1 2>/dev/null)\" ]; then "
         "echo 'the voice output is a hardlink; remove it before "
         "running the voice setup' >&2; exit 1; fi",
-        "mkdir -p "
-                   + " ".join(shlex.quote(d) for d in posix_dirs)]
+        _mkdir + " ".join(shlex.quote(d) for d in posix_dirs)]
     posix_setup.append(
         "find work -maxdepth 1 -type f -name 'voice-*.wav' -delete; "
         "find work -maxdepth 1 \\( -type f -o -type l \\) "
@@ -1178,8 +1183,16 @@ def provider_plan(provider: str, *, sample: str | Path, script: str,
     # swap work/ for a junction between entries). Chained in a
     # single invocation, the link check's throw/exit stops the
     # mkdir/delete/write that follow it in the same shell.
-    windows_setup = ["; ".join(windows_setup)]
-    posix_setup = ["; ".join(posix_setup)]
+    # Fail-fast chaining: ';' masked a failed mkdir behind rc=0.
+    windows_setup = ["$ErrorActionPreference = 'Stop'; "
+                     + "; ".join(windows_setup)]
+    # Guards exit 1 themselves; the mkdir's status is checked
+    # explicitly so a failed mkdir cannot be masked by the
+    # delete/write steps that follow (fail-fast, one command).
+    posix_setup = [
+        posix_setup[0] + "; " + posix_setup[1] + "; "
+        + posix_setup[2] + "; test $? -eq 0 && "
+        + " && ".join(f"{{ {part}; }}" for part in posix_setup[3:])]
     plan["setup_commands_by_platform"] = {
         "windows": windows_setup, "posix": posix_setup}
     plan["setup_commands"] = (

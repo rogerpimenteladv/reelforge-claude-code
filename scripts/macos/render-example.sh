@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set +x +v
+# Limit: inherited xtrace + PS4='$(...)' expands while tracing
+# the line above, before set +x runs; run via a shell without PS4
+# set (env -u PS4 -u SHELLOPTS) if that matters.
 # End-to-end smoke test: synthesize a clip, plan cuts, caption, render.
 # Uses the bundled example transcript and an FFmpeg-generated test video,
 # so it works on a fresh Mac with no camera footage. The output lands in

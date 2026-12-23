@@ -115,7 +115,7 @@ PROMPTS: list[dict[str, str]] = [
     # --- Revisão e QA --------------------------------------------------
     {"id": "qa-final", "category": "Revisão e QA", "title": "QA antes de postar",
      "goal": "Checklist técnico completo",
-     "prompt": "Confira a entrega em duas partes: (1) QA do plano com reelforge qa --edl work/edl.json --analysis work/analysis.json (não confere o MP4); (2) MP4 final com probe, frames de preview com zonas seguras, legenda sincronizada no começo/meio/fim, loudness e rosto descoberto. Liste aprovado/reprovado item a item."},
+     "prompt": "Confira a entrega em duas partes: (1) QA do plano com reelforge qa --edl work/edl.json --analysis work/analysis.json --captions work/captions.ass (se o ASS já tiver sido gerado; sem ele o QA presume o tamanho da legenda — não confere o MP4); (2) MP4 final com probe, frames de preview com zonas seguras, legenda sincronizada no começo/meio/fim, loudness e rosto descoberto. Liste aprovado/reprovado item a item."},
     {"id": "preview-zonas", "category": "Revisão e QA", "title": "Preview com zonas seguras",
      "goal": "Ver onde a interface cobre",
      "prompt": "Rode reelforge preview nos segundos 1, metade e penúltimo segundo, com overlay de zonas seguras, e me mostre os frames antes do render final."},

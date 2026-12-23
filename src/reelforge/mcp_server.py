@@ -83,6 +83,8 @@ def _short(value: object, cap: int = 160) -> str:
 # forever without "\n" must not pin the server in the drain loop.
 # Past this many drained bytes the server answers -32600 and exits.
 MAX_DRAIN_BYTES = 16 * MAX_LINE_CHARS
+# Per-chunk silence deadline while draining an oversized line.
+DRAIN_DEADLINE_SECONDS = 5.0
 # Protocol versions this tools-only server can speak, newest first.
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
@@ -346,55 +348,121 @@ def serve() -> int:
             return False
         return True
 
+    # Bytes read past an oversized line's newline during the
+    # drain belong to the NEXT request: push them back here.
+    pending = b""
+
+    def _read_raw(limit: int) -> bytes:
+        nonlocal pending
+        if pending:
+            newline = pending.find(b"\n", 0, limit)
+            if newline >= 0:
+                raw, pending = (pending[:newline + 1],
+                                pending[newline + 1:])
+                return raw
+            if len(pending) >= limit:
+                raw, pending = pending[:limit], pending[limit:]
+                return raw
+            raw, pending = pending, b""
+            return raw + buffer.readline(limit - len(raw))
+        return buffer.readline(limit)
+
+    def _drain_oversized() -> bool:
+        """Discard to the oversized line's newline.
+
+        Returns True when serve() must close (deadline, drain
+        cap, or read error; the -32600 was already sent where
+        applicable). A peer that goes silent mid-line must not
+        pin the server: peek()/readline() on a blocking buffer
+        defeat any select deadline (peek itself blocks for the
+        next byte), so the fd goes non-blocking for the drain
+        and each chunk waits in select with its own deadline.
+        Streams without a selectable fd (BytesIO in tests,
+        Windows pipes) keep the bounded readline drain.
+        """
+        nonlocal pending
+        drained = 0
+
+        def _too_large_close() -> bool:
+            safe_send({"jsonrpc": "2.0", "id": None,
+                       "error": {"code": -32600,
+                                 "message": "request too large; "
+                                            "closing connection"}})
+            return True
+
+        fd = None
+        flags = None
+        try:
+            import fcntl as _fcntl
+            import os as _os
+            fd = buffer.fileno()
+            flags = _fcntl.fcntl(fd, _fcntl.F_GETFL)
+            _fcntl.fcntl(fd, _fcntl.F_SETFL, flags | _os.O_NONBLOCK)
+        except Exception:
+            fd = None
+        if fd is None:
+            while True:
+                try:
+                    chunk = _read_raw(MAX_LINE_BYTES + 2)
+                except (ValueError, OSError):
+                    return True
+                if not chunk or chunk.endswith(b"\n"):
+                    return False
+                drained += len(chunk)
+                if drained > MAX_DRAIN_BYTES:
+                    return _too_large_close()
+        import select as _select
+        import time as _time
+        try:
+            deadline = _time.monotonic() + DRAIN_DEADLINE_SECONDS
+            while True:
+                # Data already in Python's buffer is invisible
+                # to select on the fd; peek first (the fd is
+                # non-blocking now, so peek cannot pin either).
+                try:
+                    buffered = bool(buffer.peek(1))
+                except Exception:
+                    buffered = False
+                if not buffered:
+                    remaining = deadline - _time.monotonic()
+                    if remaining <= 0 or not _select.select(
+                            [fd], [], [], remaining)[0]:
+                        return _too_large_close()
+                try:
+                    chunk = buffer.read1(MAX_LINE_BYTES + 2)
+                except BlockingIOError:
+                    continue  # spurious wakeup; deadline stands
+                except (ValueError, OSError):
+                    return True
+                if not chunk:
+                    return False  # EOF mid-line: drain complete
+                deadline = _time.monotonic() + DRAIN_DEADLINE_SECONDS
+                newline = chunk.find(b"\n")
+                if newline >= 0:
+                    pending = chunk[newline + 1:] + pending
+                    return False
+                drained += len(chunk)
+                if drained > MAX_DRAIN_BYTES:
+                    return _too_large_close()
+        finally:
+            try:
+                import fcntl as _fcntl
+                _fcntl.fcntl(fd, _fcntl.F_SETFL, flags)
+            except Exception:
+                pass
+
     first_line = True
     while True:
         if buffer is not None:
             try:
-                raw = buffer.readline(MAX_LINE_BYTES + 2)
+                raw = _read_raw(MAX_LINE_BYTES + 2)
             except (ValueError, OSError):
                 return 0  # closed stdin: clean shutdown
             if not raw:
                 break
             oversized = len(raw) > MAX_LINE_BYTES and not raw.endswith(b"\n")
-            drained = 0
-            while oversized:  # drain the rest of the oversized line
-                # A peer that goes silent mid-line must not pin the
-                # server in the drain: wait with a deadline where
-                # select works (POSIX pipes), then answer and close.
-                try:
-                    import select as _select
-                    # Data already in Python's buffer is invisible
-                    # to select on the fd: a peer that sent the
-                    # whole oversized line and awaits the answer
-                    # would look silent and get disconnected.
-                    _buffered = False
-                    try:
-                        _buffered = bool(buffer.peek(1))
-                    except (AttributeError, OSError, ValueError):
-                        _buffered = False
-                    _ready = [buffer] if _buffered else _select.select(
-                        [buffer], [], [], 5)[0]
-                    if not _ready:
-                        safe_send({"jsonrpc": "2.0", "id": None,
-                                   "error": {"code": -32600,
-                                             "message": "request too large; "
-                                                        "closing connection"}})
-                        return 0
-                except (OSError, ValueError, ImportError):
-                    pass  # Windows pipes: bounded drain below
-                try:
-                    chunk = buffer.readline(MAX_LINE_BYTES + 2)
-                except (ValueError, OSError):
-                    return 0
-                if not chunk or chunk.endswith(b"\n"):
-                    break
-                drained += len(chunk)
-                if drained > MAX_DRAIN_BYTES:
-                    safe_send({"jsonrpc": "2.0", "id": None,
-                               "error": {"code": -32600,
-                                         "message": "request too large; "
-                                         "closing connection"}})
-                    return 0
+            if oversized and _drain_oversized():
+                return 0
             if oversized:
                 # The bounded read cut mid-character: decoding the
                 # prefix reported a valid-UTF-8 oversized line as

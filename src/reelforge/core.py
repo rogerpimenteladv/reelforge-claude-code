@@ -373,6 +373,12 @@ def read_bounded_text(path: str | Path, *, label: str = "file",
             f"{_short_repr(encoding)}")
     encoding = encoding.strip().lower().replace("_", "-")
     text = validate_local_path(path, label=label)
+    # Relative paths: symlinked_components walks only the written
+    # components, so a cwd that is itself a junction/symlink to a
+    # UNC share was read through. refuse_network_link walks the
+    # absolute form (cwd included) and refuses only network
+    # targets; a cwd link to a local folder stays legal.
+    refuse_network_link(text, label=label)
     # Windows has no O_NOFOLLOW: without this pre-check a final
     # symlink/junction was refused on POSIX but read through on
     # Windows (voice/tracking/broll already pre-check this way).
@@ -1038,6 +1044,10 @@ class Word:
     text: str
     start: float
     end: float
+    # Set by remap_words when this word starts a kept segment that
+    # follows a removed pause >0.7s: caption grouping must break
+    # here even though the edited timeline closed the gap.
+    break_before: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -1057,6 +1067,8 @@ class Word:
             raise ValueError(f"word starts before zero: {self!r}")
         if self.end > MAX_TIMELINE_SECONDS:
             raise ValueError(f"word timing beyond 7-day cap: {self!r}")
+        if not isinstance(self.break_before, bool):
+            raise ValueError(f"word break_before must be bool: {self!r}")
 
 
 @dataclass(frozen=True)
@@ -1153,7 +1165,14 @@ def load_words(path: str | Path) -> list[Word]:
     """
     text = read_bounded_text(path, label="transcript")
     try:
-        data = json.loads(text)
+        # parse_constant: NaN/Infinity are not JSON; accepting them
+        # only deferred the failure to dump_json (allow_nan=False)
+        # with no file named. The MCP loader already rejects them.
+        def _reject_constant(constant):
+            raise ValueError(
+                f"invalid JSON constant {constant} in transcript "
+                f"{path}; fix the file and retry")
+        data = json.loads(text, parse_constant=_reject_constant)
     except json.JSONDecodeError as error:
         raise ValueError(
             f"invalid JSON in transcript {path}: {error.msg} "
@@ -1161,6 +1180,14 @@ def load_words(path: str | Path) -> list[Word]:
             "and retry") from error
     except RecursionError as error:
         raise ValueError(f"transcript JSON is nested too deeply: {path}") from error
+    except ValueError as error:
+        # e.g. an integer past Python's int<->str digit cap: name
+        # the file instead of leaking the bare limit message.
+        if "transcript" in str(error):
+            raise
+        raise ValueError(
+            f"invalid JSON in transcript {path}: {error}; "
+            "fix the file and retry") from error
     return words_from_data(data)
 
 
@@ -1618,6 +1645,7 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
         running += seg.duration
     remapped: list[Word] = []
     count = 0
+    prev_segment: int | None = None
     for word in words:
         count += 1
         if count > MAX_WORDS:
@@ -1641,8 +1669,11 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
                                 segment.duration - 0.01)
                     piece = (offsets[index] + local,
                              offsets[index] + local + 0.01)
+                _brk = prev_segment is not None and index > prev_segment and \
+                    ordered[index].start - ordered[prev_segment].end > 0.7
                 remapped.append(Word(word.text, round(piece[0], 3),
-                                     round(piece[1], 3)))
+                                     round(piece[1], 3), _brk))
+                prev_segment = index
             continue
         # Clamp at segment edges: a word that starts in kept footage
         # and ends inside a removed pause is still heard (partly), so
@@ -1683,10 +1714,17 @@ def remap_words(words: Iterable[Word], segments: list[Segment]) -> list[Word]:
                                   max(pieces[-1][1], end))
                 else:
                     pieces.append((start, end))
+        _emitted = False
         for start, end in pieces:
             if end > start:
+                _brk = (not _emitted and prev_segment is not None
+                        and first > prev_segment and ordered[first].start
+                        - ordered[prev_segment].end > 0.7)
                 remapped.append(Word(word.text, round(start, 3),
-                                     round(end, 3)))
+                                     round(end, 3), _brk))
+                _emitted = True
+        if _emitted:
+            prev_segment = last
     return remapped
 
 def group_words(
@@ -1727,7 +1765,7 @@ def group_words(
         # A long pause is a segment boundary: grouping across it
         # showed the next phrase's words during the removed pause
         # (render audit 2026-12-20).
-        pause_break = bool(current) and word.start - current[-1].end > 0.7
+        pause_break = bool(current) and (word.break_before or word.start - max(w.end for w in current) > 0.7)
         if current and (too_long or sentence_break or pause_break):
             groups.append(current)
             current = [word]
@@ -2259,10 +2297,14 @@ def atomic_write_text(content: str, path: str | Path) -> Path:
     import os
     import tempfile
     if not isinstance(content, str):
-        raise ValueError(f"content to write must be a string: {content!r}")
+        raise ValueError(
+            f"content to write must be a string: {_short_repr(content)}")
     _require_encodable(content, "content to write")
     data = content.encode("utf-8")  # raises before touching the target
     validate_windows_output_path(path, label="output")
+    # Same cwd-link gap as read_bounded_text: refuse a relative
+    # output whose cwd chain leads to a UNC share before writing.
+    refuse_network_link(path, label="output")
     # Text/JSON/ASS/HTML outputs follow the same rule as media
     # outputs: never write through a symlinked/junction ancestor
     # (the file would land outside the folder the user named).

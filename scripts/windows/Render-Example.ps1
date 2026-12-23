@@ -59,7 +59,7 @@ foreach ($__rfName in @("Path", "FFREPORT", "PYTHONHOME", "PYTHONPATH", "PYTHONS
 $env:Path = (@("$env:Path" -split ";" | Where-Object {
     $e = $_.Trim().Trim('"')
     $expanded = [System.Environment]::ExpandEnvironmentVariables($e)
-    $expanded -match '^([A-Za-z]:[\\/]|\\\\)'
+    $expanded -match '^[A-Za-z]:[\\/]'
 }) -join ";")
 foreach ($__rfName in @("PYTHONHOME", "PYTHONPATH", "PYTHONINSPECT", "PYTHONVERBOSE", "PYTHONPROFILEIMPORTTIME", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONMALLOC", "PYTHONWARNINGS", "PY_PYTHON", "PY_PYTHON3", "PYTHONPYCACHEPREFIX", "PYTHONDEVMODE", "PYTHONBREAKPOINT", "PYTHONLEGACYWINDOWSFSENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONCOERCECLOCALE")) {
     Remove-Item "Env:$__rfName" -ErrorAction SilentlyContinue
@@ -69,8 +69,10 @@ $env:PYTHONSAFEPATH = "1"
 # removed for this run only, restored in the finally below
 # (dot-source safe, like the rest of the saved environment).
 Remove-Item Env:FFREPORT -ErrorAction SilentlyContinue
-Push-Location -LiteralPath $RepoRoot
+$__rfPushed = $false
 try {
+    Push-Location -LiteralPath $RepoRoot
+    $__rfPushed = $true
     $reelforge = if (Test-Path -LiteralPath ".venv\Scripts\reelforge.exe") {
         ".venv\Scripts\reelforge.exe"
     } else {
@@ -202,5 +204,5 @@ try {
             Set-Item "Env:$__rfName" $__rfPrevEnv[$__rfName]
         }
     }
-    Pop-Location
+    if ($__rfPushed) { Pop-Location }
 }

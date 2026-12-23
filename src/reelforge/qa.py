@@ -135,8 +135,11 @@ def self_check(*, edl: dict[str, Any] | None = None,
         # [Script Info] (or a Style outside [V4+ Styles]) is not
         # what libass renders, so it must not scale the verdict.
         _section = ""
-        _playres_values = []
-        _style_sizes = []
+        _playres_x_values = []
+        _playres_y_values = []
+        _style_rows = []
+        _format_fields = None
+        _format_bad = False
         _has_script_info = "[script info]" in captions_ass.lower()
         _has_styles = "[v4+ styles]" in captions_ass.lower()
         for _line in captions_ass.splitlines():
@@ -145,21 +148,68 @@ def self_check(*, edl: dict[str, Any] | None = None,
                 _section = _stripped.lower()
                 continue
             if _section == "[script info]" or not _has_script_info:
-                _m = re.match(r"(?i)PlayResX:\s*(\d+(?:\.\d+)?)",
+                _m = re.match(r"(?i)PlayRes([XY]):\s*(\d+(?:\.\d+)?)",
                               _stripped)
                 if _m:
-                    _playres_values.append(float(_m.group(1)))
+                    (_playres_x_values if _m.group(1).upper() == "X"
+                     else _playres_y_values).append(float(_m.group(2)))
             if _section == "[v4+ styles]" or not _has_styles:
-                _m = re.match(r"Style:[^,]*,[^,]*,(\d+(?:\.\d+)?),",
-                              _stripped)
-                if _m:
-                    _style_sizes.append(float(_m.group(1)))
-        _dup_playres = len(_playres_values) > 1
-        _playres_x = _playres_values[0] if _playres_values else 1080.0
+                if _stripped.lower().startswith("format:"):
+                    _fields = [f.strip().lower() for f in
+                               _stripped.split(":", 1)[1].split(",")]
+                    # The [Events] Format has no Fontsize; only a
+                    # styles Format (in-section, or naming Fontsize
+                    # in a sectionless snippet) defines Style rows.
+                    if _section == "[v4+ styles]" \
+                            or "fontsize" in _fields:
+                        if _format_fields is not None:
+                            _format_bad = True  # duplicated Format
+                        _format_fields = _fields
+                elif _stripped.lower().startswith("style:"):
+                    _style_rows.append(
+                        _stripped.split(":", 1)[1].split(","))
+        # Fontsize is wherever Format: says it is -- a reordered
+        # Format made the old fixed third-field read measure the
+        # wrong column. A Format without Fontsize, or with it
+        # twice, cannot be measured: fail, never guess. No Format
+        # at all (legacy snippet) keeps the standard index 2.
+        _fontsize_index = 2
+        if _format_fields is not None:
+            if _format_fields.count("fontsize") != 1:
+                _format_bad = True
+            else:
+                _fontsize_index = _format_fields.index("fontsize")
+        _style_sizes = []
+        for _row in _style_rows:
+            if _fontsize_index >= len(_row):
+                _format_bad = True
+                continue
+            try:
+                _style_sizes.append(
+                    float(_row[_fontsize_index].strip()))
+            except ValueError:
+                _format_bad = True
+        _dup_playres = len(_playres_x_values) > 1 \
+            or len(_playres_y_values) > 1
+        _playres_x = _playres_x_values[0] if _playres_x_values else None
+        _playres_y = _playres_y_values[0] if _playres_y_values else None
         # A forged PlayResX (0.0000001) or a 400-digit fontsize
         # must not scale into an infinite/absurd "legible" pass.
-        _plausible = 16 <= _playres_x <= 16384 and not _dup_playres
-        _scale = 1080.0 / _playres_x if _plausible else 1.0
+        _plausible = not _dup_playres and not _format_bad and all(
+            _v is None or 16 <= _v <= 16384
+            for _v in (_playres_x, _playres_y))
+        # ASS fontsize lives in PlayRes units and libass scales it
+        # by the frame HEIGHT: PlayResY is the honest axis (a
+        # 1080x7680 file at fs64 renders 16px-tall captions on a
+        # 1920 frame, which the X-only scale approved). Take the
+        # SMALLER of the X/Y scales so a mismatched aspect can
+        # never inflate the verdict either way.
+        _scales = []
+        if _playres_x:
+            _scales.append(1080.0 / _playres_x)
+        if _playres_y:
+            _scales.append(1920.0 / _playres_y)
+        _scale = min(_scales) if _plausible and _scales else 1.0
         _raw_sizes = list(_style_sizes)
         # \fs only inside Dialogue events: a comment line
         # mentioning \fs12 is not a rendered caption size.
@@ -178,7 +228,7 @@ def self_check(*, edl: dict[str, Any] | None = None,
             _forged = False
         if _forged:
             add("caption size legible", False,
-                "captions file has an implausible PlayResX or "
+                "captions file has an implausible PlayResX/PlayResY, "
                 "fontsize (non-finite or >512); regenerate it "
                 "with `reelforge captions`")
         elif not _sizes:

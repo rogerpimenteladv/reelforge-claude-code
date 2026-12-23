@@ -92,21 +92,21 @@ class CleanMachineQuickstartTest(unittest.TestCase):
         cases = (
             ("README.md", "## Quick start (Windows)", "## Quick start (Mac)",
              "irm https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/v6.4.64/install.ps1 | iex",
+             "reelforge-claude-code/v6.4.65/install.ps1 | iex",
              "New-Item -ItemType Directory -Force input, work, output"),
             ("README.md", "## Quick start (Mac)", "## Transcription",
              "curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/v6.4.64/install.sh | env -u BASH_ENV -u ENV bash",
+             "reelforge-claude-code/v6.4.65/install.sh | env -u BASH_ENV -u ENV bash",
              "mkdir -p input work output"),
             ("README.pt-BR.md", "## Começo rápido (Windows)",
              "## Começo rápido (Mac)",
              "irm https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/v6.4.64/install.ps1 | iex",
+             "reelforge-claude-code/v6.4.65/install.ps1 | iex",
              "New-Item -ItemType Directory -Force input, work, output"),
             ("README.pt-BR.md", "## Começo rápido (Mac)",
              "## Transcrição",
              "curl -fsSL https://raw.githubusercontent.com/rogerpimenteladv/"
-             "reelforge-claude-code/v6.4.64/install.sh | env -u BASH_ENV -u ENV bash",
+             "reelforge-claude-code/v6.4.65/install.sh | env -u BASH_ENV -u ENV bash",
              "mkdir -p input work output"),
         )
         for rel, head, tail, installer, mkdir in cases:

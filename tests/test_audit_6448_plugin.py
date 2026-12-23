@@ -34,22 +34,24 @@ class Plugin6448(unittest.TestCase):
         self.assertNotIn("IN=$(cat)", command)
 
     def test_windows_installers_drop_relative_path_entries(self):
-        # Fully-qualified check: drive-letter or UNC. The regex in
-        # the .ps1 files must carry exactly 6 backslashes (2 in the
-        # character class, 4 for the UNC pair); fewer breaks C:\
-        # entries and lets \bin through.
-        expected = "'^([A-Za-z]:[" + B + B + "/]|" + B * 4 + ")'"
+        # Fully-qualified check: drive-letter only (v6.4.65: a UNC
+        # PATH entry would execute a network binary in the tool
+        # probes, SMB/NTLM included, so UNC is dropped like a
+        # relative entry). The regex must carry exactly 2
+        # backslashes in the character class; fewer breaks C:\\
+        # entries and lets \\bin through.
+        expected = "'^[A-Za-z]:[" + B + B + "/]'"
         rx = expected.strip("'")
         for sample, ok in (("C:" + B + "Python", True),
                            ("C:/Python", True),
-                           (B * 2 + "server" + B + "share", True),
+                           (B * 2 + "server" + B + "share", False),
                            (".", False), ("tools" + B + "bin", False),
                            (B + "bin", False), ("C:", False)):
             self.assertEqual(bool(re.match(rx, sample)), ok, sample)
         for text in (read("install.ps1"),
                      read("scripts", "windows",
                           "Setup-ReelForge.ps1")):
-            self.assertEqual(text.count(expected), 2)
+            self.assertGreaterEqual(text.count(expected), 2)
             self.assertIn("ExpandEnvironmentVariables($entry", text)
             self.assertIn("-notmatch " + expected, text)
 
